@@ -1,6 +1,6 @@
 use super::panel_support::PanelNode;
 use pixelui::desktop::{WidgetWindow, run_interactive_windows};
-use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout};
+use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout, StripAxis};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
 use pixelui::widgets::{
     GridItem, RowKey, ScrollArea, Theme, VirtualGrid, Widget, WidgetMessage, Widgets,
@@ -116,13 +116,23 @@ pub fn mount(
             text: "4,096 TILES · NO SELECTION".into(),
         },
     )?;
-    let layout = MeasuredLayout::measure(&LayoutNode::Column {
-        children: &[
-            leaf(selection, 320, 24),
-            leaf(grid, 320, 240),
-            leaf(scroll, 320, 80),
-        ],
-        gap: 6,
+    let rows = [
+        leaf(selection, 320, 24),
+        leaf(grid, 320, 240),
+        leaf(scroll, 320, 80),
+    ];
+    let layout = MeasuredLayout::measure(&if root.is_some() {
+        LayoutNode::Strip {
+            axis: StripAxis::Vertical,
+            stretch_child: 1,
+            children: &rows,
+            gap: 6,
+        }
+    } else {
+        LayoutNode::Column {
+            children: &rows,
+            gap: 6,
+        }
     })?;
     Ok((
         layout,

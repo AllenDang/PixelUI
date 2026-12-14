@@ -1,7 +1,7 @@
 //! Side-by-side layout specimens. They participate in the window's layout,
 //! not a fixed-width scroll area, so the same scene really reflows.
 
-use super::{CLEAR, EMPTY, SPACE, WidgetHandler, label, leaf, panel_support::PanelNode};
+use super::{CLEAR, EMPTY, WidgetHandler, label, leaf, panel_support::PanelNode};
 use pixelui::controls::{ControlChange, ControlId, ControlKind, ControlSpec};
 use pixelui::layout::{LayoutNode, SplitPosition, StripAxis};
 use pixelui::scene::{NodeId, Rgba, Scene};
@@ -272,7 +272,6 @@ impl Lab {
             row(&stacks, 8),
             row(&wrapping, 8),
             row(&interactive, 8),
-            SPACE,
         ];
         measure(LayoutNode::Strip {
             axis: StripAxis::Vertical,

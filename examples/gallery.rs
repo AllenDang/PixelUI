@@ -330,17 +330,34 @@ fn workspace(
             let clip = scene.panel_node(Some(scroll), EMPTY, [true, false, false], CLEAR)?;
             let (inner, handler) = entry.panel.mount(&mut scene, &mut widgets, clip)?;
             let size = inner.preferred();
-            widgets.bind(
-                &scene,
-                scroll,
-                Widget::ScrollArea(Box::new(ScrollArea::new(clip, inner))),
-            )?;
-            // Each section stays at its natural height; shorter neighbors don't
-            // acquire a large empty body just because they share a row.
+            // Calendar cells and inspector panes need a readable minimum.
+            // Everything else can reflow substantially below its ideal width.
+            let minimum = match entry.key {
+                "calendar" => size.width,
+                "outline" => size.width.min(300),
+                _ => size.width.min(224),
+            };
+            let area = ScrollArea::new(clip, inner).with_width_reflow(minimum);
+            let area = if matches!(
+                entry.key,
+                "calendar"
+                    | "commands"
+                    | "navigation"
+                    | "outline"
+                    | "pixel_canvas"
+                    | "scroll_grid"
+                    | "table"
+                    | "text_editing"
+            ) {
+                area.with_stretched_height()
+            } else {
+                area
+            };
+            widgets.bind(&scene, scroll, Widget::ScrollArea(Box::new(area)))?;
+            // Give the pane all remaining height, not a fixed-size card.
             columns.push([
                 leaf(title, size.width, 25),
                 leaf(scroll, size.width, size.height),
-                SPACE,
             ]);
             routes[category as usize].push((entry.key, handler));
         }
@@ -354,27 +371,16 @@ fn workspace(
                 .map(|children| LayoutNode::Strip {
                     axis: StripAxis::Vertical,
                     children,
-                    stretch_child: 2,
+                    stretch_child: 1,
                     gap: 3,
                 })
-                .chain(std::iter::once(SPACE))
                 .collect()
         })
         .collect();
     let layers: Vec<_> = panes
         .iter()
         .zip(&columns)
-        .map(|((root, _), children)| {
-            [
-                leaf(*root, 0, 0),
-                LayoutNode::Strip {
-                    axis: StripAxis::Horizontal,
-                    children,
-                    stretch_child: children.len() - 1,
-                    gap: GAP,
-                },
-            ]
-        })
+        .map(|((root, _), children)| [leaf(*root, 0, 0), LayoutNode::Row { children, gap: GAP }])
         .collect();
     let bodies: Vec<_> = layers
         .iter()
@@ -382,9 +388,10 @@ fn workspace(
         .collect();
     let tabs = [
         leaf(bar, 0, 0),
-        LayoutNode::Row {
+        LayoutNode::Flow {
             children: &tab_leaves,
-            gap: 2,
+            column_gap: 2,
+            row_gap: 2,
         },
     ];
     let layout = if let Some((root, lab)) = &lab {

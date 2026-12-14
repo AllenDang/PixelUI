@@ -3,7 +3,7 @@ use pixelui::controls::{
 };
 use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::input::Shortcut;
-use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout};
+use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout, StripAxis};
 use pixelui::scene::{NodeId, NodeSpec, RectPx, Rgba, Scene};
 use pixelui::widgets::{
     DialogOutcome, GroupKind, OverlayKind, OverlayPlacement, Theme, ToolbarItem, ToolbarSpec,
@@ -104,7 +104,7 @@ pub fn mount(
     let status = app.add(
         None,
         label(if root.is_some() {
-            "Snap OFF · See More"
+            "Snap OFF · Context menu"
         } else {
             "Snap OFF · Resize to test More"
         }),
@@ -220,20 +220,30 @@ pub fn mount(
         "Apply",
         ButtonStyle::Primary,
     )?;
-    // Show the overflow trigger directly in the compact Gallery section.
+    // The mounted panel can grow past this size and show more toolbar items.
     let [width, height] = if root.is_some() {
         [258, 80]
     } else {
         [295, 108]
     };
-    let layout = MeasuredLayout::measure(&LayoutNode::Column {
-        children: &[
-            leaf(bar, width, 32),
-            leaf(inspect, width, 32),
-            leaf(surface, width, height),
-            leaf(status, width, 32),
-        ],
-        gap: 6,
+    let rows = [
+        leaf(bar, width, 32),
+        leaf(inspect, width, 32),
+        leaf(surface, width, height),
+        leaf(status, width, 32),
+    ];
+    let layout = MeasuredLayout::measure(&if root.is_some() {
+        LayoutNode::Strip {
+            axis: StripAxis::Vertical,
+            stretch_child: 2,
+            children: &rows,
+            gap: 6,
+        }
+    } else {
+        LayoutNode::Column {
+            children: &rows,
+            gap: 6,
+        }
     })?;
     Ok((
         layout,

@@ -13,6 +13,7 @@ pub(in crate::widgets) struct ScrollGrab {
     grab: i64,
 }
 
+#[derive(Clone, Copy)]
 pub(in crate::widgets) struct ScrollTracks {
     pub(in crate::widgets) body: RectPx,
     pub(in crate::widgets) size: ScrollSizePx,
@@ -27,22 +28,49 @@ impl ScrollTracks {
         content_height: u64,
         scale: f64,
     ) -> Self {
+        let (tracks, ()) = Self::fit(bounds, scale, |_| {
+            Ok::<_, std::convert::Infallible>(((), [content_width, content_height]))
+        })
+        .unwrap();
+        tracks
+    }
+
+    /// Resolve the two bars together. A responsive measurement sees the body
+    /// that remains, not the full outer size. At most two tracks can appear.
+    pub(in crate::widgets) fn fit<T, E>(
+        bounds: RectPx,
+        scale: f64,
+        mut measure: impl FnMut(ExtentPx) -> Result<(T, [u64; 2]), E>,
+    ) -> Result<(Self, T), E> {
         let full_width = bounds.right.abs_diff(bounds.left);
         let full_height = bounds.bottom.abs_diff(bounds.top);
         let thickness = (7 * pixel::unit(scale)) as u32;
         let side = thickness.min(full_width.saturating_sub(1));
         let base = thickness.min(full_height.saturating_sub(1));
-        let mut width = full_width;
-        let mut height = full_height;
-        // One track can cause overflow on the other axis; the reductions are monotone.
-        for _ in 0..2 {
-            if content_height > u64::from(height) {
-                width = full_width - side;
+        let mut viewport = ExtentPx {
+            width: full_width,
+            height: full_height,
+        };
+        let (data, [content_width, content_height]) = loop {
+            let (data, [width, height]) = measure(viewport)?;
+            let next = ExtentPx {
+                width: if height > u64::from(viewport.height) {
+                    full_width - side
+                } else {
+                    viewport.width
+                },
+                height: if width > u64::from(viewport.width) {
+                    full_height - base
+                } else {
+                    viewport.height
+                },
+            };
+            if next == viewport {
+                break (data, [width, height]);
             }
-            if content_width > u64::from(width) {
-                height = full_height - base;
-            }
-        }
+            viewport = next;
+        };
+        let ExtentPx { width, height } = viewport;
         let right = pixel::edge(i64::from(bounds.left) + i64::from(width));
         let bottom = pixel::edge(i64::from(bounds.top) + i64::from(height));
         let body = RectPx {
@@ -69,16 +97,19 @@ impl ScrollTracks {
             }),
         ];
         let size = ScrollSizePx {
-            viewport: ExtentPx { width, height },
+            viewport,
             content_width,
             content_height,
         };
-        Self {
-            body,
-            size,
-            bars,
-            min_thumb: thickness.saturating_mul(2),
-        }
+        Ok((
+            Self {
+                body,
+                size,
+                bars,
+                min_thumb: thickness.saturating_mul(2),
+            },
+            data,
+        ))
     }
 
     pub(in crate::widgets) fn press(
@@ -162,6 +193,7 @@ impl ScrollTracks {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(in crate::widgets) struct Bar {
     pub(in crate::widgets) axis: ScrollAxis,
     pub(in crate::widgets) rect: RectPx,

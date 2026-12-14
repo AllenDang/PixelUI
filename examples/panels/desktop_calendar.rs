@@ -2,7 +2,7 @@ use pixelui::controls::{
     ButtonStyle, ControlAction, ControlChange, ControlId, ControlKind, ControlSpec, SteppedValue,
 };
 use pixelui::desktop::{WidgetWindow, run_interactive_windows};
-use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout};
+use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout, StripAxis};
 use pixelui::scene::{NodeId, NodeSpec, RectPx, Rgba, Scene};
 use pixelui::widgets::{
     CivilDate, CivilMonth, CivilTime, Theme, Weekday, Widget, WidgetError, WidgetMessage, Widgets,
@@ -147,9 +147,18 @@ pub fn mount(
         },
         selection,
     ];
-    let layout = MeasuredLayout::measure(&LayoutNode::Column {
-        children: &rows,
-        gap: 3,
+    let layout = MeasuredLayout::measure(&if root.is_some() {
+        LayoutNode::Strip {
+            axis: StripAxis::Vertical,
+            stretch_child: 1,
+            children: &rows,
+            gap: 3,
+        }
+    } else {
+        LayoutNode::Column {
+            children: &rows,
+            gap: 3,
+        }
     })?;
     let calendar = CalendarView {
         header,

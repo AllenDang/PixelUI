@@ -205,6 +205,19 @@ impl MeasuredLayout {
         viewport: LogicalSize,
         scale: Scale,
     ) -> Result<Vec<Placement>, LayoutError> {
+        self.arrange_in(scale, |_| Ok((viewport, ())))
+            .map(|(placements, ())| placements)
+    }
+
+    /// Size a viewport and place its nodes using one sample of the split
+    /// positions. Only a successful placement acknowledges that sample.
+    pub(crate) fn arrange_in<T>(
+        &self,
+        scale: Scale,
+        choose: impl FnOnce(
+            &dyn Fn(u32) -> Result<u32, LayoutError>,
+        ) -> Result<(LogicalSize, T), LayoutError>,
+    ) -> Result<(Vec<Placement>, T), LayoutError> {
         let mut placements = Vec::with_capacity(self.leaf_count);
         // A shared split may move on another thread. Measure responsive rows,
         // place panes, and acknowledge only the same sampled positions.
@@ -225,6 +238,7 @@ impl MeasuredLayout {
             &*shares
         };
         let geometry = self.arena.geometry(shares);
+        let (viewport, data) = choose(&|width| geometry.nodes[0].height_for(&geometry, width))?;
         let rect = LogicalRect {
             left: 0,
             top: 0,
@@ -235,7 +249,7 @@ impl MeasuredLayout {
         for (watch, &basis_points) in self.splits.iter().zip(shares) {
             watch.observed(basis_points);
         }
-        Ok(placements)
+        Ok((placements, data))
     }
 }
 

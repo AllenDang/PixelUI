@@ -299,6 +299,83 @@ mod retained {
     }
 
     #[test]
+    fn panes_fill_the_window_and_expensive_views_grow_without_losing_editor_state() {
+        let mut app = Gallery::new();
+        app.click(Role::Tab, "Data");
+        let original = app.bounds("Table");
+        app.frame
+            .resize(
+                ExtentPx {
+                    width: 1120,
+                    height: 680,
+                },
+                1.,
+            )
+            .unwrap();
+        app.capture("data-wide");
+        let table = app.bounds("Table");
+        assert!(table.width() > original.width() + 100.);
+        assert!(table.height() > original.height() + 150.);
+        assert_eq!(app.bounds("Outline").y1, table.y1);
+        let panes: Vec<_> = app
+            .nodes()
+            .into_iter()
+            .filter(|node| node.role() == Role::ScrollView)
+            .collect();
+        assert_eq!(panes.len(), 2);
+        let first = panes[0].bounds().unwrap();
+        let second = panes[1].bounds().unwrap();
+        assert_eq!(first.x0, 8.);
+        assert_eq!(second.x0 - first.x1, 8.);
+        assert_eq!(second.x1, 1112.);
+        assert_eq!((first.y1, second.y1), (672., 672.));
+        assert!(
+            panes
+                .iter()
+                .all(|node| node.scroll_x_max().unwrap_or(0.) == 0.)
+        );
+
+        app.click(Role::Tab, "Drawing");
+        app.capture("drawing-wide");
+        let canvas = app.bounds("Pixel canvas");
+        assert!(canvas.width() > 324. && canvas.height() > 450.);
+        app.click(Role::Tab, "Text");
+        app.click(Role::TextInput, "Text field");
+        assert!(app.frame.type_character('界'));
+        let saved = app.frame.editor().unwrap().text().to_owned();
+        app.send(Input::PointerLeft);
+        let notes = |app: &mut Gallery| {
+            app.nodes()
+                .into_iter()
+                .find(|node| node.role() == Role::MultilineTextInput)
+                .unwrap()
+                .bounds()
+                .unwrap()
+        };
+        assert!(notes(&mut app).height() > 250.);
+        app.frame
+            .resize(
+                ExtentPx {
+                    width: 426,
+                    height: 350,
+                },
+                1.,
+            )
+            .unwrap();
+        app.capture("text-narrow");
+        assert_eq!(app.frame.editor().unwrap().text(), saved);
+        let narrow_notes = notes(&mut app);
+        assert!(narrow_notes.height() < 190. && narrow_notes.y1 <= 342.);
+        assert!(app.bounds("Layout").y0 > app.bounds("Controls").y0);
+        assert!(
+            app.nodes()
+                .iter()
+                .any(|node| node.role() == Role::ScrollView
+                    && node.scroll_x_max().unwrap_or(0.) > 0.)
+        );
+    }
+
+    #[test]
     fn keyboard_focus_and_overlay_stay_in_the_active_workspace() {
         let mut app = Gallery::new();
         app.press(Key::Tab(FocusDirection::Forward));
@@ -306,6 +383,16 @@ mod retained {
         app.press(Key::Enter);
         assert!(app.has("TEXT & COMPOSITION"));
         app.click(Role::Tab, "Desktop");
+        assert!(!app.has("More >"));
+        app.frame
+            .resize(
+                ExtentPx {
+                    width: 520,
+                    height: 478,
+                },
+                1.,
+            )
+            .unwrap();
         app.click(Role::Button, "More >");
         app.capture("overflow");
         assert!(app.has("Settings"));

@@ -27,7 +27,7 @@ HEADER = """\
 #
 # ROUTES: seed-window is the smallest non-interactive native window. guided-app composes independent
 # rows of controls/labels/text into one everyday application. catalog-app puts related panels together
-# in one native window using category tabs. Choose all-panels for the complete Gallery,
+# in one native window using category tabs and responsive panels. Choose all-panels for the complete Gallery,
 # including a Layout tab with all seven containers, or selected-panels for a smaller
 # workbench. Each component panel has an editable section heading:
 #   panel-indicators: progress/spinner/status, toggles/radios, numeric controls and options.

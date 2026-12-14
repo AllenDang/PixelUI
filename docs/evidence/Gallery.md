@@ -4,6 +4,8 @@
 
 The public Gallery groups all 12 component sections in six retained tabs, with a seventh **Layout** tab. The Layout page compares every container in the window's actual layout tree: shrinking the window reflows `Flow`, retains the `Grid` column count, and changes the flexible child of `Strip`. A toggle shows the shared `Layer` rectangle, and the split divider moves two live panes. `tests/gallery_tabs.rs` checks those geometry and state changes, plus single-window construction, keyboard selection, editor retention, and overlays. These are retained-frame tests, not external AX, native IME or desktop-services qualification.
 
+Component panes now fill the page and reflow to the actual body width. List, table, canvas, calendar, and large editor regions also consume extra height while short controls stay compact. The Gallery tests compare a 1120×680 layout with a 426×350 layout, check wrapped tabs and narrow-panel overflow, and preserve the focused editor's contents through resize. The scroll-area tests also check coupled bars, clamped offsets, and fractional-scale rounding. Current previews are under `target/responsive-check/`.
+
 The Layout lab passed retained tests on macOS arm64, strict Clippy, an MSVC cross-typecheck, and the 58-source locked grammar check. `target/layout-check/layout-{wide,narrow}.png` captures the same lab at 834 and 600 logical pixels wide; `F6` moves to a second row while the grid stays at three columns.
 
 Before adding the Layout tab, the ordinary Linux example showed six distinct body rasters on the same 834×478 X11 window in Xvfb; nested Sway reported one native `xdg_shell` window and acknowledged/submitted its buffers. Those logs are under `target/gallery-tabs/`.

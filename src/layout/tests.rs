@@ -270,6 +270,62 @@ fn split_rearranges_on_shared_changes_and_respects_minimums_at_fractional_dpi() 
 }
 
 #[test]
+fn viewport_negotiation_and_placement_share_one_split_sample() {
+    let mut scene = scene();
+    let cards = [
+        leaf(node(&mut scene), 30, 20),
+        leaf(node(&mut scene), 30, 20),
+    ];
+    let children = [
+        LayoutNode::Flow {
+            children: &cards,
+            column_gap: 2,
+            row_gap: 2,
+        },
+        leaf(node(&mut scene), 4, 0),
+        leaf(node(&mut scene), 16, 16),
+    ];
+    let position = SplitPosition::new(7_500).unwrap();
+    let layout = MeasuredLayout::measure(&LayoutNode::Split {
+        axis: StripAxis::Horizontal,
+        children: &children,
+        position: &position,
+        minimum: [0, 0],
+    })
+    .unwrap();
+    let scale = Scale::new(1.).unwrap();
+    let (first, ()) = layout
+        .arrange_in(scale, |height_for| {
+            assert_eq!(height_for(100)?, 20);
+            assert!(position.set_basis_points(2_500)?);
+            assert_eq!(height_for(100)?, 20);
+            Ok((
+                LogicalSize {
+                    width: 100,
+                    height: 20,
+                },
+                (),
+            ))
+        })
+        .unwrap();
+    assert_eq!(first[0].bounds.top, first[1].bounds.top);
+    assert!(layout.needs_arrangement());
+    let (next, ()) = layout
+        .arrange_in(scale, |height_for| {
+            Ok((
+                LogicalSize {
+                    width: 100,
+                    height: height_for(100)?,
+                },
+                (),
+            ))
+        })
+        .unwrap();
+    assert_eq!(next[1].bounds.top, 22);
+    assert!(!layout.needs_arrangement());
+}
+
+#[test]
 fn flow_wraps_a_nested_column_at_fractional_scales_without_losing_focus() {
     let mut scene = scene();
     let ids = [

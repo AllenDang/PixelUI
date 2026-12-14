@@ -71,7 +71,9 @@ The two opt-in native text backends also use versioned first-party crates, `pixe
 cargo run --locked --release --features text-widgets,desktop-services,accessibility --example gallery
 ```
 
-Six tabs group the 12 component sections; the seventh, **Layout**, compares `Row`, `Column`, `Strip`, `Grid`, `Flow`, `Layer`, and `Split` using visible `Leaf` boxes. Click a tab or focus it with Tab and press Enter. Shrink the window to see `Flow` wrap while `Grid` keeps its column count, compare the `Strip` widths, toggle the front layer, or drag the split divider. The other pages keep their state when hidden and offer scrollbars for clipped sections.
+Six tabs group the 12 component sections. Each page fills its available width and height; tables, trees, the drawing canvas, and the multiline editor get additional room instead of making every control taller. At narrow sizes the tab strip wraps, and panels below their usable width or height can be scrolled. Page state survives a tab switch.
+
+The **Layout** tab compares `Row`, `Column`, `Strip`, `Grid`, `Flow`, `Layer`, and `Split` using visible `Leaf` boxes. Shrink the window to see `Flow` wrap while `Grid` keeps its column count, compare the `Strip` widths, toggle the front layer, or drag the split divider. Click a tab or focus it with Tab and press Enter.
 
 The shared implementations live in [`examples/panels/`](../examples/panels/). `python3 tools/gallery_source.py` emits the tabbed Gallery as one Rust file; `catalog-app` / `all-panels` in the [canonical GBNF](api/pixelui.gbnf) also generates the tabbed layout. Append `,pixel-font-zh-hans` for the optional face. Native IME and desktop-service limits are unchanged. [Earlier Gallery evidence](evidence/Gallery.md) used the multi-window launcher, now the private `gallery_windows` probe.
 

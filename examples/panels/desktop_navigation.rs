@@ -200,7 +200,11 @@ pub fn mount(
             gap: 2,
         },
     ];
-    let home_rows = [leaf(summary, 282, 33), leaf(open, 282, 34)];
+    let home_rows = [
+        leaf(summary, 282, 33),
+        leaf(open, 282, 34),
+        LayoutNode::Layer { children: &[] },
+    ];
     let detail_actions = [leaf(back, 120, 30), leaf(move_last, 160, 30)];
     let detail_rows = [
         leaf(document, 282, 26),
@@ -212,9 +216,18 @@ pub fn mount(
     ];
     let home_layers = [
         leaf(home, 282, 95),
-        LayoutNode::Column {
-            children: &home_rows,
-            gap: 3,
+        if root.is_some() {
+            LayoutNode::Strip {
+                axis: StripAxis::Vertical,
+                stretch_child: 2,
+                children: &home_rows,
+                gap: 3,
+            }
+        } else {
+            LayoutNode::Column {
+                children: &home_rows[..2],
+                gap: 3,
+            }
         },
     ];
     let detail_layers = [
@@ -249,13 +262,23 @@ pub fn mount(
         LayoutNode::Layer {
             children: &advanced_layers,
         },
+        LayoutNode::Layer { children: &[] },
     ];
     let settings_layers = [
         leaf(settings, 282, 95),
         leaf(form, 282, 95),
-        LayoutNode::Column {
-            children: &form_rows,
-            gap: 3,
+        if root.is_some() {
+            LayoutNode::Strip {
+                axis: StripAxis::Vertical,
+                stretch_child: 2,
+                children: &form_rows,
+                gap: 3,
+            }
+        } else {
+            LayoutNode::Column {
+                children: &form_rows[..2],
+                gap: 3,
+            }
         },
     ];
     let body = [
@@ -272,9 +295,18 @@ pub fn mount(
         },
         LayoutNode::Layer { children: &body },
     ];
-    let layout = MeasuredLayout::measure(&LayoutNode::Column {
-        children: &rows,
-        gap: 3,
+    let layout = MeasuredLayout::measure(&if root.is_some() {
+        LayoutNode::Strip {
+            axis: StripAxis::Vertical,
+            stretch_child: 1,
+            children: &rows,
+            gap: 3,
+        }
+    } else {
+        LayoutNode::Column {
+            children: &rows,
+            gap: 3,
+        }
     })?;
     let mut tabs = PageDeck::new(
         scene,
