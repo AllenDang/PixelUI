@@ -1,4 +1,4 @@
-//! Original 5×7 Latin UI lettering rasterized onto a hard-edged physical pixel grid.
+//! Original 5×7 Latin UI lettering and punctuation on a hard-edged pixel grid.
 
 use crate::{
     raster::Canvas,
@@ -18,6 +18,16 @@ fn snap(cell: i64, pitch: i64) -> i64 {
     (cell * pitch + SUBPIXELS / 2) / SUBPIXELS
 }
 
+// Leave unsupported strings to the shaper as a whole, never paint a prefix of
+// a mixed-script label. Keep byte iteration for the usual ASCII labels.
+fn supported(text: &str, ascii: bool) -> bool {
+    if ascii {
+        text.bytes().all(|byte| ascii_glyph(byte).is_some())
+    } else {
+        text.chars().all(|ch| glyph(ch).is_some())
+    }
+}
+
 pub(super) fn formatted(
     canvas: &mut Canvas<'_>,
     text: &str,
@@ -29,7 +39,8 @@ pub(super) fn formatted(
     if layout == LabelLayout::default() {
         return line(canvas, text, area, clip, style.0, style.1);
     }
-    if !text.bytes().all(|byte| glyph(byte).is_some()) {
+    let ascii = text.is_ascii();
+    if !supported(text, ascii) {
         return false;
     }
     let Some(clip) = area.intersect(clip) else {
@@ -39,21 +50,38 @@ pub(super) fn formatted(
     let width = i64::from(area.right) - i64::from(area.left);
     let ink_width = |n: usize| snap((n as i64 * 6 - 1).max(0), pitch);
     let capacity = (((width * SUBPIXELS + SUBPIXELS / 2 - 1) / pitch + 1) / 6).max(0) as usize;
+    // Capacity and alignment count glyphs; slicing (including wrap points)
+    // must still use UTF-8 byte offsets.
+    let end_at = |row: &str, n| {
+        if ascii {
+            row.len().min(n)
+        } else {
+            row.char_indices()
+                .nth(n)
+                .map_or(row.len(), |(index, _)| index)
+        }
+    };
     let draw = |canvas: &mut Canvas<'_>, row: &str, row_area: RectPx| {
-        let extra = (width - ink_width(row.len())).max(0);
+        let count = if ascii {
+            row.len()
+        } else {
+            row.chars().count()
+        };
+        let extra = (width - ink_width(count)).max(0);
         let offset = match layout.align {
             LabelAlign::Left => 0,
             LabelAlign::Center => extra / 2,
             LabelAlign::Right => extra,
         };
         let left = edge(i64::from(area.left) + offset);
-        line(
+        paint_line(
             canvas,
             row,
             RectPx { left, ..row_area },
             clip,
             style.0,
             style.1,
+            ascii,
         );
     };
     match layout.overflow {
@@ -63,7 +91,7 @@ pub(super) fn formatted(
             let mut top = i64::from(area.top);
             let limit = i64::from(area.bottom);
             while !rest.is_empty() && top < limit {
-                let mut end = rest.len().min(capacity.max(1));
+                let mut end = end_at(rest, capacity.max(1));
                 if end < rest.len() && rest.as_bytes()[end] != b' ' {
                     end = rest[..end]
                         .rfind(' ')
@@ -83,11 +111,12 @@ pub(super) fn formatted(
                 top += line_height;
             }
         }
-        LabelOverflow::Ellipsis if text.len() > capacity => {
-            let prefix = capacity.saturating_sub(3);
-            let mut visible = String::with_capacity(capacity);
+        LabelOverflow::Ellipsis if end_at(text, capacity) < text.len() => {
+            let prefix = end_at(text, capacity.saturating_sub(3));
+            let suffix = &"..."[..capacity.min(3)];
+            let mut visible = String::with_capacity(prefix + suffix.len());
             visible.push_str(&text[..prefix]);
-            visible.push_str(&"..."[..capacity.min(3)]);
+            visible.push_str(suffix);
             draw(canvas, &visible, area);
         }
         _ => draw(canvas, text, area),
@@ -95,8 +124,7 @@ pub(super) fn formatted(
     true
 }
 
-/// Draw one unshaped printable ASCII label. Unsupported letters or decorations
-/// fall back as a whole string to the system shaper, preserving mixed-script order.
+/// Draw a fixed-pitch label when every character has a built-in pixel glyph.
 pub(super) fn line(
     canvas: &mut Canvas<'_>,
     text: &str,
@@ -105,11 +133,25 @@ pub(super) fn line(
     font_px: f32,
     ink: Rgba,
 ) -> bool {
-    if !text.is_ascii() || text.bytes().any(|byte| glyph(byte).is_none()) {
+    let ascii = text.is_ascii();
+    if !supported(text, ascii) {
         return false;
     }
+    paint_line(canvas, text, area, clip, font_px, ink, ascii);
+    true
+}
+
+fn paint_line(
+    canvas: &mut Canvas<'_>,
+    text: &str,
+    area: RectPx,
+    clip: RectPx,
+    font_px: f32,
+    ink: Rgba,
+    ascii: bool,
+) {
     let Some(clip) = area.intersect(clip) else {
-        return true;
+        return;
     };
     let pitch = pitch(font_px);
     let snap = |cell| snap(cell, pitch);
@@ -123,8 +165,7 @@ pub(super) fn line(
     let last = (((i64::from(clip.right) - i64::from(area.left)) * SUBPIXELS + advance - 1)
         / advance
         + 1) as usize;
-    for (index, byte) in text.bytes().enumerate().take(last).skip(first) {
-        let bitmap = glyph(byte).expect("checked printable alphabet");
+    let mut draw_glyph = |index: usize, bitmap: [u8; 7]| {
         let cell = index as i64 * 6;
         for (row, bits) in bitmap.into_iter().enumerate() {
             let y = top + snap(row as i64);
@@ -156,11 +197,31 @@ pub(super) fn line(
                 );
             }
         }
+    };
+    if ascii {
+        for (index, byte) in text.bytes().enumerate().take(last).skip(first) {
+            draw_glyph(index, ascii_glyph(byte).expect("checked ASCII glyph"));
+        }
+    } else {
+        for (index, ch) in text.chars().enumerate().take(last).skip(first) {
+            draw_glyph(index, glyph(ch).expect("checked pixel glyph"));
+        }
     }
-    true
 }
 
-fn glyph(byte: u8) -> Option<[u8; 7]> {
+fn glyph(ch: char) -> Option<[u8; 7]> {
+    Some(match ch {
+        '…' => [0, 0, 0, 0, 0, 0, 21],
+        '·' => [0, 0, 0, 4, 0, 0, 0],
+        '–' => [0, 0, 0, 14, 0, 0, 0],
+        '—' => [0, 0, 0, 31, 0, 0, 0],
+        '×' => [0, 17, 10, 4, 10, 17, 0],
+        ch if ch.is_ascii() => return ascii_glyph(ch as u8),
+        _ => return None,
+    })
+}
+
+fn ascii_glyph(byte: u8) -> Option<[u8; 7]> {
     Some(match byte {
         b' ' => [0; 7],
         b'A' => [14, 17, 17, 31, 17, 17, 17],
@@ -246,6 +307,8 @@ fn glyph(byte: u8) -> Option<[u8; 7]> {
         b']' => [14, 2, 2, 2, 2, 2, 14],
         b'#' => [10, 10, 31, 10, 31, 10, 10],
         b'%' => [25, 26, 2, 4, 8, 11, 19],
+        b'&' => [12, 18, 18, 12, 21, 18, 13],
+        b'*' => [0, 4, 21, 14, 21, 4, 0],
         b'\'' => [4, 4, 8, 0, 0, 0, 0],
         b'"' => [10, 10, 20, 0, 0, 0, 0],
         _ => return None,

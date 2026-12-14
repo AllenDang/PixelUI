@@ -8,6 +8,8 @@ pub mod color;
 pub mod commands;
 #[path = "panels/desktop_indicators.rs"]
 pub mod indicators;
+#[path = "panels/layout_lab.rs"]
+pub mod layout_lab;
 #[path = "panels/desktop_navigation.rs"]
 pub mod navigation;
 #[path = "panels/desktop_outline.rs"]
@@ -68,20 +70,21 @@ impl Panel {
     ) -> Result<(MeasuredLayout, DesktopHandler), Box<dyn Error>> {
         match self {
             Self::Widget(mount) => {
-                let (layout, mut handle) = mount(scene, widgets, Some(clip))?;
-                Ok((
-                    layout,
-                    Box::new(move |event, scene, widgets, _| {
-                        if let DesktopEvent::Widget(message) = event {
-                            handle(message, scene, widgets)?;
-                        }
-                        Ok(())
-                    }),
-                ))
+                let (layout, handle) = mount(scene, widgets, Some(clip))?;
+                Ok((layout, widget_events(handle)))
             }
             Self::Desktop(mount) => mount(scene, widgets, Some(clip)),
         }
     }
+}
+
+fn widget_events(mut handle: WidgetHandler) -> DesktopHandler {
+    Box::new(move |event, scene, widgets, _| {
+        if let DesktopEvent::Widget(message) = event {
+            handle(message, scene, widgets)?;
+        }
+        Ok(())
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -92,16 +95,18 @@ enum Category {
     Navigation,
     Drawing,
     Desktop,
+    Layout,
 }
 
 impl Category {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Controls,
         Self::Text,
         Self::Data,
         Self::Navigation,
         Self::Drawing,
         Self::Desktop,
+        Self::Layout,
     ];
 
     fn label(self) -> &'static str {
@@ -112,6 +117,7 @@ impl Category {
             Self::Navigation => "Navigation",
             Self::Drawing => "Drawing",
             Self::Desktop => "Desktop",
+            Self::Layout => "Layout",
         }
     }
 
@@ -201,6 +207,7 @@ const ENTRIES: &[Entry] = &[
         panel: Panel::Desktop(services::mount),
     },
 ];
+const ADD_LAYOUT_LAB: bool = true;
 
 pub fn main() -> Result<(), Box<dyn Error>> {
     let (window, handler) = build()?;
@@ -213,6 +220,7 @@ pub fn build() -> Result<(WidgetWindow, DesktopHandler), Box<dyn Error>> {
         ENTRIES,
         "PixelUI — Gallery",
         "CINDER DESK / COMPONENT GALLERY",
+        ADD_LAYOUT_LAB,
     )
 }
 
@@ -235,6 +243,7 @@ fn workspace(
     entries: &[Entry],
     title: &str,
     heading: &str,
+    add_layout_lab: bool,
 ) -> Result<(WidgetWindow, DesktopHandler), Box<dyn Error>> {
     let theme = Theme::default();
     let (mut scene, mut widgets) = panel_support::setup(theme)?;
@@ -247,7 +256,10 @@ fn workspace(
     )?;
     let categories: Vec<_> = Category::ALL
         .into_iter()
-        .filter(|&category| entries.iter().any(|entry| entry.category == category))
+        .filter(|&category| {
+            (add_layout_lab && category == Category::Layout)
+                || entries.iter().any(|entry| entry.category == category)
+        })
         .collect();
     let initial = categories.first().ok_or(WidgetError::InvalidPages)?.page();
     let pages: Vec<_> = categories
@@ -282,14 +294,24 @@ fn workspace(
                 },
             },
         )?;
-        tab_leaves.push(leaf(node, 90, 29));
+        // Give long tab names extra room at narrow window widths.
+        let width = (category.label().len() as u32 * 9 + 16).max(66);
+        tab_leaves.push(leaf(node, width, 29));
     }
 
     // Allocate every page root before mounting panels so floating menus and
     // dialogs are painted above the tab strip and every page.
     let mut panes = Vec::new();
-    let mut routes: [_; 6] = std::array::from_fn(|_| Vec::<(&str, DesktopHandler)>::new());
+    let mut lab = None;
+    let mut routes: [_; Category::ALL.len()] =
+        std::array::from_fn(|_| Vec::<(&str, DesktopHandler)>::new());
     for (&category, page) in categories.iter().zip(&pages) {
+        if category == Category::Layout {
+            let (page_lab, handler) = layout_lab::Lab::mount(&mut scene, &mut widgets, page.root)?;
+            routes[category as usize].push(("layout", widget_events(handler)));
+            lab = Some((page.root, page_lab));
+            continue;
+        }
         let mut columns = Vec::new();
         let mut seen = Vec::new();
         for entry in entries.iter().filter(|entry| entry.category == category) {
@@ -322,11 +344,11 @@ fn workspace(
             ]);
             routes[category as usize].push((entry.key, handler));
         }
-        panes.push(columns);
+        panes.push((page.root, columns));
     }
     let columns: Vec<Vec<_>> = panes
         .iter()
-        .map(|cards| {
+        .map(|(_, cards)| {
             cards
                 .iter()
                 .map(|children| LayoutNode::Strip {
@@ -339,12 +361,12 @@ fn workspace(
                 .collect()
         })
         .collect();
-    let layers: Vec<_> = pages
+    let layers: Vec<_> = panes
         .iter()
         .zip(&columns)
-        .map(|(page, children)| {
+        .map(|((root, _), children)| {
             [
-                leaf(page.root, 0, 0),
+                leaf(*root, 0, 0),
                 LayoutNode::Strip {
                     axis: StripAxis::Horizontal,
                     children,
@@ -365,37 +387,21 @@ fn workspace(
             gap: 2,
         },
     ];
-    let chrome = [
-        leaf(heading_node, 0, 30),
-        LayoutNode::Layer { children: &tabs },
-        LayoutNode::Layer { children: &bodies },
-    ];
-    let outer = [
-        SPACE,
-        LayoutNode::Strip {
-            axis: StripAxis::Vertical,
-            children: &chrome,
-            stretch_child: 2,
-            gap: GAP,
-        },
-        SPACE,
-    ];
-    let row = [
-        SPACE,
-        LayoutNode::Strip {
-            axis: StripAxis::Vertical,
-            children: &outer,
-            stretch_child: 1,
-            gap: GAP,
-        },
-        SPACE,
-    ];
-    let layout = MeasuredLayout::measure(&LayoutNode::Strip {
-        axis: StripAxis::Horizontal,
-        children: &row,
-        stretch_child: 1,
-        gap: GAP,
-    })?;
+    let layout = if let Some((root, lab)) = &lab {
+        lab.with_layout(|demo| {
+            let page = [leaf(*root, 0, 0), demo];
+            measure_gallery(
+                heading_node,
+                &tabs,
+                &[
+                    LayoutNode::Layer { children: &bodies },
+                    LayoutNode::Layer { children: &page },
+                ],
+            )
+        })?
+    } else {
+        measure_gallery(heading_node, &tabs, &bodies)?
+    };
     let mut deck = PageDeck::new(&mut scene, PageMode::Tabs, &pages, initial)?;
     let size = layout.preferred();
     let window = WidgetWindow {
@@ -427,6 +433,44 @@ fn workspace(
         Ok(())
     });
     Ok((window, handler))
+}
+
+fn measure_gallery(
+    heading_node: NodeId,
+    tabs: &[LayoutNode<'_>],
+    bodies: &[LayoutNode<'_>],
+) -> Result<MeasuredLayout, pixelui::layout::LayoutError> {
+    let chrome = [
+        leaf(heading_node, 0, 30),
+        LayoutNode::Layer { children: tabs },
+        LayoutNode::Layer { children: bodies },
+    ];
+    let outer = [
+        SPACE,
+        LayoutNode::Strip {
+            axis: StripAxis::Vertical,
+            children: &chrome,
+            stretch_child: 2,
+            gap: GAP,
+        },
+        SPACE,
+    ];
+    let row = [
+        SPACE,
+        LayoutNode::Strip {
+            axis: StripAxis::Vertical,
+            children: &outer,
+            stretch_child: 1,
+            gap: GAP,
+        },
+        SPACE,
+    ];
+    MeasuredLayout::measure(&LayoutNode::Strip {
+        axis: StripAxis::Horizontal,
+        children: &row,
+        stretch_child: 1,
+        gap: GAP,
+    })
 }
 
 fn select_category(

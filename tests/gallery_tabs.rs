@@ -75,6 +75,14 @@ mod retained {
                 .any(|n| n.label() == Some(label) || n.value() == Some(label))
         }
 
+        fn bounds(&mut self, name: &str) -> accesskit::Rect {
+            self.nodes()
+                .into_iter()
+                .find(|node| node.label() == Some(name) || node.value() == Some(name))
+                .and_then(|node| node.bounds())
+                .unwrap_or_else(|| panic!("no visible node named {name}"))
+        }
+
         fn send(&mut self, event: Input) {
             self.frame.input(event, false).unwrap();
             #[cfg(target_os = "linux")]
@@ -212,6 +220,82 @@ mod retained {
             assert_eq!(cards[1].x0 - cards[0].x1, 8., "{tab}");
         }
         assert!(app.has("2027-01"));
+    }
+
+    #[test]
+    fn layout_tab_reflows_and_keeps_live_split_and_layer_state() {
+        let mut app = Gallery::new();
+        assert!(!app.has("FLOW / RESIZE TO WRAP"));
+        app.click(Role::Tab, "Layout");
+        app.capture("layout-wide");
+        for title in [
+            "ROW / HORIZONTAL",
+            "COLUMN / STACK",
+            "STRIP / ONLY FLEX GROWS",
+            "GRID / 3 COLS",
+            "FLOW / RESIZE TO WRAP",
+            "LAYER / SHARED BOUNDS",
+            "SPLIT / DRAG DIVIDER",
+        ] {
+            assert!(app.has(title));
+        }
+        assert_eq!(app.bounds("R1").y0, app.bounds("R3").y0);
+        assert!(app.bounds("R1").x1 < app.bounds("R2").x0);
+        assert_eq!(app.bounds("C1").x0, app.bounds("C3").x0);
+        assert!(app.bounds("C1").y1 < app.bounds("C2").y0);
+        assert_eq!(app.bounds("G1").x0, app.bounds("G4").x0);
+        assert_eq!(app.bounds("G1").y0, app.bounds("G3").y0);
+        assert!(app.bounds("G1").y1 < app.bounds("G4").y0);
+        assert_eq!(app.bounds("F1").y0, app.bounds("F6 WIDE").y0);
+        let fixed = app.bounds("FIX 1").width();
+        let flex = app.bounds("FLEX").width();
+
+        app.frame
+            .resize(
+                ExtentPx {
+                    width: 600,
+                    height: 478,
+                },
+                1.,
+            )
+            .unwrap();
+        app.capture("layout-narrow");
+        assert_eq!(app.bounds("FIX 1").width(), fixed);
+        assert_eq!(app.bounds("FIX 2").width(), fixed);
+        assert!(app.bounds("FLEX").width() < flex);
+        assert_eq!(app.bounds("G1").x0, app.bounds("G4").x0);
+        assert!(app.bounds("F1").y1 < app.bounds("F6 WIDE").y0);
+
+        assert_eq!(app.bounds("FRONT"), app.bounds("BACK"));
+        app.click(Role::Switch, "Show front layer");
+        assert!(!app.has("FRONT") && app.has("BACK"));
+        let pane = app.bounds("LEFT PANE");
+        let divider = app.bounds("Pane divider");
+        let x = ((divider.x0 + divider.x1) / 2.) as i32;
+        let y = ((divider.y0 + divider.y1) / 2.) as i32;
+        app.send(Input::PointerMoved {
+            position: PointPx { x, y },
+        });
+        app.send(Input::PointerButton {
+            button: PointerButton::Primary,
+            phase: Phase::Pressed,
+        });
+        app.send(Input::PointerMoved {
+            position: PointPx { x: x + 24, y },
+        });
+        app.send(Input::PointerButton {
+            button: PointerButton::Primary,
+            phase: Phase::Released,
+        });
+        app.capture("layout-interactions");
+        let dragged = app.bounds("LEFT PANE");
+        assert!(dragged.width() > pane.width());
+
+        app.click(Role::Tab, "Drawing");
+        assert!(!app.has("LEFT PANE"));
+        app.click(Role::Tab, "Layout");
+        assert_eq!(app.bounds("LEFT PANE"), dragged);
+        assert!(!app.has("FRONT"));
     }
 
     #[test]

@@ -19,7 +19,7 @@ def panel_examples():
     return [
         Path(path).stem
         for path, name in PANEL_PATH.findall(hub)
-        if name != "panel_support"
+        if name not in {"panel_support", "layout_lab"}
     ]
 
 

@@ -82,7 +82,7 @@ fn bitmap_labels_align_wrap_and_ellipsize_without_changing_dirty_tiles() {
         right: 37,
         bottom: 35,
     };
-    let draw = |text, align, overflow, clip| {
+    let draw = |text, area, align, overflow, clip| {
         let mut pixels = vec![Pixel::TRANSPARENT; (EXTENT.width * EXTENT.height) as usize];
         let mut canvas = Canvas::new(&mut pixels, EXTENT, EXTENT.width as usize).unwrap();
         assert!(bitmap::formatted(
@@ -96,22 +96,48 @@ fn bitmap_labels_align_wrap_and_ellipsize_without_changing_dirty_tiles() {
         pixels
     };
     assert_eq!(
-        draw("ABCDE", LabelAlign::Left, LabelOverflow::Ellipsis, VIEW),
-        draw("...", LabelAlign::Left, LabelOverflow::Clip, VIEW)
+        draw(
+            "ABCDE",
+            area,
+            LabelAlign::Left,
+            LabelOverflow::Ellipsis,
+            VIEW
+        ),
+        draw("...", area, LabelAlign::Left, LabelOverflow::Clip, VIEW)
     );
-    let right = draw("H", LabelAlign::Right, LabelOverflow::Clip, VIEW);
-    assert_eq!(pixel_at(&right, area.left, 23), Pixel::TRANSPARENT);
-    assert_ne!(pixel_at(&right, area.right - 5, 23), Pixel::TRANSPARENT);
-    let wrapped = draw("AA BB", LabelAlign::Left, LabelOverflow::Wrap, VIEW);
+    let right = draw("…", area, LabelAlign::Right, LabelOverflow::Clip, VIEW);
+    assert_eq!(pixel_at(&right, area.left, 27), Pixel::TRANSPARENT);
+    assert_ne!(pixel_at(&right, area.right - 5, 27), Pixel::TRANSPARENT);
+    assert_eq!(
+        draw("A…B", area, LabelAlign::Left, LabelOverflow::Ellipsis, VIEW),
+        draw("A…B", area, LabelAlign::Left, LabelOverflow::Clip, VIEW),
+        "UTF-8 bytes must not make a three-glyph label overflow"
+    );
+    let wide = RectPx {
+        right: area.left + 23,
+        ..area
+    };
+    assert_eq!(
+        draw(
+            "…ABCD",
+            wide,
+            LabelAlign::Left,
+            LabelOverflow::Ellipsis,
+            VIEW
+        ),
+        draw("…...", wide, LabelAlign::Left, LabelOverflow::Clip, VIEW),
+        "ellipsizing may keep a multibyte prefix"
+    );
+    let wrapped = draw("…A&·BC", area, LabelAlign::Left, LabelOverflow::Wrap, VIEW);
     assert_ne!(
-        pixel_at(&wrapped, area.left, area.top + 10),
+        pixel_at(&wrapped, area.left + 2, area.top + 13),
         Pixel::TRANSPARENT
     );
     let tile = RectPx {
         top: area.top + 8,
         ..area
     };
-    let partial = draw("AA BB", LabelAlign::Left, LabelOverflow::Wrap, tile);
+    let partial = draw("…A&·BC", area, LabelAlign::Left, LabelOverflow::Wrap, tile);
     for y in tile.top..tile.bottom {
         for x in tile.left..tile.right {
             assert_eq!(pixel_at(&partial, x, y), pixel_at(&wrapped, x, y));
@@ -283,7 +309,7 @@ fn pixel_font_has_unblended_square_cells_and_defers_cjk_as_one_run() {
     let mut canvas = Canvas::new(&mut pixels, EXTENT, EXTENT.width as usize).unwrap();
     assert!(!bitmap::line(
         &mut canvas,
-        "A橋B",
+        "&…橋AB",
         area,
         VIEW,
         16.,
@@ -308,6 +334,51 @@ fn pixel_font_has_unblended_square_cells_and_defers_cjk_as_one_run() {
                 ],
                 [cell; 3]
             );
+        }
+    }
+}
+
+#[test]
+fn common_gallery_punctuation_uses_fixed_pitch_pixel_glyphs() {
+    let area = RectPx {
+        left: 4,
+        right: 76,
+        top: 4,
+        bottom: 11,
+    };
+    let ink = color(255, 255, 255);
+    let text = "&*…·–—×A";
+    let draw = |clip| {
+        let mut pixels = vec![Pixel::TRANSPARENT; (EXTENT.width * EXTENT.height) as usize];
+        let mut canvas = Canvas::new(&mut pixels, EXTENT, EXTENT.width as usize).unwrap();
+        assert!(bitmap::line(&mut canvas, text, area, clip, 8., ink));
+        pixels
+    };
+    let full = draw(VIEW);
+    for (index, ch) in text.chars().enumerate() {
+        let x = area.left + index as i32 * 6;
+        assert!(
+            (area.top..area.bottom).any(|y| {
+                (x..x + 5).any(|x| pixel_at(&full, x, y) == Pixel::from_straight(ink))
+            }),
+            "{ch} should have ink in its own cell"
+        );
+        assert!((area.top..area.bottom).all(|y| pixel_at(&full, x + 5, y) == Pixel::TRANSPARENT));
+    }
+    let clip = RectPx {
+        left: 29,
+        right: 49,
+        ..area
+    };
+    let partial = draw(clip);
+    for y in area.top..area.bottom {
+        for x in area.left..area.right {
+            let expected = if clip.contains(PointPx { x, y }) {
+                pixel_at(&full, x, y)
+            } else {
+                Pixel::TRANSPARENT
+            };
+            assert_eq!(pixel_at(&partial, x, y), expected);
         }
     }
 }

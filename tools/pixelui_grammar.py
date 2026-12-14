@@ -27,8 +27,9 @@ HEADER = """\
 #
 # ROUTES: seed-window is the smallest non-interactive native window. guided-app composes independent
 # rows of controls/labels/text into one everyday application. catalog-app puts related panels together
-# in one native window using category tabs. Choose all-panels for the complete Gallery or
-# selected-panels for a smaller workbench. Each panel has an editable section heading:
+# in one native window using category tabs. Choose all-panels for the complete Gallery,
+# including a Layout tab with all seven containers, or selected-panels for a smaller
+# workbench. Each component panel has an editable section heading:
 #   panel-indicators: progress/spinner/status, toggles/radios, numeric controls and options.
 #   panel-commands: commands/links, toolbar overflow, menus, tooltip, popup and modal outcomes.
 #   panel-calendar: civil month/date/time. panel-color: swatches, RGBA draft, commit/cancel.
@@ -230,11 +231,13 @@ def catalog():
     after = source[source.index("pub fn main()"):]
     after = after.replace('"PixelUI — Gallery"', "@TITLE@")
     after = after.replace('"CINDER DESK / COMPONENT GALLERY"', "@HEADING@")
-    tokens = ["panel-support"] + sections(
-        before + "const ENTRIES: &[Entry] = &[\n@ENTRIES@];\n\n" + after,
+    lab_body = panel_files["layout_lab"].read_text(encoding="utf-8")
+    lab_module = f"pub mod layout_lab {{\n{indent(lab_body.rstrip(), '    ')}\n}}\n\n"
+    tokens = ["panel-support", "layout-lab"] + sections(
+        before + "const ENTRIES: &[Entry] = &[\n@ENTRIES@\n" + after,
         {"@ENTRIES@": "catalog-entries", "@TITLE@": "window-title", "@HEADING@": "heading"},
     )
-    rules = [rule("catalog-app", tokens)]
+    rules = [rule("catalog-app", tokens), rule("layout-lab", sections(lab_module))]
     kinds = []
     for name, category, kind in known:
         part = "panel-" + name.replace("_", "-")
@@ -252,8 +255,8 @@ def catalog():
         rules.append(rule(part, sections(block, {"@LABEL@": "panel-label"})))
     rules += [
         rule("catalog-entries", ["all-panels"], ["selected-panels"]),
-        rule("all-panels", kinds),
-        rule("selected-panels", ["panel-entry{1,11}"]),
+        rule("all-panels", kinds + sections("];\nconst ADD_LAYOUT_LAB: bool = true;\n")),
+        rule("selected-panels", ["panel-entry{1,11}"] + sections("];\nconst ADD_LAYOUT_LAB: bool = false;\n")),
         rule("panel-entry", *([name] for name in kinds)),
     ]
     return rules

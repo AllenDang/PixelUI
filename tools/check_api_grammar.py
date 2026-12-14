@@ -517,6 +517,8 @@ def check_canonical(validator, generated=()):
         fill={"panel-label": ['"Recent documents"', '"Open and copy"'], "window-title": ['"Archive desk"']},
         repeat={"panel-entry": [2]},
     )
+    assert "const ADD_LAYOUT_LAB: bool = true;" in catalog
+    assert "const ADD_LAYOUT_LAB: bool = false;" in selected
     singleton_row = expand(rules, choose={"root": ["guided-app"], "guided-layout": ["row-layout"]})
     escaped_column = expand(
         rules,

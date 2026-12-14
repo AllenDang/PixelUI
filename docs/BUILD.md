@@ -57,7 +57,9 @@ Stage-specific consumers (such as `s1_ime`, `s2_scene`, the standalone panel lau
 cargo run --locked --release --features text-widgets,desktop-services,accessibility,pixel-font-zh-hans --example gallery
 ```
 
-`pixel-font-zh-hans` implies `widgets`; neither `widgets` nor the default build implies it. With the feature on, pixel-themed labels containing Latin or Han characters, including ASCII-only English and numbers, prefer the same Fusion Pixel 12px proportional `zh-Hans` face. Missing glyphs can use system faces. The 5×7 ASCII renderer remains the default with `widgets` alone. This setting is intended for Simplified Chinese UI; a Han character alone does not identify its language. It does not change native IME or OS chrome.
+Without `pixel-font-zh-hans`, the built-in 5×7 glyphs cover Latin UI lettering and common punctuation such as `&`, `…`, and `·`. A label containing an unsupported character is shaped as a whole with system fonts.
+
+`pixel-font-zh-hans` implies `widgets`; neither `widgets` nor the default build implies it. With the feature on, pixel-themed labels containing Latin or Han characters, including ASCII-only English and numbers, prefer the same Fusion Pixel 12px proportional `zh-Hans` face. Missing glyphs can use system faces. This setting is intended for Simplified Chinese UI; a Han character alone does not identify its language. It does not change editable text, native IME, or OS chrome.
 
 The dependency-free [resource crate](../crates/pixelui-font-zh-hans/README.md) holds the only bundled face and its OFL notices. The core source archive and feature-off binaries omit the font. Include the resource crate's `OFL.txt` and `LICENSES/` in font-enabled binary distributions. For a future registry release, make the resource crate available before packaging `pixelui`; neither has been uploaded. See [size and rendered comparison](evidence/S3.md#optional-simplified-chinese-pixel-font).
 
@@ -69,7 +71,7 @@ The two opt-in native text backends also use versioned first-party crates, `pixe
 cargo run --locked --release --features text-widgets,desktop-services,accessibility --example gallery
 ```
 
-The six tabs group controls & dates, text editing, data views, navigation & scrolling, drawing, and desktop commands/files. Click a tab or focus it with Tab and press Enter. The 12 sections share one window and keep their state when hidden. Shrinking the window gives clipped sections their own scrollbars. The Desktop tab has live clipboard, chooser and drop controls.
+Six tabs group the 12 component sections; the seventh, **Layout**, compares `Row`, `Column`, `Strip`, `Grid`, `Flow`, `Layer`, and `Split` using visible `Leaf` boxes. Click a tab or focus it with Tab and press Enter. Shrink the window to see `Flow` wrap while `Grid` keeps its column count, compare the `Strip` widths, toggle the front layer, or drag the split divider. The other pages keep their state when hidden and offer scrollbars for clipped sections.
 
 The shared implementations live in [`examples/panels/`](../examples/panels/). `python3 tools/gallery_source.py` emits the tabbed Gallery as one Rust file; `catalog-app` / `all-panels` in the [canonical GBNF](api/pixelui.gbnf) also generates the tabbed layout. Append `,pixel-font-zh-hans` for the optional face. Native IME and desktop-service limits are unchanged. [Earlier Gallery evidence](evidence/Gallery.md) used the multi-window launcher, now the private `gallery_windows` probe.
 

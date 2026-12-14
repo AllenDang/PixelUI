@@ -89,8 +89,8 @@ pub struct Theme {
     pub disabled: Rgba,
     pub font_size: u16,
     pub padding: u16,
-    /// Pixel lettering: built-in 5×7 ASCII, or Fusion Pixel for Latin and Han
-    /// when `pixel-font-zh-hans` is enabled.
+    /// Pixel lettering: built-in 5×7 Latin letters and UI punctuation, or
+    /// Fusion Pixel for Latin and Han when `pixel-font-zh-hans` is enabled.
     pub pixel_text: bool,
 }
 

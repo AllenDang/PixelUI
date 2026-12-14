@@ -2,9 +2,11 @@
 
 ## Current single-window Gallery
 
-The public Gallery groups all 12 sections in six retained tabs. The two related sections per tab sit side by side, and resizing keeps overflowing controls reachable via scrollbars. `tests/gallery_tabs.rs` checks single-window construction, mouse/keyboard tab selection, section visibility and spacing, editor state retention, command and canvas overlays, and a constrained 125% layout. The tests exercise the retained frame and callback without a display. They are not external AX, native IME or desktop-services qualification.
+The public Gallery groups all 12 component sections in six retained tabs, with a seventh **Layout** tab. The Layout page compares every container in the window's actual layout tree: shrinking the window reflows `Flow`, retains the `Grid` column count, and changes the flexible child of `Strip`. A toggle shows the shared `Layer` rectangle, and the split divider moves two live panes. `tests/gallery_tabs.rs` checks those geometry and state changes, plus single-window construction, keyboard selection, editor retention, and overlays. These are retained-frame tests, not external AX, native IME or desktop-services qualification.
 
-The ordinary Linux example showed six distinct body rasters on the same 834×478 X11 window in Xvfb; nested Sway reported one native `xdg_shell` window and acknowledged/submitted its buffers. Retained tests passed on macOS arm64 and Linux x86-64. Windows MSVC was cross-typechecked only. Logs and offline preview images are under `target/gallery-tabs/`.
+The Layout lab passed retained tests on macOS arm64, strict Clippy, an MSVC cross-typecheck, and the 58-source locked grammar check. `target/layout-check/layout-{wide,narrow}.png` captures the same lab at 834 and 600 logical pixels wide; `F6` moves to a second row while the grid stays at three columns.
+
+Before adding the Layout tab, the ordinary Linux example showed six distinct body rasters on the same 834×478 X11 window in Xvfb; nested Sway reported one native `xdg_shell` window and acknowledged/submitted its buffers. Those logs are under `target/gallery-tabs/`.
 
 ## Historical multi-window Gallery
 
