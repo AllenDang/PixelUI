@@ -1,0 +1,5 @@
+{
+  "request": "Write only the smallest ordinary Rust program that opens a blank native window. Choose seed-window. No controls, no editor, and no Gallery or test options.",
+  "title": "Pixel notebook — 空白",
+  "size": [514, 338]
+}

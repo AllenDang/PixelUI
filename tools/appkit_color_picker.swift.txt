@@ -1,0 +1,70 @@
+// Probe the normal accessibility-enabled desktop_color example. No in-app hooks.
+import ApplicationServices
+import Foundation
+
+func require(_ condition: Bool, _ message: String) {
+    guard condition else {
+        FileHandle.standardError.write(Data((message + "\n").utf8))
+        exit(1)
+    }
+}
+
+guard CommandLine.arguments.count == 2, let pid = Int32(CommandLine.arguments[1]) else {
+    require(false, "Usage: appkit_color_picker <example PID>")
+    exit(1)
+}
+require(AXIsProcessTrusted(), "Accessibility permission is required; not requesting it")
+let app = AXUIElementCreateApplication(pid)
+
+func read(_ node: AXUIElement, _ attribute: String) -> CFTypeRef? {
+    var value: CFTypeRef?
+    return AXUIElementCopyAttributeValue(node, attribute as CFString, &value) == .success ? value : nil
+}
+
+func locate(_ node: AXUIElement, _ attribute: String, _ value: String, _ depth: Int = 0) -> AXUIElement? {
+    if read(node, attribute) as? String == value { return node }
+    if depth >= 8 { return nil }
+    let children = read(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    return children.lazy.compactMap { locate($0, attribute, value, depth + 1) }.first
+}
+
+func waitFor<T>(_ get: () -> T?) -> T? {
+    let deadline = Date().addingTimeInterval(4)
+    repeat {
+        if let result = get() { return result }
+        Thread.sleep(forTimeInterval: 0.05)
+    } while Date() < deadline
+    return nil
+}
+
+func findLabel(_ node: AXUIElement, _ name: String) -> AXUIElement? {
+    locate(node, kAXTitleAttribute, name) ?? locate(node, kAXDescriptionAttribute, name)
+}
+guard let window = waitFor({ (read(app, kAXWindowsAttribute) as? [AXUIElement])?.first(where: {
+    read($0, kAXTitleAttribute) as? String == "PixelUI — Color picker"
+}) }), let draft = waitFor({ findLabel(window, "Draft") }),
+let committed = findLabel(window, "Committed"), let mist = findLabel(window, "Mist"),
+let ember = findLabel(window, "Ember"), let cancel = findLabel(window, "Cancel"),
+let apply = findLabel(window, "Apply"), let opacity = findLabel(window, "Opacity") else {
+    require(false, "Missing palette, swatches or actions")
+    exit(1)
+}
+func press(_ node: AXUIElement) {
+    require(AXUIElementPerformAction(node, kAXPressAction as CFString) == .success, "Press rejected")
+}
+func value(_ node: AXUIElement, _ expected: String) -> Bool {
+    waitFor { read(node, kAXValueAttribute) as? String == expected ? true : nil } != nil
+}
+press(mist)
+require(value(draft, "#96C9FF80"), "Palette did not update draft")
+require(value(committed, "#C55D3DFF"), "Palette changed committed value")
+require((read(opacity, kAXValueAttribute) as? NSNumber)?.intValue == 128, "Opacity not synchronized")
+press(cancel)
+require(value(draft, "#C55D3DFF"), "Cancel did not restore draft")
+press(mist)
+press(apply)
+require(value(committed, "#96C9FF80"), "Apply did not commit new color")
+press(ember)
+press(cancel)
+require(value(draft, "#96C9FF80"), "Cancel did not restore latest commit")
+print("Native AX palette and channel state synchronized; Apply and Cancel kept draft and committed colors separate")

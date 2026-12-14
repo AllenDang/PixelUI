@@ -1,0 +1,87 @@
+[package]
+name = "pixelui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+autoexamples = false
+exclude = ["/crates/pixelui-font-zh-hans/", "/tools/example-probes/"]
+
+[workspace]
+# Keep the resource out of ordinary workspace builds as well as the core .crate archive.
+exclude = ["crates/pixelui-font-zh-hans"]
+
+[features]
+s1-ime = ["dep:cosmic-text", "text-edit"]
+widgets = ["dep:cosmic-text"]
+text-edit = ["dep:unicode-segmentation"]
+text-widgets = ["widgets", "text-edit"]
+appkit-client = ["text-edit", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
+desktop-services = ["widgets", "text-edit", "dep:arboard", "dep:raw-window-handle", "dep:rfd", "dep:rustix", "dep:smithay-client-toolkit", "dep:wayland-client"]
+accessibility = ["widgets", "dep:accesskit", "dep:accesskit_winit"]
+pixel-font-zh-hans = ["widgets", "dep:pixelui-font-zh-hans", "dep:unicode-script"]
+perf-tools = ["text-widgets", "desktop-services", "accessibility"]
+# Compile-time comparison only; the normal Gallery still uses cosmic-text.
+macos-native-text-experiment = ["widgets", "dep:pixelui-core-text"]
+linux-native-text-experiment = ["widgets", "dep:pixelui-pango-text"]
+# Internal adapter comparison; it does not select a window backend for the normal Gallery.
+linux-native-shell-experiment = ["text-widgets", "linux-native-text-experiment"]
+macos-native-shell-experiment = ["macos-native-text-experiment", "text-widgets", "appkit-client", "desktop-services", "accessibility", "dep:accesskit_macos", "dep:block2", "objc2-app-kit/NSGraphicsContext", "objc2-app-kit/NSTrackingArea", "objc2-app-kit/NSDragging", "objc2-app-kit/NSPasteboard", "objc2-app-kit/NSPasteboardItem", "objc2-app-kit/NSOpenPanel", "objc2-app-kit/NSSavePanel", "objc2-app-kit/NSPanel", "objc2-app-kit/block2", "objc2-foundation/NSDate", "objc2-foundation/NSRunLoop", "objc2-foundation/NSURL"]
+
+[dependencies]
+bytemuck = { version = "1.25.2", features = ["derive"] }
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
+softbuffer = { version = "0.4.8", default-features = false }
+cosmic-text = { version = "0.19.0", optional = true, default-features = false, features = ["std", "swash"] }
+unicode-segmentation = { version = "1.14.0", optional = true }
+arboard = { version = "3.7.0", optional = true, default-features = false }
+raw-window-handle = { version = "0.6.2", optional = true }
+rfd = { version = "0.18.0", optional = true }
+accesskit = { version = "0.25.2", optional = true }
+accesskit_winit = { version = "0.34.3", optional = true, default-features = false, features = ["rwh_06"] }
+pixelui-font-zh-hans = { version = "0.1.0", path = "crates/pixelui-font-zh-hans", optional = true }
+unicode-script = { version = "0.5.9", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "0.30.13", default-features = false, features = ["x11", "wayland", "wayland-dlopen"] }
+softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+accesskit_winit = { version = "0.34.3", optional = true, default-features = false, features = ["accesskit_unix", "async-io", "rwh_06"] }
+rustix = { version = "1.1.6", optional = true, features = ["event", "fs", "pipe"] }
+smithay-client-toolkit = { version = "0.19.2", optional = true, default-features = false }
+wayland-client = { version = "0.31.15", optional = true, features = ["system", "dlopen"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { version = "1.1.6", features = ["net"] }
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+pixelui-pango-text = { version = "0.1.0", path = "crates/pixelui-pango-text", optional = true, features = ["enabled"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+pixelui-core-text = { version = "0.1.0", path = "crates/pixelui-core-text", optional = true }
+accesskit_macos = { version = "0.27.3", optional = true }
+block2 = { version = "0.5.1", optional = true }
+objc2 = { version = "0.5.3", optional = true }
+objc2-app-kit = { version = "0.2.2", optional = true, default-features = false, features = ["std", "NSApplication", "NSAttributedString", "NSColor", "NSEvent", "NSFont", "NSGraphics", "NSResponder", "NSStringDrawing", "NSTextInputClient", "NSTextInputContext", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.2.2", optional = true, default-features = false, features = ["std", "NSArray", "NSAttributedString", "NSDictionary", "NSGeometry", "NSObject", "NSRange", "NSString"] }
+
+[[example]]
+name = "minimal"
+path = "examples/minimal.rs"
+
+[[example]]
+name = "gallery"
+path = "examples/gallery.rs"
+required-features = ["text-widgets", "desktop-services", "accessibility"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+[profile.release-s]
+inherits = "release"
+opt-level = "s"
+
+[profile.release-z]
+inherits = "release"
+opt-level = "z"

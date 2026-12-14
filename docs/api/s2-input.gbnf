@@ -1,0 +1,27 @@
+# pixelui usage contract: s2-input / Rust 2024 / provisional
+# OUTPUT: one complete headless Rust input routing program. No Markdown fences or prose.
+# ROUTING: one InputState per Scene/window. Supply real non-text events in order.
+# CAPTURE: logical only; routes delivered releases and ends on release or window focus loss.
+# MODAL: set_modal confines input to the visible subtree without moving its paint order.
+# `None` exits the single active modal scope and restores the original live focus.
+root ::= imports scene pointer modal
+imports ::= "use pixelui::input::{Input, InputState, Key, Phase, PointerButton};\nuse pixelui::scene::{FocusDirection, NodeSpec, PointPx, RectPx, Rgba, Scene, SceneError};\n\n"
+scene ::= (
+    "fn main() -> Result<(), SceneError> {\n    let viewport = RectPx {\n        left: 0,\n        top: 0,\n        right: 20,\n        bottom: 10,\n    };\n"
+    "    let mut scene = Scene::new(viewport)?;\n    let node = NodeSpec {\n        parent: None,\n        bounds: RectPx {\n            right: 10,\n            ..viewport\n        },\n"
+    "        fill: Rgba {\n            red: 10,\n            green: 70,\n            blue: 90,\n            alpha: 255,\n        },\n        visible: true,\n        hit_testable: true,\n        focusable: true,\n    };\n"
+    "    let first = scene.insert(node)?;\n    let modal = scene.insert(NodeSpec {\n        bounds: RectPx {\n            left: 10,\n            ..viewport\n        },\n        ..node\n    })?;\n"
+)
+pointer ::= (
+    "    let mut input = InputState::default();\n    input.apply(&mut scene, Input::WindowFocused { focused: true });\n"
+    "    input.apply(\n        &mut scene,\n        Input::PointerMoved {\n            position: PointPx { x: " coord ", y: " coord " },\n        },\n    );\n"
+    "    let press = input.apply(\n        &mut scene,\n        Input::PointerButton {\n            button: PointerButton::Primary,\n            phase: Phase::Pressed,\n        },\n    );\n"
+    "    assert_eq!(press.target, Some(first));\n    assert_eq!(scene.capture_owner(), Some(first));\n    input.apply(&mut scene, Input::PointerLeft);\n"
+    "    let release = input.apply(\n        &mut scene,\n        Input::PointerButton {\n            button: PointerButton::Primary,\n            phase: Phase::Released,\n        },\n    );\n    assert_eq!(release.released_capture, Some(first));\n"
+)
+coord ::= [0-9]
+modal ::= (
+    "    scene.set_modal(Some(modal))?;\n    let tab = input.apply(\n        &mut scene,\n        Input::Key {\n            key: Key::Tab(FocusDirection::" direction "),\n            phase: Phase::Pressed,\n        },\n    );\n"
+    "    assert_eq!(tab.focus, Some(modal));\n    scene.set_modal(None)?;\n    assert_eq!(scene.focus(), Some(first));\n    Ok(())\n}\n"
+)
+direction ::= "Forward" | "Backward"

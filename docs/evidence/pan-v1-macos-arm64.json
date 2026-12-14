@@ -1,0 +1,228 @@
+{
+  "status": "non-reference local diagnostic, RSS budget not met",
+  "fixture_sha256": "fbe2c93a32657818d06d5543abb733da0cbf52855c594bbbecbb3e9c68e99447",
+  "offscreen": [
+    "oracle,offscreen,1920,1080,120,524768,1535352,4a5a47d3d850b47c",
+    "oracle,offscreen,3840,2160,120,2102272,6119440,4a5a47d3d850b47c"
+  ],
+  "native_runs": {
+    "release-tuned-run1": {
+      "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+      "kind": "measure",
+      "client_px": [
+        1920,
+        1080
+      ],
+      "native_scale": 1.0,
+      "refresh_millihertz": "Some(60000)",
+      "monitor": "Some(\"Monitor #41384\")",
+      "oracle_states": 120,
+      "least_changed_fraction": 0.33742798353909464,
+      "wrap_changed_fraction": 0.9872376543209876,
+      "lifetime_rss_bytes": 135413760,
+      "reference_qualification": "not established by this runner",
+      "valid_submissions": 1800,
+      "valid_per_second": 60.0,
+      "p95_ready_to_submit_return_ms": 9.365751,
+      "p95_raster_ms": 0.889417,
+      "p95_xrgb_copy_ms": 1.818667,
+      "p95_present_call_ms": 5.843625,
+      "sampled_rss_bytes": 135282688,
+      "sample_gap_max_ms": 63.273666,
+      "sample_count": 509,
+      "within_numeric_budget": false,
+      "exe_sha256": "23ea81c798e3d20a63a35d0833139ced3ea283ed1a6d61ffe4f0879215cdaa1e",
+      "host_markers_ns": {
+        "measure": 103319006693291
+      }
+    },
+    "release-s-tuned-run1": {
+      "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+      "kind": "measure",
+      "client_px": [
+        1920,
+        1080
+      ],
+      "native_scale": 1.0,
+      "refresh_millihertz": "Some(60000)",
+      "monitor": "Some(\"Monitor #41384\")",
+      "oracle_states": 120,
+      "least_changed_fraction": 0.33742798353909464,
+      "wrap_changed_fraction": 0.9872376543209876,
+      "lifetime_rss_bytes": 135397376,
+      "reference_qualification": "not established by this runner",
+      "valid_submissions": 1800,
+      "valid_per_second": 60.0,
+      "p95_ready_to_submit_return_ms": 9.005959,
+      "p95_raster_ms": 0.930917,
+      "p95_xrgb_copy_ms": 1.439667,
+      "p95_present_call_ms": 5.797875,
+      "sampled_rss_bytes": 135397376,
+      "sample_gap_max_ms": 63.19975,
+      "sample_count": 509,
+      "within_numeric_budget": false,
+      "exe_sha256": "cba80633b986d940f746d8c735d3ba18bea9a6e0b6d6b9a2fcf36e5abdac582f",
+      "host_markers_ns": {
+        "measure": 103357402999041
+      }
+    },
+    "release-z-tuned-run1": {
+      "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+      "kind": "measure",
+      "client_px": [
+        1920,
+        1080
+      ],
+      "native_scale": 1.0,
+      "refresh_millihertz": "Some(60000)",
+      "monitor": "Some(\"Monitor #41384\")",
+      "oracle_states": 120,
+      "least_changed_fraction": 0.33742798353909464,
+      "wrap_changed_fraction": 0.9872376543209876,
+      "lifetime_rss_bytes": 135168000,
+      "reference_qualification": "not established by this runner",
+      "valid_submissions": 1800,
+      "valid_per_second": 60.0,
+      "p95_ready_to_submit_return_ms": 9.534042,
+      "p95_raster_ms": 1.452292,
+      "p95_xrgb_copy_ms": 1.432667,
+      "p95_present_call_ms": 5.816417,
+      "sampled_rss_bytes": 135135232,
+      "sample_gap_max_ms": 84.254292,
+      "sample_count": 510,
+      "within_numeric_budget": false,
+      "exe_sha256": "94683bbc5f55b13211f63ba8fa70e1504b410c2f48a1dcf71f18e36fefeab780",
+      "host_markers_ns": {
+        "measure": 103396559377541
+      }
+    },
+    "release-z-idle": {
+      "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+      "kind": "idle",
+      "client_px": [
+        1920,
+        1080
+      ],
+      "native_scale": 1.0,
+      "refresh_millihertz": "Some(60000)",
+      "monitor": "Some(\"Monitor #41384\")",
+      "oracle_states": 120,
+      "least_changed_fraction": 0.33742798353909464,
+      "wrap_changed_fraction": 0.9872376543209876,
+      "lifetime_rss_bytes": 135086080,
+      "reference_qualification": "not established by this runner",
+      "idle_presents": 0,
+      "idle_cpu_upper_percent": 0.024058333333332925,
+      "idle_duration_s": 60.001160459,
+      "sampled_rss_bytes": 126582784,
+      "sample_gap_max_ms": 89.008,
+      "sample_count": 948,
+      "within_numeric_budget": false,
+      "exe_sha256": "94683bbc5f55b13211f63ba8fa70e1504b410c2f48a1dcf71f18e36fefeab780",
+      "host_markers_ns": {
+        "idle_start": 103440734772208,
+        "idle_end": 103500735895750
+      }
+    }
+  },
+  "q01": {
+    "host": "aarch64-apple-darwin",
+    "rustc": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: aarch64-apple-darwin\nrelease: 1.95.0\nLLVM version: 22.1.2\n",
+    "status": "local comparison; not a release package",
+    "variants": [
+      {
+        "profile": "release",
+        "font": "system",
+        "archive": "release-system.zip",
+        "features": [
+          "text-widgets",
+          "desktop-services",
+          "accessibility"
+        ],
+        "exe_bytes": 2532064,
+        "uncompressed_bytes": 2532064,
+        "zip_bytes": 1199007,
+        "exe_sha256": "c35c3b8aced52e957439648730684aaaf25d5a67e89a1058edd271853810790e",
+        "within_size_budget": true
+      },
+      {
+        "profile": "release-s",
+        "font": "system",
+        "archive": "release-s-system.zip",
+        "features": [
+          "text-widgets",
+          "desktop-services",
+          "accessibility"
+        ],
+        "exe_bytes": 2053728,
+        "uncompressed_bytes": 2053728,
+        "zip_bytes": 976274,
+        "exe_sha256": "26b6579a556500d6b3adf3a31823eba5b2e36a4056379013f107db5281ca4ec7",
+        "within_size_budget": true
+      },
+      {
+        "profile": "release-z",
+        "font": "system",
+        "archive": "release-z-system.zip",
+        "features": [
+          "text-widgets",
+          "desktop-services",
+          "accessibility"
+        ],
+        "exe_bytes": 1762160,
+        "uncompressed_bytes": 1762160,
+        "zip_bytes": 935281,
+        "exe_sha256": "4afab2cca4ecdddef5bc1c51cd6d7796c17356ddee3f69ce5645e63b0e146082",
+        "within_size_budget": true
+      },
+      {
+        "profile": "release",
+        "font": "fusion-zh-hans",
+        "archive": "release-fusion-zh-hans.zip",
+        "features": [
+          "text-widgets",
+          "desktop-services",
+          "accessibility",
+          "pixel-font-zh-hans"
+        ],
+        "exe_bytes": 9896416,
+        "uncompressed_bytes": 9914970,
+        "zip_bytes": 2948155,
+        "exe_sha256": "c5879e711d3642885565c9f17fb7d7350753f062890e83cc5285c6d9f52c6b95",
+        "within_size_budget": true
+      },
+      {
+        "profile": "release-s",
+        "font": "fusion-zh-hans",
+        "archive": "release-s-fusion-zh-hans.zip",
+        "features": [
+          "text-widgets",
+          "desktop-services",
+          "accessibility",
+          "pixel-font-zh-hans"
+        ],
+        "exe_bytes": 9418096,
+        "uncompressed_bytes": 9436650,
+        "zip_bytes": 2725499,
+        "exe_sha256": "0681713d9ace3f20db672fc69500f324f888fe62f1a1fc0803c379cbf5e3b3af",
+        "within_size_budget": true
+      },
+      {
+        "profile": "release-z",
+        "font": "fusion-zh-hans",
+        "archive": "release-z-fusion-zh-hans.zip",
+        "features": [
+          "text-widgets",
+          "desktop-services",
+          "accessibility",
+          "pixel-font-zh-hans"
+        ],
+        "exe_bytes": 9126528,
+        "uncompressed_bytes": 9145082,
+        "zip_bytes": 2683868,
+        "exe_sha256": "4ae7d931bf01d1c70d8b1197abc36cf0c1694fa8c276813b06a36d6e8ae59c85",
+        "within_size_budget": true
+      }
+    ]
+  }
+}

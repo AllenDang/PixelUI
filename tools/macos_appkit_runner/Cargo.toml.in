@@ -1,0 +1,36 @@
+[package]
+name = "pixelui-appkit-runner-probe"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+autoexamples = false
+
+[workspace]
+
+[lib]
+name = "pixelui"
+path = "src/lib.rs"
+
+[[example]]
+name = "gallery"
+
+[[example]]
+name = "window_set"
+
+[[example]]
+name = "window_lifecycle"
+required-features = ["lifecycle"]
+
+[features]
+appkit = ["dep:accesskit", "dep:accesskit_macos", "dep:block2", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
+lifecycle = ["appkit", "objc2-foundation/NSTimer", "objc2-foundation/block2"]
+
+[dependencies]
+retained_ui = { path = "../core", package = "pixelui", features = ["macos-native-shell-experiment"] }
+accesskit = { version = "0.25.2", optional = true }
+accesskit_macos = { version = "0.27.3", optional = true }
+block2 = { version = "0.5.1", optional = true }
+objc2 = { version = "0.5.3", optional = true }
+objc2-app-kit = { version = "0.2.2", optional = true, default-features = false, features = ["std"] }
+objc2-foundation = { version = "0.2.2", optional = true, default-features = false, features = ["std"] }

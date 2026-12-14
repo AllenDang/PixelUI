@@ -1,0 +1,23 @@
+{
+  "request": "Build a standalone note tool, not a component catalog. Choose guided-app and compose several interactive parts in the same native window.",
+  "title": "Archive notebook — 前橋",
+  "size": [672, 428],
+  "layout_request": "Use a flow layout with wrapping instead of a fixed row or column.",
+  "parts": [
+    {
+      "request": "A search box for looking up notes.",
+      "label": "Find notes",
+      "initial": "東京"
+    },
+    {
+      "request": "A multiline text editor area for writing a note. The field should accept newlines.",
+      "label": "Notebook",
+      "initial": "서울 notes"
+    },
+    {
+      "request": "A toggle switch for whether the note is pinned.",
+      "label": "Pinned",
+      "flag": false
+    }
+  ]
+}

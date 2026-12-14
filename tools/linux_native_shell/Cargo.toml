@@ -1,0 +1,68 @@
+[package]
+name = "pixelui-linux-native-shell-probe"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "pixelui-linux-native-shell-probe"
+path = "src/main.rs"
+required-features = ["shell-fixtures"]
+
+[[bin]]
+name = "pixelui-gallery-x11-experiment"
+path = "src/gallery_main.rs"
+required-features = ["gallery-probe"]
+
+[[bin]]
+name = "pixelui-gallery-wayland-experiment"
+path = "src/gallery_wayland_main.rs"
+required-features = ["gallery-probe"]
+
+[[bin]]
+name = "pixelui-gallery-linux-experiment"
+path = "src/gallery_linux_main.rs"
+required-features = ["gallery-ax-probe"]
+
+[[bin]]
+name = "pixelui-linux-runner-lifecycle"
+path = "src/runner_lifecycle.rs"
+required-features = ["gallery-gio-probe"]
+
+[features]
+default = ["shell-fixtures"]
+shell-fixtures = []
+atspi-transport = ["shell-fixtures", "dep:cc", "dep:pkg-config"]
+xim-probe = ["pixelui/text-edit"]
+text-v3-probe = ["pixelui/text-edit", "wayland-protocols/unstable"]
+widget-probe = ["xim-probe", "text-v3-probe", "pixelui/linux-native-shell-experiment"]
+gallery-probe = ["widget-probe", "pixelui/desktop-services", "dep:raw-window-handle"]
+gallery-ax-probe = ["gallery-probe", "pixelui/accessibility", "dep:accesskit", "dep:accesskit_unix"]
+gallery-gio-probe = ["gallery-ax-probe", "dep:accesskit_atspi_common", "dep:atspi-common", "dep:cc", "dep:pkg-config"]
+gallery-xlib-clipboard-probe = ["gallery-probe"]
+gallery-gio-chooser-probe = ["gallery-probe", "dep:cc", "dep:pkg-config", "wayland-protocols/unstable"]
+gallery-fractional-probe = ["gallery-probe", "wayland-protocols/staging"]
+
+[build-dependencies]
+cc = { version = "1", optional = true }
+pkg-config = { version = "0.3", optional = true }
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+pixelui = { path = "../..", default-features = false }
+accesskit = { version = "0.25.2", optional = true }
+accesskit_atspi_common = { version = "0.21.2", optional = true }
+accesskit_unix = { version = "0.24.2", optional = true, default-features = false, features = ["async-io"] }
+atspi-common = { version = "0.13", optional = true, default-features = false }
+wayland-client = { version = "=0.31.15", features = ["system", "dlopen"] }
+wayland-protocols = { version = "=0.32.13", features = ["client"] }
+raw-window-handle = { version = "=0.6.2", optional = true }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

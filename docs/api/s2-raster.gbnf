@@ -1,0 +1,31 @@
+# pixelui usage contract: s2-raster / Rust 2024 / provisional
+# OUTPUT: one complete headless Rust raster program. No fences or prose.
+# FORMAT: Pixel::from_straight creates premultiplied RGBA8; RGB words are 0x00RRGGBB after opaque composition.
+# COORDINATES: half-open physical RectPx. Strides are in pixels/words, never bytes.
+# NEAREST: destination pixel centers; using a smaller clip does not change the sampled source mapping.
+root ::= imports make-source make-canvas compose export
+imports ::= "use pixelui::raster::{Canvas, ExtentPx, Pixel, Pixmap, RasterError, Rgb};\nuse pixelui::scene::{RectPx, Rgba};\n\n"
+make-source ::= (
+    "fn main() -> Result<(), RasterError> {\n    let alpha = " alpha ";\n"
+    "    let texels = [Pixel::from_straight(Rgba {\n        red: 255,\n        green: 0,\n        blue: 0,\n        alpha,\n    })];\n"
+    "    assert_eq!(texels[0].rgba(), [alpha, 0, 0, alpha]);\n"
+    "    let bitmap = Pixmap::new(\n        &texels,\n        ExtentPx {\n            width: 1,\n            height: 1,\n        },\n        1,\n    )?;\n"
+)
+alpha ::= "64" | "128" | "192"
+make-canvas ::= (
+    "    let extent = ExtentPx {\n        width: 2,\n        height: 1,\n    };\n"
+    "    let full = RectPx {\n        left: 0,\n        top: 0,\n        right: 2,\n        bottom: 1,\n    };\n"
+    "    let left_pixel = RectPx { right: 1, ..full };\n"
+    "    let mut pixels = [Pixel::TRANSPARENT; 2];\n"
+    "    let mut canvas = Canvas::new(&mut pixels, extent, 2)?;\n"
+)
+compose ::= (
+    "    canvas.fill(\n        full,\n        Rgba {\n            red: 0,\n            green: 0,\n            blue: 255,\n            alpha: 255,\n        },\n    );\n"
+    "    canvas.clear(left_pixel);\n"
+    "    canvas.blit_nearest(&bitmap, full, left_pixel);\n"
+)
+export ::= (
+    "    let mut xrgb = [0; 2];\n"
+    "    canvas.write_xrgb(\n        full,\n        Rgb {\n            red: 0,\n            green: 0,\n            blue: 0,\n        },\n        &mut xrgb,\n        2,\n    )?;\n"
+    "    assert_eq!(xrgb, [u32::from(alpha) << 16, 0x0000_00ff]);\n    Ok(())\n}\n"
+)

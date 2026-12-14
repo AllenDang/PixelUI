@@ -1,0 +1,64 @@
+// External AX driver for a single real Gallery panel. Does not request permissions or activate the app.
+import ApplicationServices
+import Foundation
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(1)
+}
+
+let args = CommandLine.arguments
+guard args.count == 4, let pid = Int32(args[1]) else {
+    fail("Usage: appkit_gallery_ax PID BUTTON PANEL_TITLE")
+}
+guard AXIsProcessTrusted() else { fail("Accessibility permission required; no prompt requested") }
+let app = AXUIElementCreateApplication(pid)
+AXUIElementSetMessagingTimeout(app, 0.5)
+
+func read(_ node: AXUIElement, _ attribute: String) -> CFTypeRef? {
+    var result: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(node, attribute as CFString, &result) == .success else { return nil }
+    return result
+}
+
+func windows() -> [AXUIElement] {
+    let explicit = read(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+    let children = read(app, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    return (explicit + children).filter { read($0, kAXRoleAttribute) as? String == kAXWindowRole }
+}
+
+func find(_ node: AXUIElement, _ role: String, _ title: String, depth: Int = 0) -> AXUIElement? {
+    if read(node, kAXRoleAttribute) as? String == role,
+       [kAXTitleAttribute, kAXDescriptionAttribute].contains(where: { read(node, $0) as? String == title }) {
+        return node
+    }
+    guard depth < 7 else { return nil }
+    return (read(node, kAXChildrenAttribute) as? [AXUIElement] ?? []).lazy.compactMap {
+        find($0, role, title, depth: depth + 1)
+    }.first
+}
+
+func waitFor<T>(_ callback: () -> T?) -> T? {
+    let deadline = Date().addingTimeInterval(4)
+    repeat {
+        if let result = callback() { return result }
+        Thread.sleep(forTimeInterval: 0.06)
+    } while Date() < deadline
+    return nil
+}
+
+guard let hub = waitFor({ windows().first { read($0, kAXTitleAttribute) as? String == "PixelUI — Gallery" } }) else {
+    fail("Gallery hub not found in native AX windows")
+}
+guard let button = waitFor({ find(hub, kAXButtonRole, args[2]) }) else {
+    fail("No AX button named \(args[2]) on the Gallery hub")
+}
+let pressed = AXUIElementPerformAction(button, kAXPressAction as CFString)
+guard pressed == .success else { fail("Native AXPress failed: \(pressed.rawValue)") }
+guard waitFor({ windows().first { read($0, kAXTitleAttribute) as? String == args[3] } }) != nil else {
+    fail("No independent native AX window named \(args[3]) after AXPress")
+}
+guard windows().contains(where: { read($0, kAXTitleAttribute) as? String == "PixelUI — Gallery" }) else {
+    fail("Gallery hub disappeared while opening the panel")
+}
+print("AXPress opened \(args[3]) and preserved the hub")

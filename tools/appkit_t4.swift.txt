@@ -1,0 +1,187 @@
+// External probes. Launch the public examples without source changes or test switches.
+import AppKit
+import ApplicationServices
+import CoreGraphics
+import Foundation
+
+struct ProbeFailure: Error { let message: String }
+func require(_ condition: Bool, _ message: String) throws {
+    if !condition { throw ProbeFailure(message: message) }
+}
+func until(_ timeout: Double = 6, _ condition: () -> Bool) -> Bool {
+    let end = ProcessInfo.processInfo.systemUptime + timeout
+    repeat {
+        if condition() { return true }
+        Thread.sleep(forTimeInterval: 0.065)
+    } while ProcessInfo.processInfo.systemUptime < end
+    return false
+}
+
+final class App {
+    let child = Process()
+    let stdout: URL
+    init(_ binary: String, in root: URL, named: String) throws {
+        stdout = root.appendingPathComponent(named + ".log")
+        _ = FileManager.default.createFile(atPath: stdout.path, contents: nil)
+        child.standardOutput = try FileHandle(forWritingTo: stdout)
+        child.executableURL = URL(fileURLWithPath: binary)
+        child.currentDirectoryURL = root
+        try child.run()
+        let pid = child.processIdentifier
+        let visible = until {
+            let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+            return windows.contains {
+                $0[kCGWindowOwnerPID as String] as? Int32 == pid && $0[kCGWindowLayer as String] as? Int == 0
+            }
+        }
+        if !visible {
+            stop()
+            throw ProbeFailure(message: "\(named) did not display a native window")
+        }
+        Thread.sleep(forTimeInterval: 0.25)
+    }
+    func log() -> String { (try? String(contentsOf: stdout, encoding: .utf8)) ?? "" }
+    func press(_ names: [String]) throws {
+        let root = AXUIElementCreateApplication(child.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.4)
+        func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success ? value : nil
+        }
+        func find(_ node: AXUIElement, _ depth: Int) -> AXUIElement? {
+            if attribute(node, kAXRoleAttribute) as? String == kAXButtonRole {
+                let labels = [kAXTitleAttribute, kAXDescriptionAttribute].compactMap { attribute(node, $0) as? String }
+                if labels.contains(where: names.contains) { return node }
+            }
+            if depth == 0 { return nil }
+            let children = attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
+            for child in children {
+                if let target = find(child, depth - 1) { return target }
+            }
+            return nil
+        }
+        var target: AXUIElement?
+        let found = until {
+            let windows = attribute(root, kAXWindowsAttribute) as? [AXUIElement] ?? []
+            target = windows.lazy.compactMap { find($0, 8) }.first
+            return target != nil
+        }
+        try require(found, "Native AX button not found: \(names.joined(separator: " / "))")
+        let result = AXUIElementPerformAction(target!, kAXPressAction as CFString)
+        try require(result == .success, "Native AX button press rejected: \(result.rawValue)")
+    }
+    func key(_ code: CGKeyCode, _ flags: CGEventFlags = [], _ chars: String? = nil) {
+        for down in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { continue }
+            event.flags = flags
+            if let chars {
+                let utf16 = Array(chars.utf16)
+                utf16.withUnsafeBufferPointer { event.keyboardSetUnicodeString(stringLength: $0.count, unicodeString: $0.baseAddress) }
+            }
+            event.postToPid(child.processIdentifier)
+        }
+        Thread.sleep(forTimeInterval: 0.15)
+    }
+    func selectAll() { key(0, .maskCommand, "a") }
+    func copy() { key(8, .maskCommand, "c") }
+    func paste() { key(9, .maskCommand, "v") }
+    func stop() {
+        if child.isRunning { child.terminate(); child.waitUntilExit() }
+    }
+    deinit { stop() }
+}
+
+struct Clipboard {
+    let board = NSPasteboard.general
+    let initial: [[(NSPasteboard.PasteboardType, Data)]]
+    var ours: Int
+    init() throws {
+        let board = NSPasteboard.general
+        let count = board.changeCount
+        var saved = [[(NSPasteboard.PasteboardType, Data)]]()
+        for item in board.pasteboardItems ?? [] {
+            var payload = [(NSPasteboard.PasteboardType, Data)]()
+            for kind in item.types {
+                // Do not destroy private/promised pasteboard entries that cannot be restored.
+                guard let bytes = item.data(forType: kind) else {
+                    throw ProbeFailure(message: "Current clipboard cannot be safely snapshotted; inspect requirements before retrying")
+                }
+                payload.append((kind, bytes))
+            }
+            saved.append(payload)
+        }
+        try require(count == board.changeCount, "Clipboard changed while taking its restore snapshot")
+        initial = saved
+        ours = count
+    }
+    mutating func write(_ value: String) throws {
+        try require(board.changeCount == ours, "Clipboard changed outside the diagnostic; refusing to overwrite")
+        board.clearContents()
+        ours = board.changeCount
+        try require(board.setString(value, forType: .string), "Swift could not write the fixture to the pasteboard")
+        ours = board.changeCount
+    }
+    mutating func expectAppCopy(_ value: String) throws {
+        try require(until { board.changeCount != ours && board.string(forType: .string) == value }, "The external reader did not receive the exact expected fixture")
+        ours = board.changeCount
+    }
+    func restore() {
+        // Do not overwrite a concurrent clipboard update by the operator or another app.
+        guard board.changeCount == ours else {
+            fputs("Clipboard changed outside the diagnostic; leaving it untouched\n", stderr)
+            return
+        }
+        let items = initial.map { saved in
+            let item = NSPasteboardItem()
+            for (kind, bytes) in saved { item.setData(bytes, forType: kind) }
+            return item
+        }
+        board.clearContents()
+        if !items.isEmpty { board.writeObjects(items) }
+    }
+}
+
+func run() throws {
+    try require(CommandLine.arguments.count == 3, "Usage: appkit_t4 <s5_desktop> <s4_text_widgets>")
+    try require(CGPreflightPostEventAccess(), "Synthetic events not permitted; grant permission out of band or use manual T4")
+    try require(AXIsProcessTrusted(), "External accessibility permission required; no prompt requested")
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("pixelui-t4-" + UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    var clipboard = try Clipboard()
+    var touched = false
+    defer { if touched { clipboard.restore() } }
+    let paths = Array(CommandLine.arguments.dropFirst())
+    do {
+        let app = try App(paths[1], in: root, named: "text-widgets")
+        defer { app.stop() }
+        app.key(48)
+        let fixture = "像素 서울 東京 😀 é"
+        touched = true
+        try clipboard.write(fixture)
+        app.selectAll()
+        app.paste()
+        Thread.sleep(forTimeInterval: 0.35)
+        try clipboard.write("PixelUI external clipboard sentinel")
+        app.selectAll()
+        app.copy()
+        try clipboard.expectAppCopy(fixture)
+        print("AppKit clipboard: external Unicode paste, then exact read-back from the app after replacing the clipboard with a sentinel")
+    }
+    do {
+        let app = try App(paths[0], in: root, named: "desktop-services")
+        defer { app.stop() }
+        try app.press(["Open…"])
+        try app.press(["Cancel", "取消"])
+        try require(until { app.log().contains("DialogId(1): no selection") }, "Native Open panel did not report Cancel")
+        print("AppKit Open panel: Cancel returned NoSelection")
+        try app.press(["Save as…"])
+        try app.press(["Cancel", "取消"])
+        try require(until { app.log().contains("DialogId(2): no selection") }, "Native Save panel did not report Cancel")
+        print("AppKit Save panel: Cancel returned NoSelection")
+    }
+}
+
+do { try run() }
+catch let error as ProbeFailure { fputs(error.message + "\n", stderr); exit(1) }
+catch { fputs("AppKit probe failed: \(error)\n", stderr); exit(1) }

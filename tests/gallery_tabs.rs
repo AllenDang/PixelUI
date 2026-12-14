@@ -1,0 +1,252 @@
+#![cfg(all(
+    feature = "text-widgets",
+    feature = "desktop-services",
+    feature = "accessibility"
+))]
+
+#[path = "../examples/gallery.rs"]
+pub mod gallery;
+
+#[test]
+fn gallery_builds_all_sections_in_one_compact_window() {
+    let (window, _) = gallery::build().unwrap();
+    let size = window.view.layout.as_ref().unwrap().preferred();
+    assert_eq!(size.width, window.view.options.width);
+    assert_eq!(size.height, window.view.options.height);
+    assert!(size.width <= 880 && size.height <= 500, "{size:?}");
+}
+
+#[cfg(any(
+    all(target_os = "macos", feature = "macos-native-shell-experiment"),
+    all(
+        target_os = "linux",
+        target_env = "gnu",
+        feature = "linux-native-shell-experiment"
+    )
+))]
+mod retained {
+    use super::gallery;
+    use accesskit::{Node, Role};
+    #[cfg(target_os = "macos")]
+    use pixelui::{desktop::DesktopError, text::TextClipboard};
+    use pixelui::{
+        desktop::{NativeDesktopHost, NativeWidgetFrame},
+        input::{Input, Key, Phase, PointerButton},
+        raster::ExtentPx,
+        scene::{FocusDirection, PointPx},
+    };
+
+    struct Gallery {
+        host: NativeDesktopHost,
+        frame: Box<NativeWidgetFrame>,
+    }
+
+    impl Gallery {
+        fn new() -> Self {
+            let (window, callback) = gallery::build().unwrap();
+            let extent = ExtentPx {
+                width: window.view.options.width,
+                height: window.view.options.height,
+            };
+            let (host, mut frames) =
+                NativeDesktopHost::initial_windows(vec![window], callback).unwrap();
+            let mut frame = frames.next().unwrap();
+            assert!(frames.next().is_none());
+            frame.resize(extent, 1.).unwrap();
+            frame
+                .input(Input::WindowFocused { focused: true }, false)
+                .unwrap();
+            Self { host, frame }
+        }
+
+        fn nodes(&mut self) -> Vec<Node> {
+            self.frame
+                .accessibility_tree()
+                .unwrap()
+                .nodes
+                .into_iter()
+                .map(|(_, node)| node)
+                .collect()
+        }
+
+        fn has(&mut self, label: &str) -> bool {
+            self.nodes()
+                .iter()
+                .any(|n| n.label() == Some(label) || n.value() == Some(label))
+        }
+
+        fn send(&mut self, event: Input) {
+            self.frame.input(event, false).unwrap();
+            #[cfg(target_os = "linux")]
+            while self.frame.has_pending_desktop_event() {
+                assert!(
+                    self.host
+                        .dispatch_wayland(&mut self.frame, None, None, |_| panic!(
+                            "unexpected native chooser"
+                        ))
+                        .unwrap()
+                        .is_none()
+                );
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let outcome = self
+                    .host
+                    .dispatch_appkit(&mut self.frame, None, &mut NoClipboard)
+                    .unwrap();
+                assert!(outcome.window.is_none() && outcome.sheet.is_none());
+            }
+        }
+
+        fn click(&mut self, role: Role, name: &str) {
+            let bounds = self
+                .nodes()
+                .iter()
+                .find_map(|node| {
+                    (node.role() == role && node.label() == Some(name))
+                        .then(|| node.bounds())
+                        .flatten()
+                })
+                .unwrap_or_else(|| panic!("no visible {role:?} named {name}"));
+            self.send(Input::PointerMoved {
+                position: PointPx {
+                    x: ((bounds.x0 + bounds.x1) / 2.) as i32,
+                    y: ((bounds.y0 + bounds.y1) / 2.) as i32,
+                },
+            });
+            for phase in [Phase::Pressed, Phase::Released] {
+                self.send(Input::PointerButton {
+                    button: PointerButton::Primary,
+                    phase,
+                });
+            }
+        }
+
+        fn press(&mut self, key: Key) {
+            for phase in [Phase::Pressed, Phase::Released] {
+                self.send(Input::Key { key, phase });
+            }
+        }
+
+        fn capture(&mut self, name: &str) {
+            let output = std::env::var_os("PIXELUI_GALLERY_CAPTURE");
+            self.frame
+                .submit(None, |extent, words, _| {
+                    assert_eq!(words.len(), (extent.width * extent.height) as usize);
+                    if let Some(path) = output {
+                        let mut ppm =
+                            format!("P6\n{} {}\n255\n", extent.width, extent.height).into_bytes();
+                        for word in words {
+                            ppm.extend_from_slice(&word.to_be_bytes()[1..]);
+                        }
+                        std::fs::write(
+                            std::path::PathBuf::from(path).join(format!("{name}.ppm")),
+                            ppm,
+                        )?;
+                    }
+                    Ok(())
+                })
+                .unwrap();
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    struct NoClipboard;
+
+    #[cfg(target_os = "macos")]
+    impl TextClipboard for NoClipboard {
+        type Error = DesktopError;
+        fn read_text(&mut self) -> Result<Option<String>, Self::Error> {
+            Ok(None)
+        }
+        fn write_text(&mut self, _: &str) -> Result<(), Self::Error> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn category_clicks_show_two_sections_without_remounting_or_opening_windows() {
+        let mut app = Gallery::new();
+        app.capture("controls");
+        assert!(app.has("2026-12"));
+        app.click(Role::Button, "Next");
+        assert!(app.has("2027-01"));
+        app.click(Role::Tab, "Text");
+        assert!(!app.has("CONTROLS & STATUS"));
+        app.click(Role::TextInput, "Text field");
+        assert!(app.frame.type_character('界'));
+        let text = app.frame.editor().unwrap().text().to_owned();
+        app.click(Role::Tab, "Data");
+        assert!(app.frame.editor().is_none());
+        app.click(Role::Tab, "Text");
+        app.click(Role::TextInput, "Text field");
+        assert_eq!(app.frame.editor().unwrap().text(), text);
+
+        let pages = [
+            ("Text", ["TEXT & COMPOSITION", "SEARCH & PASSWORD"]),
+            ("Data", ["TABLES", "OUTLINE & INSPECTOR"]),
+            ("Navigation", ["TABS & FORMS", "SCROLL & LAZY TILES"]),
+            ("Drawing", ["COLOR & OPACITY", "PIXEL CANVAS & IMAGE"]),
+            ("Desktop", ["COMMANDS & OVERLAYS", "CLIPBOARD & FILES"]),
+            ("Controls", ["CONTROLS & STATUS", "CALENDAR & TIME"]),
+        ];
+        for (tab, cards) in pages {
+            app.click(Role::Tab, tab);
+            app.capture(&tab.to_ascii_lowercase());
+            for (other, titles) in pages {
+                for title in titles {
+                    assert_eq!(app.has(title), other == tab, "{tab}: {title}");
+                }
+            }
+            let cards: Vec<_> = app
+                .nodes()
+                .iter()
+                .filter_map(|n| {
+                    n.value()
+                        .filter(|name| cards.contains(name))
+                        .map(|_| n.bounds().unwrap())
+                })
+                .collect();
+            assert_eq!(cards.len(), 2, "{tab}");
+            assert_eq!(cards[0].y0, cards[1].y0, "{tab}");
+            assert_eq!(cards[1].x0 - cards[0].x1, 8., "{tab}");
+        }
+        assert!(app.has("2027-01"));
+    }
+
+    #[test]
+    fn keyboard_focus_and_overlay_stay_in_the_active_workspace() {
+        let mut app = Gallery::new();
+        app.press(Key::Tab(FocusDirection::Forward));
+        app.press(Key::Tab(FocusDirection::Forward));
+        app.press(Key::Enter);
+        assert!(app.has("TEXT & COMPOSITION"));
+        app.click(Role::Tab, "Desktop");
+        app.click(Role::Button, "More >");
+        app.capture("overflow");
+        assert!(app.has("Settings"));
+        app.press(Key::Escape);
+        app.click(Role::Button, "Inspect");
+        app.capture("overlay");
+        assert!(app.has("SNAP: Cmd/Ctrl+G"));
+        app.press(Key::Escape);
+        assert!(!app.has("SNAP: Cmd/Ctrl+G"));
+        app.click(Role::Tab, "Drawing");
+        app.click(Role::Button, "MENU  >");
+        app.capture("canvas-menu");
+        assert!(app.has("OPEN DIALOG"));
+        app.press(Key::Escape);
+        app.frame
+            .resize(
+                ExtentPx {
+                    width: 764,
+                    height: 513,
+                },
+                1.25,
+            )
+            .unwrap();
+        app.click(Role::Tab, "Navigation");
+        app.capture("narrow");
+        assert!(app.has("SCROLL & LAZY TILES"));
+    }
+}

@@ -1,0 +1,8 @@
+[package]
+name = "pixelui-font-zh-hans"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Optional Simplified Chinese pixel-font data for pixelui"
+license = "OFL-1.1"
+include = ["/src/lib.rs", "/assets/*.ttf", "/OFL.txt", "/LICENSES/**", "/README.md"]

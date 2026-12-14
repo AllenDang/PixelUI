@@ -1,0 +1,16 @@
+# pixelui usage contract: s0 / Rust 2024 / provisional
+# INPUT_CONTEXT: Cargo package depends on this checkout of pixelui.
+# OUTPUT: one complete src/main.rs. No fences, comments, or prose.
+# LIFECYCLE: call from the main thread, at most once per process.
+# DEFAULT: 640x400 logical pixels. explicit options use logical pixels.
+# Size/title limits below define the generation subset, not all valid Rust calls.
+root ::= "fn main() -> Result<(), Box<dyn std::error::Error>> {\n    pixelui::run_blank_window(" options ")\n}\n"
+options ::= "pixelui::WindowOptions::default()" | explicit-options
+explicit-options ::= (
+    "pixelui::WindowOptions {\n        title: String::from(" title "),\n"
+    "        width: " logical-dimension ",\n"
+    "        height: " logical-dimension ",\n    }"
+)
+logical-dimension ::= [1-9] [0-9]{0,2} | [1-3] [0-9]{3} | "40" ([0-8] [0-9] | "9" [0-6])
+title ::= "\"" title-character{1,80} "\""
+title-character ::= [^"\\\x00-\x1F\x7F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF] | "\\" ["\\]

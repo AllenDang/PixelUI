@@ -1,0 +1,28 @@
+# Feature: text-edit. Output one complete headless Rust program.
+# Edit selects UTF-8 grapheme boundaries. Use ordinary Edit values to change a document.
+# Do not synthesize IME events; only native adapters own composition sessions.
+root ::= (
+    "use pixelui::text::{Direction, Edit, Selection, TextEditor, TextError, TextOptions};\n"
+    "\n"
+    "fn main() -> Result<(), TextError> {\n"
+    "    let mut editor = TextEditor::new(TextOptions::default(), String::from(\"前橋後\"))?;\n"
+    "    editor.apply(Edit::Select(Selection {\n"
+    "        anchor: 3,\n"
+    "        caret: 6,\n"
+    "    }))?;\n"
+    "    let word = "
+    candidate
+    ";\n"
+    "    editor.apply(Edit::Insert(word))?;\n"
+    "    assert_eq!(editor.text(), format!(\"前{word}後\"));\n"
+    "    editor.apply(Edit::Undo)?;\n"
+    "    assert_eq!(editor.text(), \"前橋後\");\n"
+    "    editor.apply(Edit::Move {\n"
+    "        direction: Direction::Forward,\n"
+    "        extend: false,\n"
+    "    })?;\n"
+    "    assert_eq!(editor.selection().caret, 6);\n"
+    "    Ok(())\n"
+    "}\n"
+)
+candidate ::= "\"箸\"" | "\"端\""

@@ -1,0 +1,182 @@
+[package]
+name = "pixelui-example-probes"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+autobins = false
+
+# Internal regression consumers, not members or targets of the public crate.
+[workspace]
+
+[features]
+s1-ime = ["pixelui/s1-ime", "text-edit", "dep:cosmic-text", "dep:softbuffer", "dep:winit"]
+widgets = ["pixelui/widgets"]
+text-edit = ["pixelui/text-edit"]
+text-widgets = ["pixelui/text-widgets", "widgets", "text-edit"]
+appkit-client = ["pixelui/appkit-client", "text-edit", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
+desktop-services = ["pixelui/desktop-services", "widgets", "text-edit"]
+accessibility = ["pixelui/accessibility", "widgets"]
+pixel-font-zh-hans = ["pixelui/pixel-font-zh-hans", "widgets"]
+perf-tools = ["pixelui/perf-tools", "text-widgets", "desktop-services", "accessibility"]
+macos-native-shell-experiment = ["pixelui/macos-native-shell-experiment", "appkit-client", "text-widgets", "desktop-services", "accessibility", "dep:accesskit", "dep:accesskit_macos", "dep:block2"]
+
+[dependencies]
+pixelui = { path = "../..", default-features = false }
+cosmic-text = { version = "0.19.0", optional = true, default-features = false, features = ["std", "swash"] }
+softbuffer = { version = "0.4.8", optional = true, default-features = false }
+winit = { version = "0.30.13", optional = true, default-features = false, features = ["rwh_06"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+accesskit = { version = "0.25.2", optional = true }
+accesskit_macos = { version = "0.27.3", optional = true }
+block2 = { version = "0.5.1", optional = true }
+objc2 = { version = "0.5.3", optional = true }
+objc2-app-kit = { version = "0.2.2", optional = true, default-features = false }
+objc2-foundation = { version = "0.2.2", optional = true, default-features = false }
+
+[[bin]]
+name = "s0_explicit"
+path = "apps/s0_explicit.rs"
+
+[[bin]]
+name = "s1_ime"
+path = "apps/s1_ime/main.rs"
+required-features = ["s1-ime"]
+
+[[bin]]
+name = "s2_scene"
+path = "apps/s2_scene.rs"
+
+[[bin]]
+name = "s2_raster"
+path = "apps/s2_raster.rs"
+
+[[bin]]
+name = "s2_damage"
+path = "apps/s2_damage.rs"
+
+[[bin]]
+name = "s2_native"
+path = "apps/s2_native.rs"
+
+[[bin]]
+name = "s2_input"
+path = "apps/s2_input.rs"
+
+[[bin]]
+name = "s2_layout"
+path = "apps/s2_layout.rs"
+
+[[bin]]
+name = "s3_nine_slice"
+path = "apps/s3_nine_slice.rs"
+
+[[bin]]
+name = "s3_controls"
+path = "apps/s3_controls.rs"
+
+[[bin]]
+name = "s3_widgets"
+path = "apps/s3_widgets.rs"
+required-features = ["widgets"]
+
+[[bin]]
+name = "s3_composite"
+path = "apps/s3_composite.rs"
+required-features = ["widgets"]
+
+[[bin]]
+name = "s4_text"
+path = "apps/s4_text.rs"
+required-features = ["text-edit"]
+
+[[bin]]
+name = "s4_text_widgets"
+path = "apps/s4_text_widgets.rs"
+required-features = ["text-widgets", "desktop-services"]
+
+[[bin]]
+name = "s4_appkit"
+path = "apps/s4_appkit/main.rs"
+required-features = ["appkit-client"]
+
+[[bin]]
+name = "s5_desktop"
+path = "apps/s5_desktop.rs"
+required-features = ["desktop-services"]
+
+[[bin]]
+name = "desktop_indicators"
+path = "apps/desktop_indicators.rs"
+required-features = ["widgets"]
+
+[[bin]]
+name = "desktop_text_forms"
+path = "apps/desktop_text_forms.rs"
+required-features = ["text-widgets", "desktop-services"]
+
+[[bin]]
+name = "desktop_color"
+path = "apps/desktop_color.rs"
+required-features = ["widgets"]
+
+[[bin]]
+name = "desktop_calendar"
+path = "apps/desktop_calendar.rs"
+required-features = ["widgets"]
+
+[[bin]]
+name = "desktop_navigation"
+path = "apps/desktop_navigation.rs"
+required-features = ["widgets"]
+
+[[bin]]
+name = "desktop_table"
+path = "apps/desktop_table.rs"
+required-features = ["widgets"]
+
+[[bin]]
+name = "desktop_outline"
+path = "apps/desktop_outline.rs"
+required-features = ["widgets"]
+
+[[bin]]
+name = "desktop_scroll_grid"
+path = "apps/desktop_scroll_grid.rs"
+required-features = ["widgets"]
+
+[[bin]]
+name = "desktop_commands"
+path = "apps/desktop_commands.rs"
+required-features = ["widgets"]
+
+[[bin]]
+name = "gallery_windows"
+path = "apps/gallery_windows.rs"
+required-features = ["text-widgets", "desktop-services", "accessibility"]
+
+[[bin]]
+name = "gallery_appkit_experiment"
+path = "apps/gallery_appkit/main.rs"
+required-features = ["macos-native-shell-experiment"]
+
+[[bin]]
+name = "pan_v1"
+path = "apps/pan_v1.rs"
+required-features = ["perf-tools"]
+
+# Keep comparison profiles identical to those of the ordinary package.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+[profile.release-s]
+inherits = "release"
+opt-level = "s"
+
+[profile.release-z]
+inherits = "release"
+opt-level = "z"
