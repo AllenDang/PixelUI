@@ -6,6 +6,7 @@ mod tests;
 use super::{OverlayKind, Widget, WidgetError, Widgets, pixel};
 use crate::{
     layout::{LogicalSize, MeasuredLayout, Scale},
+    node_map::NodeMap,
     scene::{NodeId, RectPx, Scene},
 };
 
@@ -128,16 +129,19 @@ impl Widgets {
         &mut self,
         scene: &mut Scene,
         event: super::WidgetEvent,
-    ) -> Result<super::WidgetMessage, WidgetError> {
+    ) -> Result<Option<super::WidgetMessage>, WidgetError> {
+        if let Some(&(node, part)) = self.picker_parts.get(&event.node) {
+            return self.picker_event(scene, node, part, event.change);
+        }
         if event.change == crate::controls::ControlChange::Activated
             && let Some(source) = self.control_node(event.control)
             && let Some(&(node, outcome)) = self.dialog_buttons.get(&source)
             && scene.modal_root() == Some(node)
         {
             self.close_overlay(scene, node)?;
-            return Ok(super::WidgetMessage::DialogResolved { node, outcome });
+            return Ok(Some(super::WidgetMessage::DialogResolved { node, outcome }));
         }
-        Ok(super::WidgetMessage::Control(event))
+        Ok(Some(super::WidgetMessage::Control(event)))
     }
 
     pub(super) fn dialog_cancel_focus(&self, scene: &mut Scene, root: NodeId) {
@@ -279,8 +283,16 @@ impl Widgets {
     }
 
     pub(super) fn placement_scope(&self, scene: &Scene, node: NodeId) -> Option<NodeId> {
+        Self::scope_for(&self.by_node, scene, node)
+    }
+
+    pub(super) fn scope_for(
+        widgets: &NodeMap<Widget>,
+        scene: &Scene,
+        node: NodeId,
+    ) -> Option<NodeId> {
         std::iter::successors(Some(node), |&id| scene.widget_spec(id)?.parent)
-            .find(|id| matches!(self.by_node.get(id), Some(Widget::Overlay(_))))
+            .find(|id| matches!(widgets.get(id), Some(Widget::Overlay(_))))
     }
 
     // Place a root before the scroll content and strip writers that depend on
@@ -298,6 +310,7 @@ impl Widgets {
         }
         self.reflow_scroll_scope(scene, root, scale)?;
         self.reflow_toolbars(scene, root, scale)?;
+        self.reflow_pickers(scene, root, scale)?;
         Ok(true)
     }
 

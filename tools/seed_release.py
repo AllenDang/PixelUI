@@ -132,6 +132,19 @@ def build():
     print(json.dumps(report, indent=2))
 
 
+def smoke_environment(environ, platform):
+    # Python exposes upper-case environment keys on Windows.
+    env = {
+        (key.upper() if platform == "win32" else key): value
+        for key, value in environ.items()
+        if not key.startswith(("DYLD_", "LD_LIBRARY_PATH", "LD_PRELOAD"))
+    }
+    if platform == "win32":
+        system_root = Path(env.get("SYSTEMROOT") or env["WINDIR"])
+        env["PATH"] = os.pathsep.join(map(str, (system_root / "System32", system_root)))
+    return env
+
+
 def smoke(archive):
     if archive is None:
         report = json.loads((OUT / "sizes.json").read_text(encoding="utf-8"))
@@ -143,17 +156,7 @@ def smoke(archive):
             binary = Path(package.extract(EXE, temp))
             binary.chmod(0o755)
         # No checkout, target directory, or injected loader override required at runtime.
-        env = {
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith(("DYLD_", "LD_LIBRARY_PATH", "LD_PRELOAD"))
-        }
-        if sys.platform == "win32":
-            system_root = Path(env["SystemRoot"])
-            env["PATH"] = os.pathsep.join(
-                map(str, (system_root / "System32", system_root))
-            )
-        method = observe(binary, env)
+        method = observe(binary, smoke_environment(os.environ, sys.platform))
     print(f"{method}: {archive.name}: PASS")
 
 

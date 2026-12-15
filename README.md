@@ -7,6 +7,25 @@ A retained-mode Rust UI toolkit for pixel art tools and other pixel-oriented des
 - **Crisp pixels.** The CPU renderer redraws on demand, tracks dirty regions, and keeps canvas pixels sharp with nearest-neighbor sampling and integer zoom in physical pixels.
 - **Desktop widgets in a pixel theme.** Compose layouts, menus, tables, trees, and canvases. Opt into Unicode text editing with native IME integration, clipboard and file dialogs, or AccessKit accessibility.
 
+## Quick start
+
+Use Rust 1.95 or later. Add [pixelui](https://crates.io/crates/pixelui) to your app's `Cargo.toml`:
+
+```toml
+[dependencies]
+pixelui = "0.1"
+```
+
+Put this in `src/main.rs` and run `cargo run` on your desktop:
+
+```rust
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    pixelui::run_blank_window(pixelui::WindowOptions::default())
+}
+```
+
+This opens a native window without extra features. For widgets, enable `widgets`; for editable text and IME, use `pixelui = { version = "0.1", features = ["text-widgets"] }` instead. [Quick Notes](examples/quick_notes.rs) shows a complete app with editable text.
+
 ## Find the grammar in a Cargo project
 
 The crate includes `docs/api/pixelui.gbnf`. From your app, run `cargo metadata --format-version 1` and find the resolved `pixelui` dependency in `packages`. Open `docs/api/pixelui.gbnf` relative to the directory containing its `manifest_path`. For crates.io releases, you can also browse `https://docs.rs/crate/pixelui/<version>/source/docs/api/pixelui.gbnf` using the resolved version.
@@ -15,7 +34,7 @@ Adding the dependency does not tell an agent to read the file. Ask it explicitly
 
 > Before writing or changing pixelui code, use `cargo metadata --format-version 1` to locate the resolved `pixelui` package and read its `docs/api/pixelui.gbnf` in full, including comments.
 
-## Try it
+## Try the examples from this repository
 
 From this checkout, with Rust installed via `rustup`:
 
@@ -27,7 +46,7 @@ cargo run --locked --features text-widgets --example quick_notes
 cargo run --locked --release --features text-widgets,desktop-services,accessibility --example gallery
 ```
 
-Start with the [minimal window](examples/minimal.rs) or [Quick Notes](examples/quick_notes.rs). See the [build guide](docs/BUILD.md) for feature flags and platform notes.
+See the [build guide](docs/BUILD.md) for feature flags and platform notes.
 
 Pixelui is in development; native IME and desktop integration are not yet fully verified across all target configurations.
 

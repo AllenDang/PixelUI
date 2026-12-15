@@ -49,6 +49,16 @@ impl ApplicationHandler<NativeEvent> for App {
                     }
                 }
             }
+            #[cfg(feature = "widgets")]
+            if let Some(callback) = &mut self.ui_events {
+                let proxy = self.event_proxy.as_ref().expect("event loop proxy");
+                for panel in &mut self.panels {
+                    if panel.ui_inbox.is_none() {
+                        panel.ui_inbox = Some(ui_sender::Inbox::open(proxy.clone()));
+                        panel.deliver_ui(callback, ui_sender::Incoming::Ready)?;
+                    }
+                }
+            }
             Ok(())
         })();
         if let Err(error) = result {
@@ -63,6 +73,10 @@ impl ApplicationHandler<NativeEvent> for App {
             self.wayland = None;
         }
         for panel in &mut self.panels {
+            #[cfg(feature = "widgets")]
+            {
+                panel.ui_inbox = None;
+            }
             #[cfg(feature = "desktop-services")]
             {
                 panel.file_picker = None;
@@ -247,9 +261,24 @@ impl ApplicationHandler<NativeEvent> for App {
         }
     }
 
-    #[cfg(any(feature = "desktop-services", feature = "accessibility"))]
+    #[cfg(feature = "widgets")]
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: NativeEvent) {
         match event {
+            NativeEvent::UiMessage(event) => {
+                if self.error.is_none()
+                    && let Some(callback) = &mut self.ui_events
+                    && let Some(panel) = self.panels.iter_mut().find(|panel| {
+                        panel
+                            .ui_inbox
+                            .as_ref()
+                            .is_some_and(|inbox| inbox.accepts(&event))
+                    })
+                    && let Err(error) = panel.deliver_ui(callback, event.into_incoming())
+                {
+                    self.error = Some(error);
+                    event_loop.exit();
+                }
+            }
             #[cfg(feature = "accessibility")]
             NativeEvent::Accessibility(event) => self.accessibility_event(event_loop, event),
             #[cfg(feature = "desktop-services")]
@@ -352,6 +381,18 @@ impl App {
         #[cfg(feature = "desktop-services")]
         if self.desktop_events.is_some() {
             return self.deliver_desktop_event(_event_loop, _index, None);
+        }
+        #[cfg(feature = "widgets")]
+        if let Some(callback) = &mut self.ui_events {
+            let panel = &mut self.panels[_index];
+            if let Some(event) = panel
+                .widgets
+                .as_mut()
+                .and_then(|state| state.pending.take())
+            {
+                panel.deliver_ui(callback, ui_sender::Incoming::Widget(event))?;
+            }
+            return Ok(());
         }
         #[cfg(feature = "widgets")]
         if let Some(callback) = &mut self.widget_events {

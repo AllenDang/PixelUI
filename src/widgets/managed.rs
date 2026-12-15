@@ -224,6 +224,9 @@ impl Widgets {
             )?;
         }
         self.claim_nodes(&mut owned, self.tooltips.values().map(|spec| spec.tip))?;
+        for picker in self.pickers.values() {
+            self.claim_nodes(&mut owned, picker.leaves())?;
+        }
         for &node in self.by_node.keys() {
             if allow_retired && !scene.contains_node(node) {
                 continue;

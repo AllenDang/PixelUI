@@ -63,7 +63,8 @@ impl Widgets {
             return self
                 .shortcut_event(scene, shortcut)?
                 .map(|event| self.control_message(scene, event))
-                .transpose();
+                .transpose()
+                .map(Option::flatten);
         }
         if route.focus_changed
             || self.key_press.is_some_and(|press| {
@@ -120,6 +121,16 @@ impl Widgets {
             }
             None
         };
+        if matches!(
+            event,
+            Input::Key {
+                key: Key::Escape,
+                phase: Phase::Pressed
+            }
+        ) && let Some(message) = self.picker_escape(scene, route.target)?
+        {
+            return Ok(Some(message));
+        }
         if let ControlFlow::Break(message) = self.overlay_input(scene, event, route, pointer)? {
             return Ok(message);
         }
@@ -148,7 +159,8 @@ impl Widgets {
             return self
                 .activate(scene, button)?
                 .map(|event| self.control_message(scene, event))
-                .transpose();
+                .transpose()
+                .map(Option::flatten);
         }
         #[cfg(feature = "text-widgets")]
         if route
@@ -268,5 +280,6 @@ impl Widgets {
         self.input(scene, event, route, pointer, scale)?
             .map(|event| self.control_message(scene, event))
             .transpose()
+            .map(Option::flatten)
     }
 }

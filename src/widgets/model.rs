@@ -126,6 +126,7 @@ pub enum WidgetError {
     },
     InvalidZoom,
     InvalidProgress,
+    InvalidPicker,
     NotProgress {
         node: NodeId,
     },

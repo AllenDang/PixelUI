@@ -367,12 +367,16 @@ pixelui-desktop-e ::= (
 |"NativeX11SystemClipboard"
 |"SceneAppError"
 |"SceneWindow"
+|"UiEvent"
+|"UiSendError"
+|"UiSender"
 |"WidgetWindow"
 |"native_portal_file_uri"
 |"native_x11_drop_paths"
 |"pan_v1"
 |"run_desktop_windows"
 |"run_interactive_windows"
+|"run_interactive_windows_with_messages"
 |"run_scene_windows"
 |"run_widget_windows"
 |"self"
@@ -707,6 +711,10 @@ pixelui-widgets-e ::= (
 |"PageId"
 |"PageMode"
 |"PageSpec"
+|"Picker"
+|"PickerChange"
+|"PickerSpec"
+|"PickerValue"
 |"PixelCanvas"
 |"Progress"
 |"RowIndex"
@@ -985,8 +993,12 @@ hex ::= (
 # struct DesktopAccess<'a>{private fields}
 # struct DialogId(u32)
 # @ pixelui::desktop|all|widgets
+# enum UiEvent<T> — A notification delivered synchronously on the UI thread.
+# enum UiSendError<T> — An undelivered message, returned intact to the caller.
 # fn run_interactive_windows(windows:Vec<WidgetWindow>,on_event:impl FnMut(WidgetMessage,&mut Scene,&mut Widgets)->Result<(),WidgetError>+'static)->Result<(),SceneAppError>
+# fn run_interactive_windows_with_messages<T:Send+'static>(windows:Vec<WidgetWindow>,on_event:impl FnMut(UiEvent<T>,&UiSender<T>,&mut Scene,&mut Widgets)->Result<(),WidgetError>+'static)->Result<(),SceneAppError>
 # fn run_widget_windows(windows:Vec<WidgetWindow>,on_event:impl FnMut(WidgetEvent)+'static)->Result<(),SceneAppError>
+# struct UiSender<T>{private fields} — A cloneable background sender scoped to one live window.
 # struct WidgetWindow{view:SceneWindow,widgets:Widgets}
 # @ pixelui::desktop|all|perf-tools|diagnostic
 # mod pan_v1 — Versioned performance fixture; compiled only for the separate diagnostic example.
@@ -1151,6 +1163,18 @@ hex ::= (
 # Benchmark(String)
 # @ pixelui::desktop::SceneAppError|all|widgets
 # Widget(WidgetError)
+# @ pixelui::desktop::UiEvent|all|widgets
+# Message(T)
+# Ready — A window is ready. Start background work here; a resumed window gets a new sender.
+# Widget(WidgetMessage)
+# impl Debug
+# @ pixelui::desktop::UiSendError|all|widgets
+# Closed(T)
+# Full(T)
+# impl Debug, Eq, PartialEq
+# @ pixelui::desktop::UiSender|all|widgets
+# fn try_send(&self,message:T)->Result<(),UiSendError<T>>
+# impl Clone
 # @ pixelui::desktop::WidgetWindow|all|widgets
 # fn validate(&self)->Result<(),WidgetError>
 # @ pixelui::desktop::pan_v1|all|perf-tools|diagnostic
@@ -1490,6 +1514,9 @@ hex ::= (
 # enum PageAction
 # enum PageChange
 # enum PageMode {Tabs,Stack}
+# enum PickerChange
+# enum PickerSpec<'a>
+# enum PickerValue
 # enum ScrollAxis {Horizontal,Vertical}
 # enum SortDirection {Ascending,Descending}
 # enum StatusKind {Info,Success,Warning,Error,Empty} — A static status classification, separate from its application-supplied text.
@@ -1526,6 +1553,7 @@ hex ::= (
 # struct PageDeck{private fields}
 # struct PageId(u32)
 # struct PageSpec{id:PageId,root:NodeId}
+# struct Picker{node:NodeId,preferred:LogicalSize} — The root of a mounted picker. Place only its layout() in the outer layout.
 # struct PixelCanvas{private fields}
 # struct Progress{completed:u32,total:u32} — A determinate progress value in application-defined units, with completed <= total.
 # struct RowIndex(usize)
@@ -1743,6 +1771,24 @@ hex ::= (
 # impl Clone, Copy, Debug, Eq, PartialEq
 # @ pixelui::widgets::PageSpec|all|widgets
 # impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::Picker|all|widgets
+# fn layout(self)->LayoutNode<'static>
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::PickerChange|all|widgets
+# Color(ColorChange)
+# Date(CivilDate)
+# Time(CivilTime)
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::PickerSpec|all|widgets
+# Color{value:Rgba,palette:&'a [(&'a str,Rgba)]}
+# Date{value:CivilDate,week_start:Weekday}
+# Time(CivilTime)
+# impl Clone, Copy
+# @ pixelui::widgets::PickerValue|all|widgets
+# Color(Rgba) — The committed color, not a preview.
+# Date(CivilDate)
+# Time(CivilTime)
+# impl Clone, Copy, Debug, Eq, PartialEq
 # @ pixelui::widgets::PixelCanvas|all|widgets
 # const fn image(&self)->&Image
 # fn centered(image:Image,zoom:u8)->Result<Self,WidgetError>
@@ -1900,6 +1946,7 @@ hex ::= (
 # InvalidList
 # InvalidOverlayLayout{node:NodeId}
 # InvalidPages
+# InvalidPicker
 # InvalidProgress
 # InvalidScrollArea{node:NodeId}
 # InvalidSplitShare
@@ -1939,6 +1986,7 @@ hex ::= (
 # ListSelectionChanged{node:NodeId,row:RowIndex,selected:bool}
 # OutlineChanged{node:NodeId,change:OutlineChange}
 # OverlayDismissed{node:NodeId,kind:OverlayKind}
+# PickerChanged{node:NodeId,change:PickerChange}
 # SplitChanged{node:NodeId,leading_basis_points:u16}
 # TableColumnResized{node:NodeId,column:ColumnKey,width:u16}
 # TableSelected{node:NodeId,row:RowKey}
@@ -1980,12 +2028,14 @@ hex ::= (
 # fn list_row_key(&self,node:NodeId,row:RowIndex)->Option<RowKey>
 # fn list_selected_keys(&self,node:NodeId)->Option<Vec<RowKey>>
 # fn list_selection(&self,node:NodeId)->Option<Vec<RowIndex>>
+# fn mount_picker(&mut self,scene:&mut Scene,parent:Option<NodeId>,spec:PickerSpec<'_>)->Result<Picker,WidgetError>
 # fn move_list_row(&mut self,scene:&mut Scene,node:NodeId,row:RowKey,before:Option<RowKey>)->Result<Option<WidgetMessage>,WidgetError>
 # fn new(theme:Theme)->Result<Self,WidgetError>
 # fn open_overlay(&mut self,scene:&mut Scene,node:NodeId)->Result<(),WidgetError>
 # fn outline_model(&self,node:NodeId)->Option<&OutlineModel>
 # fn perform(&mut self,scene:&mut Scene,id:ControlId,action:ControlAction)->Result<WidgetEvent,WidgetError>
 # fn perform_handle(&mut self,scene:&mut Scene,handle:ControlHandle,action:ControlAction)->Result<WidgetEvent,WidgetError>
+# fn picker_value(&self,scene:&Scene,node:NodeId)->Option<PickerValue>
 # fn position_canvas(&mut self,scene:&mut Scene,node:NodeId,zoom:u8,origin:PointPx)->Result<bool,WidgetError> — Updates pan/zoom through the same retained damage path as physical input.
 # fn replace_grid_items(&mut self,scene:&mut Scene,node:NodeId,items:Vec<GridItem>)->Result<bool,WidgetError>
 # fn replace_list_rows(&mut self,scene:&mut Scene,node:NodeId,rows:Vec<ListRow>)->Result<bool,WidgetError>
@@ -1997,6 +2047,7 @@ hex ::= (
 # fn set_image(&mut self,scene:&mut Scene,node:NodeId,image:Image)->Result<(),WidgetError> — Replace an image or canvas source, preserving the binding and canvas view policy.
 # fn set_label(&mut self,scene:&mut Scene,node:NodeId,label:String)->Result<(),WidgetError> — Replaces the displayed label, including its default accessibility name.
 # fn set_list_selection_keys(&mut self,scene:&mut Scene,node:NodeId,keys:&[RowKey])->Result<bool,WidgetError>
+# fn set_picker_value(&mut self,scene:&mut Scene,node:NodeId,value:PickerValue)->Result<(),WidgetError> — Replace a value synchronously without emitting a user event. Resets a color draft.
 # fn set_progress(&mut self,scene:&mut Scene,node:NodeId,value:Progress)->Result<(),WidgetError> — Updates a passive progress node and repaints it only if its value changed.
 # fn set_scroll_area_offset(&mut self,scene:&mut Scene,node:NodeId,offset:ScrollOffsetPx)->Result<bool,WidgetError>
 # fn set_skin(&mut self,scene:&mut Scene,node:NodeId,skin:Option<Skin>)->Result<(),WidgetError>
@@ -2014,23 +2065,16 @@ hex ::= (
 # fn widget(&self,scene:&Scene,node:NodeId)->Option<&Widget>
 # === END GENERATED PUBLIC API ===
 #
-# COMPOSE for other tasks: start with a `use pixelui::...;` import, then write
-# ordinary Rust helpers and fn main(). The first import draws from the public
-# export list. The grammar balances delimiters; Cargo checks names in bodies,
-# types and ownership. Use the union of Cargo features needed by the chosen APIs.
-# No features for scene/input/layout/raster; widgets adds controls on the scene;
-# text-edit adds the standalone editor; text-widgets adds mounted text fields.
-# desktop-services includes widgets + text-edit, not text-widgets. Add both to
-# run editable controls with native services; add accessibility for the bridge.
-# The API headings give the public owner path. Read bare type names by searching
-# for their declarations. Parentheses/braces show tuple/field construction; use
-# the constructor or Default for private fields, and handle Result or Option.
+# Compose: start with a public use pixelui::...; import, then ordinary Rust.
+# GBNF balances bodies; Cargo checks names, types and ownership. Combine features
+# as needed: scene/input/layout/raster need none; widgets adds controls; text-edit
+# adds a standalone editor; text-widgets adds editors to widgets. desktop-services
+# doesn't imply text-widgets. Add accessibility for the bridge. Search API headings
+# for owners and declarations; use constructors/Default for private fields.
 #
-# Windows: WindowOptions -> SceneWindow { options, scene, layout, background };
-# a WidgetWindow adds its Widgets. Validate before running. run_widget_windows
-# only delivers Control events. run_interactive_windows delivers WidgetMessage.
-# run_desktop_windows adds DesktopEvent and DesktopAccess; callbacks operate on
-# the scene passed to that callback, not the globally focused window.
+# WindowOptions -> SceneWindow; WidgetWindow adds Widgets. run_widget_windows
+# only delivers Control. run_interactive_windows delivers WidgetMessage;
+# run_desktop_windows delivers DesktopEvent and DesktopAccess. Use the passed scene.
 #
 # Scene/layout: insert NodeSpec with a real parent; never forge NodeId. Bind
 # widgets after insertion. Keep decorative nodes out of hit testing and focus.
@@ -2059,71 +2103,46 @@ hex ::= (
 # Scene::paint_commands in order, take_damage, then use FramePlan::repaint against
 # the actual buffer age. Age 0 means unknown. Confirm only after native submit.
 #
-# Controls/text: use typed ControlId, ControlKind, ControlSpec and ControlChange.
-# bind_managed checks interactive flags. A ControlHandle is registry-local;
-# ControlId alone is not a cross-window handle. Image and Skin wrap checked pixel
-# data; format_label/set_text_role control presentation. label_field names a text
-# field. TextField::new uses TextOptions; search/password are explicit modes.
-# Use Edit for document changes, check revision/range before surrounding edits,
-# and respect an active mark. Clipboard operations go through TextClipboard;
-# password owner reads are not redacted, so never route them to labels or logs.
-# Search suggestions: create a List, bind_search_suggestions, handle
-# SearchSubmitted/ListActivated, and use Edit::ReplaceAll for one undo step.
-# Keep UI-only preview separate from the committed text. Guards protect widget
-# commands, not arbitrary user callbacks; check is_composing before saving.
+# Use bind_managed for input flags and ControlHandle for registry-local identity.
+# format_label/set_text_role style labels; label_field names text fields.
+# TextField::new takes TextOptions; search/password have explicit modes.
+# For surrounding edits check revision/range; never overwrite an active mark.
+# Clipboard uses TextClipboard. Never display/log unredacted password reads.
+# Bind a List with bind_search_suggestions, handle SearchSubmitted/ListActivated,
+# and apply a choice with Edit::ReplaceAll (one undo). Keep previews separate;
+# check is_composing before saving; guards do not protect arbitrary app callbacks.
 #
-# Keyed collections: List::from_rows takes ListRow keyed by RowKey. Use
-# replace_list_rows for refresh and move_list_row for reorder; get a key with
-# list_row_key before keeping a RowIndex across updates. TableModel takes columns
-# keyed by ColumnKey and rows keyed by RowKey; TableView wraps it. Set explicit
-# TableOrdering when lexical sort is wrong; replace_table_rows preserves surviving
-# identities. OutlineModel links parent RowKeys; OutlineView wraps it and reports
-# OutlineChanged. VirtualGrid takes tile size, gap and GridItems, fits columns to
-# its viewport; refresh with replace_grid_items. Updates don't replay user events.
-# Table: TableView::new(TableModel::new(columns, rows)?, 22)? goes inside
-# Widget::Table(Box::new(view)). Wrap OutlineView and VirtualGrid likewise;
-# List and PixelCanvas take values directly. Read the typed message's node and
-# key, then update all views via the callback's &mut Scene and Widgets.
+# Use RowKey, not RowIndex, across refreshes. List::from_rows takes ListRow;
+# replace_list_rows refreshes and move_list_row reorders. TableModel uses
+# ColumnKey/RowKey; set TableOrdering explicitly if lexical ordering is wrong.
+# TableView::new(model, 22)? goes in Widget::Table(Box::new(view)). Box OutlineView
+# and VirtualGrid likewise. OutlineModel keys parent links; VirtualGrid fits
+# tiles to its viewport. Refreshes preserve surviving keys without replaying events.
 #
-# Navigation/overlays: bind_tab_pages and bind_disclosure_content couple controls
-# to content; raw PageDeck handles independent navigation. A ScrollArea owns its
-# clip and measured content; outside layout owns the viewport. Use a tracked
-# Splitter for measured layout. Widget::Overlay + layout_overlay place popup,
-# menu, sheet or alert; use typed bind_* relations and handle DialogResolved.
-# ToolbarSpec pairs visible buttons with overflow aliases. DropdownSpec binds
-# options to an anchor; restore the committed value/cancel separately. Tooltip
-# content is a hidden, non-focusable and non-hit-testable node; bind_tooltip owns its bounds.
-# Insert overlay root top-level and hidden, parent its measured children to it,
-# bind/layout the root separately from window layout, then open it from its
-# opener; attach Cancel/Accept via bind_dialog_button, not raw pointer tests.
-# For scrolling, use three distinct roles: viewport widget node, its clipping
-# descendant, and measured content below the clip. Keep content out of the outer
-# layout; with_width_reflow and with_stretched_height are explicit choices.
+# bind_tab_pages and bind_disclosure_content link controls to content; raw PageDeck
+# is independent. Use a tracked Splitter with measured layout. Create a hidden
+# top-level Widget::Overlay; layout_overlay owns its bounds and measured children.
+# Use bind_dialog_button for typed DialogResolved. ToolbarSpec pairs buttons with
+# overflow aliases. DropdownSpec anchors options; cancellation preserves the value.
+# bind_tooltip positions a hidden, noninteractive tip. For ScrollArea, measure
+# content below a separate clip; outer layout owns only the viewport node.
 #
-# Drawing/values: PixelCanvas owns view zoom/pan; CanvasPicked gives a source
-# Texel, not a physical window position. Image::new needs one premultiplied Pixel
-# per texel, made from straight Rgba. For a calendar, CivilMonth::cells returns
-# 42 optional dates in a chosen Weekday order: use seven layout columns, inert
-# blanks, selectable dates and separate month navigation. CivilTime::add_minutes
-# returns the day carry and new clock value. Time zones are app concerns.
-# For color, feed Pick or SetChannel into ColorDraft::apply, update a Swatch
-# from ColorChange, and save only on Commit. Cancel restores the original.
-# Combine Slider/Stepper with Progress/Status through typed ControlChange::Value.
-# Visible Spinner schedules work itself. For custom drawing use checked Canvas
-# and Pixmap strides in pixels; nine-slice preserves borders; write_xrgb composites
-# over the opaque Rgb background into the native word buffer.
+# Pickers: mount_picker(scene, parent, PickerSpec::{Date,Time,Color}) owns the
+# children; include only picker.layout() in outer layout. Handle PickerChanged
+# with the root node and typed change. Browsing months doesn't select. Save
+# ColorChange::Committed, not Preview; Cancel restores the saved RGBA. Dates and
+# times are civil values. set_picker_value doesn't replay user events.
+# CanvasPicked gives a source Texel. Image::new needs premultiplied Pixels.
+# Custom drawing uses clipped Canvas/Pixmap; write_xrgb composites onto opaque Rgb.
 #
-# Desktop/AX: handle matching DialogId and FileChoice::NoSelection. Path selection
-# or FileEvent::Dropped does not read or write; the app decides explicitly.
-# Use capabilities before attempting a service and handle failures anyway.
-# File picker results are asynchronous and window-local. Treat text writes as
-# queued until publish_text returns a confirmed receipt; do not delete on pending.
-# accessibility adds the bridge; names, relations and actions are retained, not
-# proof of native reader support. appkit-client is a pure UTF-16 owner-side
-# adapter; it does not install Cocoa callbacks and snapshots are not redacted.
-# Diagnostic entries above are not the ordinary application path.
-# Headless tasks don't need a window or unrelated imports. TableModel order:
-# new -> set_column_ordering(key, TableOrdering::Natural) -> set_sort(Some(sort))
-# -> set_selected(row, true) -> replace_rows; verify is_selected and display_index.
-# Surface order: plan -> repaint/fill/write_xrgb -> confirm only on success.
-# For an abandoned plan, drop it before calling plan again.
+# Match file results by DialogId. NoSelection and cancel are normal; selecting
+# or dropping a path does no I/O. Check capabilities and handle service errors.
+# Don't delete text on a pending clipboard transfer; wait for a confirmed receipt.
+# accessibility exports retained names/actions, not proof of reader support.
+# appkit-client is an owner-side UTF-16 adapter, not Cocoa callbacks or redaction.
+# Headless tasks need no runner. Table order: set_column_ordering -> set_sort ->
+# set_selected -> replace_rows; check is_selected and display_index.
+# Surface: plan -> repaint/write_xrgb -> confirm on success; drop abandoned plans.
+# Async: run_interactive_windows_with_messages stays on the main thread. Clone
+# UiSender from Ready or Widget; try_send wakes that window. Update its model on
+# Message. Full/Closed return the payload. No async runtime or desktop services.

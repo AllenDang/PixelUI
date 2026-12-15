@@ -55,6 +55,10 @@ pub enum WidgetMessage {
     CanvasViewChanged {
         node: NodeId,
     },
+    PickerChanged {
+        node: NodeId,
+        change: PickerChange,
+    },
     Custom {
         node: NodeId,
         code: u32,

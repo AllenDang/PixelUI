@@ -22,7 +22,9 @@ COMPOSITIONS = {
     "compose_catalog": ("widgets",),
     "compose_custom": ("widgets",),
     "compose_palette": ("widgets",),
+    "compose_pickers": ("widgets",),
     "compose_surface": (),
+    "compose_ui_sender": ("widgets",),
 }
 
 class Validator:

@@ -32,6 +32,10 @@ mod direct_cache;
 
 mod event_loop;
 mod presentation;
+#[cfg(feature = "widgets")]
+mod ui_sender;
+#[cfg(feature = "widgets")]
+pub use ui_sender::{UiEvent, UiSendError, UiSender, run_interactive_windows_with_messages};
 mod window_input;
 
 #[cfg(feature = "desktop-services")]
@@ -323,13 +327,15 @@ impl App {
             error: None,
             #[cfg(feature = "widgets")]
             widget_events: None,
+            #[cfg(feature = "widgets")]
+            ui_events: None,
             #[cfg(feature = "desktop-services")]
             desktop_events: None,
             #[cfg(feature = "desktop-services")]
             clipboard: None,
             #[cfg(all(feature = "desktop-services", target_os = "linux"))]
             wayland: None,
-            #[cfg(any(feature = "accessibility", feature = "desktop-services"))]
+            #[cfg(feature = "widgets")]
             event_proxy: None,
         }
     }
@@ -339,7 +345,7 @@ impl App {
         let event_loop = EventLoop::<NativeEvent>::with_user_event()
             .build()
             .map_err(|error| SceneAppError::EventLoop(Box::new(error)))?;
-        #[cfg(any(feature = "accessibility", feature = "desktop-services"))]
+        #[cfg(feature = "widgets")]
         {
             self.event_proxy = Some(event_loop.create_proxy());
         }
@@ -355,17 +361,21 @@ struct App {
     error: Option<SceneAppError>,
     #[cfg(feature = "widgets")]
     widget_events: Option<Box<WidgetCallback>>,
+    #[cfg(feature = "widgets")]
+    ui_events: Option<Box<ui_sender::Callback>>,
     #[cfg(feature = "desktop-services")]
     desktop_events: Option<Box<DesktopCallback>>,
     #[cfg(feature = "desktop-services")]
     clipboard: Option<arboard::Clipboard>,
     #[cfg(all(feature = "desktop-services", target_os = "linux"))]
     wayland: Option<services::wayland::WaylandServices>,
-    #[cfg(any(feature = "accessibility", feature = "desktop-services"))]
+    #[cfg(feature = "widgets")]
     event_proxy: Option<winit::event_loop::EventLoopProxy<NativeEvent>>,
 }
 
 enum NativeEvent {
+    #[cfg(feature = "widgets")]
+    UiMessage(ui_sender::Envelope),
     #[cfg(feature = "accessibility")]
     Accessibility(accesskit_winit::Event),
     #[cfg(feature = "desktop-services")]
@@ -414,6 +424,8 @@ struct Panel {
     modifiers: ModifiersState,
     #[cfg(feature = "widgets")]
     widgets: Option<WidgetPanel>,
+    #[cfg(feature = "widgets")]
+    ui_inbox: Option<ui_sender::Inbox>,
     #[cfg(feature = "desktop-services")]
     file_event: Option<FileEvent>,
     #[cfg(feature = "desktop-services")]
@@ -459,6 +471,8 @@ impl From<SceneWindow> for Panel {
             benchmark: None,
             #[cfg(feature = "widgets")]
             widgets: None,
+            #[cfg(feature = "widgets")]
+            ui_inbox: None,
             #[cfg(feature = "desktop-services")]
             file_event: None,
             #[cfg(feature = "desktop-services")]

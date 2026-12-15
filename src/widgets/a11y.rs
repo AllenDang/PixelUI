@@ -576,12 +576,12 @@ impl Widgets {
                 .activate(scene, node)
                 .ok()
                 .flatten()
-                .and_then(|event| self.control_message(scene, event).ok());
+                .and_then(|event| self.control_message(scene, event).ok().flatten());
         }
         self.emit(scene, id, action)
             .ok()
             .flatten()
-            .map(WidgetMessage::Control)
+            .and_then(|event| self.control_message(scene, event).ok().flatten())
     }
 }
 
