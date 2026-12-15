@@ -60,3 +60,5 @@ Full Gallery checkpoint, macOS arm64, Rust 1.95.0, `release` (`opt-level = 3`) o
 | Optional Fusion Pixel | 10,061,872 | 10,080,426 | 3,040,260 |
 
 Both rows fall below the Q01 byte limits. These are local comparison archives from the round-1 checkpoint (`target/q01/gallery/sizes.json`), not normalized release packages. They do not verify Gallery `s`/`z`, other platforms, licenses, or installation on clean systems.
+
+The withdrawn Q01G (1 MB Gallery-only target), its backend comparisons, and the old S0/S2 diagnostic reports are archived in Git, not maintained test instructions: `git show 4abd284:docs/evidence/Gallery-size.md` (or substitute `S0.md` / `S2.md`). Use [the current build and test instructions](../BUILD.md) for Q01–Q03 and the native acceptance matrix. Historical results do not qualify the current release.

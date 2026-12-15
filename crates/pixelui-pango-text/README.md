@@ -4,4 +4,4 @@ Private Rust boundary for the `linux-native-text-experiment` Cargo feature. The 
 
 The boundary keeps Pango/Cairo handles private, preserves UTF-8 byte offsets and per-run selection spans, and exposes a borrowed image tile in native-endian ARGB32. The framework decodes the color channels only for the pixels actually composited. Both platforms' native text candidates use the same UI-layer layout, editing and paint path. Neither is a standalone consumer API or a verified release profile.
 
-See [Gallery size evidence](../../docs/evidence/Gallery-size.md) for the full configuration, container checks, and outstanding gates. This crate is unpublished.
+See [the feature-specific checks](../../docs/evidence/Warnings.md) for the current test configuration. This crate is unpublished.
