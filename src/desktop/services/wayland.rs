@@ -42,6 +42,9 @@ use {wl_keyboard::WlKeyboard, wl_pointer::WlPointer};
 use super::{CLIPBOARD_MAX_BYTES, DesktopError, check_text, transfer};
 #[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
 use crate::text::TextClipboard;
+use crate::text::{ClipboardWrite, PendingClipboardWrite};
+mod order;
+use order::{Order, Scope, Stamp, Trigger};
 
 #[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
 pub mod shared_queue;
@@ -51,6 +54,7 @@ const TEXT: [&str; 3] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"
 pub(in crate::desktop) struct WaylandServices {
     transfer: NativeWaylandTransfer,
     windows: HashMap<WindowId, NativeWaylandSurface>,
+    scope: Scope,
     // Must outlive the guest state, event queue and connection.
     _display: OwnedDisplayHandle,
 }
@@ -69,6 +73,7 @@ impl WaylandServices {
         Some(Self {
             transfer,
             windows: HashMap::new(),
+            scope: Scope::Ambient,
             _display: display,
         })
     }
@@ -89,6 +94,35 @@ impl WaylandServices {
 
     pub(in crate::desktop) fn pump(&mut self) -> Result<(), DesktopError> {
         self.transfer.pump()
+    }
+
+    pub(in crate::desktop) fn begin_input(
+        &mut self,
+        window: WindowId,
+        event: &winit::event::WindowEvent,
+    ) {
+        self.scope = self
+            .windows
+            .get(&window)
+            .map_or(Scope::Ambient, |&surface| {
+                self.transfer.state.order.start(surface, event)
+            });
+    }
+
+    pub(in crate::desktop) fn end_input(&mut self) {
+        self.scope = Scope::Ambient;
+    }
+
+    pub(in crate::desktop) fn finish_input_batch(&mut self) {
+        self.transfer.state.order.reset();
+    }
+
+    fn stamp(&self, window: NativeWaylandSurface) -> Result<Option<Stamp>, DesktopError> {
+        match self.scope {
+            Scope::Ambient => Ok(None),
+            Scope::Input(Some(stamp)) if stamp.surface == window => Ok(Some(stamp)),
+            Scope::Input(_) => Err(DesktopError::ClipboardUnavailable),
+        }
     }
 
     pub(in crate::desktop) fn take_drops(&mut self) -> Vec<(WindowId, PendingFileDrop)> {
@@ -115,10 +149,14 @@ impl WaylandServices {
             .windows
             .get(&window)
             .ok_or(DesktopError::ClipboardUnavailable)?;
-        self.transfer.read(key)
+        self.transfer.read(key, self.stamp(key)?)
     }
 
-    pub(super) fn write(&mut self, window: WindowId, text: &str) -> Result<(), DesktopError> {
+    pub(super) fn write(
+        &mut self,
+        window: WindowId,
+        text: &str,
+    ) -> Result<ClipboardWrite, DesktopError> {
         let key = *self
             .windows
             .get(&window)
@@ -129,7 +167,7 @@ impl WaylandServices {
             .as_ref()
             .expect("winit has a guest queue")
             .handle();
-        self.transfer.write(key, text, &queue)
+        self.transfer.write(key, self.stamp(key)?, text, &queue)
     }
 }
 
@@ -252,6 +290,7 @@ impl NativeWaylandTransfer {
             mirror_input,
             seats: Vec::new(),
             surfaces: Surfaces::new(),
+            order: Order::default(),
             dropped: Vec::new(),
         };
         globals.contents().with_list(|list| {
@@ -261,7 +300,7 @@ impl NativeWaylandTransfer {
                 }
             }
         });
-        connection.flush().ok()?;
+        flush_pending(&connection).ok()?;
         Some(Self {
             state,
             queue: None,
@@ -346,10 +385,7 @@ impl NativeWaylandTransfer {
                 .dispatch_pending(&mut self.state)
                 .map_err(|_| DesktopError::ClipboardTransfer)?;
         }
-        self.connection
-            .flush()
-            .map_err(|_| DesktopError::ClipboardTransfer)?;
-        Ok(())
+        flush_pending(&self.connection)
     }
 
     pub fn take_drops(&mut self) -> Vec<PendingFileDrop> {
@@ -372,15 +408,20 @@ impl NativeWaylandTransfer {
         SurfaceClipboard(self, key, queue)
     }
 
-    fn read(&mut self, window: NativeWaylandSurface) -> Result<Option<String>, DesktopError> {
+    fn read(
+        &mut self,
+        window: NativeWaylandSurface,
+        context: Option<Stamp>,
+    ) -> Result<Option<String>, DesktopError> {
         let seat = self
             .state
-            .focused_seat(window)
+            .selection_seat(window, context)
             .ok_or(DesktopError::ClipboardUnavailable)?;
         // A local write is usable by the next operation before the compositor's
         // selection echo. The sync fence ends this provisional ownership even
         // if the server rejected the serial or another owner won the selection.
-        if let Some(owner) = &seat.owner
+        if context.is_none()
+            && let Some(owner) = &seat.owner
             && owner.awaiting_echo
         {
             return Ok(Some(owner.text.clone()));
@@ -415,18 +456,22 @@ impl NativeWaylandTransfer {
     fn write<D>(
         &mut self,
         window: NativeWaylandSurface,
+        context: Option<Stamp>,
         text: &str,
         queue: &QueueHandle<D>,
-    ) -> Result<(), DesktopError>
+    ) -> Result<ClipboardWrite, DesktopError>
     where
         D: Dispatch<WlDataSource, DataSourceData> + Dispatch<WlCallback, ObjectId> + 'static,
     {
         check_text(text)?;
         let seat = self
             .state
-            .focused_seat(window)
+            .selection_seat(window, context)
             .ok_or(DesktopError::ClipboardUnavailable)?;
-        let serial = seat.serial().ok_or(DesktopError::ClipboardUnavailable)?.1;
+        let serial = context
+            .map(|stamp| stamp.serial)
+            .or_else(|| seat.serial().map(|(_, serial)| serial))
+            .ok_or(DesktopError::ClipboardUnavailable)?;
         let stamp = format!(
             "application/x-pixelui-selection-{:016x}",
             RandomState::new().hash_one((std::process::id(), seat.id, serial))
@@ -437,9 +482,8 @@ impl NativeWaylandTransfer {
             .create_copy_paste_source(queue, TEXT.into_iter().chain([stamp.as_str()]));
         seat.device.set_selection(Some(source.inner()), serial);
         self.connection.display().sync(queue, source.inner().id());
-        self.connection
-            .flush()
-            .map_err(|_| DesktopError::ClipboardTransfer)?;
+        flush_pending(&self.connection)?;
+        let (receipt, publication) = ClipboardWrite::pending();
         // Old sources live until the server cancels them; a delayed Send still has the
         // exact text with which that source was registered. Limit outstanding ownership.
         let seat_id = seat.id;
@@ -449,11 +493,40 @@ impl NativeWaylandTransfer {
             text: text.into(),
             stamp,
             awaiting_echo: true,
+            publication,
         }) {
             seat.previous = Some(old);
         }
-        Ok(())
+        Ok(receipt)
     }
+}
+
+fn flush_pending(connection: &Connection) -> Result<(), DesktopError> {
+    classify_flush(connection.flush())
+}
+
+fn classify_flush(
+    result: Result<(), wayland_client::backend::WaylandError>,
+) -> Result<(), DesktopError> {
+    use std::io::ErrorKind;
+    use wayland_client::backend::WaylandError;
+    match result {
+        Ok(()) => Ok(()),
+        Err(WaylandError::Io(error)) if error.kind() == ErrorKind::WouldBlock => Ok(()),
+        Err(_) => Err(DesktopError::ClipboardTransfer),
+    }
+}
+
+#[test]
+fn guest_flush_backpressure_does_not_teardown_services() {
+    use std::io::ErrorKind;
+    use wayland_client::backend::WaylandError;
+    assert!(classify_flush(Err(WaylandError::Io(ErrorKind::WouldBlock.into()))).is_ok());
+    assert!(classify_flush(Ok(())).is_ok());
+    assert!(matches!(
+        classify_flush(Err(WaylandError::Io(ErrorKind::BrokenPipe.into()))),
+        Err(DesktopError::ClipboardTransfer)
+    ));
 }
 
 #[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
@@ -469,10 +542,13 @@ where
 {
     type Error = DesktopError;
     fn read_text(&mut self) -> Result<Option<String>, DesktopError> {
-        self.0.read(self.1)
+        self.0.read(self.1, None)
     }
     fn write_text(&mut self, text: &str) -> Result<(), DesktopError> {
-        self.0.write(self.1, text, self.2)
+        self.publish_text(text).map(|_| ())
+    }
+    fn publish_text(&mut self, text: &str) -> Result<ClipboardWrite, DesktopError> {
+        self.0.write(self.1, None, text, self.2)
     }
 }
 
@@ -494,6 +570,7 @@ struct State {
     seats: Vec<Seat>,
     surfaces: Surfaces,
     dropped: Vec<PendingFileDrop>,
+    order: Order,
 }
 
 struct Seat {
@@ -507,6 +584,8 @@ struct Seat {
     pointer: Option<WlPointer>,
     key_focus: Option<usize>,
     pointer_focus: Option<usize>,
+    focus_epoch: u64,
+    selection_epoch: u64,
     key_serial: Option<(Instant, u32)>,
     pointer_serial: Option<(Instant, u32)>,
     owner: Option<Owner>,
@@ -518,6 +597,7 @@ struct Owner {
     text: String,
     stamp: String,
     awaiting_echo: bool,
+    publication: PendingClipboardWrite,
 }
 
 impl Seat {
@@ -586,11 +666,49 @@ impl State {
             pointer: None,
             key_focus: None,
             pointer_focus: None,
+            focus_epoch: 0,
+            selection_epoch: 0,
             key_serial: None,
             pointer_serial: None,
             owner: None,
             previous: None,
         });
+    }
+
+    fn selection_seat(
+        &self,
+        window: NativeWaylandSurface,
+        context: Option<Stamp>,
+    ) -> Option<&Seat> {
+        let Some(stamp) = context else {
+            return self.focused_seat(window);
+        };
+        if self.surfaces.get(window.raw) != Some(window) || stamp.surface != window {
+            return None;
+        }
+        self.seats.iter().find(|seat| {
+            seat.id == stamp.seat
+                && seat.key_focus == Some(window.raw)
+                && seat.focus_epoch == stamp.focus
+                && seat.selection_epoch == stamp.selection
+        })
+    }
+
+    fn mirror_trigger(&mut self, id: u32, surface: Option<usize>, trigger: Trigger, serial: u32) {
+        let Some(window) = surface.and_then(|raw| self.surfaces.get(raw)) else {
+            return;
+        };
+        let stamp = self.seat_index(id).and_then(|index| {
+            let seat = &self.seats[index];
+            (seat.key_focus == Some(window.raw)).then_some(Stamp {
+                seat: id,
+                surface: window,
+                serial,
+                focus: seat.focus_epoch,
+                selection: seat.selection_epoch,
+            })
+        });
+        self.order.push(window, trigger, stamp);
     }
 
     fn focused_seat(&self, window: NativeWaylandSurface) -> Option<&Seat> {
@@ -700,6 +818,7 @@ impl Dispatch<WlSeat, u32> for State {
                     keyboard.release();
                 }
                 seat.key_focus = None;
+                seat.focus_epoch = seat.focus_epoch.wrapping_add(1);
                 seat.key_serial = None;
             }
             if capabilities.contains(wl_seat::Capability::Pointer) {
@@ -735,14 +854,28 @@ impl Dispatch<WlKeyboard, u32> for State {
         match event {
             wl_keyboard::Event::Enter { surface, .. } => {
                 seat.key_focus = Some(surface_id(&surface));
+                seat.focus_epoch = seat.focus_epoch.wrapping_add(1);
                 seat.key_serial = None;
             }
             wl_keyboard::Event::Leave { .. } => {
                 seat.key_focus = None;
+                seat.focus_epoch = seat.focus_epoch.wrapping_add(1);
                 seat.key_serial = None;
             }
-            wl_keyboard::Event::Key { serial, .. } => {
-                seat.key_serial = Some((Instant::now(), serial))
+            wl_keyboard::Event::Key {
+                serial,
+                key,
+                state: WEnum::Value(phase),
+                ..
+            } => {
+                seat.key_serial = Some((Instant::now(), serial));
+                let window = seat.key_focus;
+                state.mirror_trigger(
+                    *id,
+                    window,
+                    Trigger::Key(key, phase == wl_keyboard::KeyState::Pressed),
+                    serial,
+                );
             }
             _ => {}
         }
@@ -773,8 +906,23 @@ impl Dispatch<WlPointer, u32> for State {
                 seat.pointer_focus = None;
                 seat.pointer_serial = None;
             }
-            wl_pointer::Event::Button { serial, .. } => {
-                seat.pointer_serial = Some((Instant::now(), serial))
+            wl_pointer::Event::Button {
+                serial,
+                button,
+                state: WEnum::Value(phase),
+                ..
+            } => {
+                seat.pointer_serial = Some((Instant::now(), serial));
+                let window = seat.pointer_focus;
+                state.mirror_trigger(
+                    *id,
+                    window,
+                    Trigger::Button(
+                        order::button(button),
+                        phase == wl_pointer::ButtonState::Pressed,
+                    ),
+                    serial,
+                );
             }
             _ => {}
         }
@@ -920,6 +1068,7 @@ impl State {
         match event {
             wl_data_device::Event::DataOffer { id } => seat.unassigned.push(Offer(id)),
             wl_data_device::Event::Selection { id } => {
+                seat.selection_epoch = seat.selection_epoch.wrapping_add(1);
                 seat.selection = id.and_then(|offer| seat.take_offer(offer));
             }
             wl_data_device::Event::Enter { serial, id, .. } => {
@@ -979,9 +1128,17 @@ impl Dispatch<WlCallback, ObjectId> for State {
 
 impl State {
     fn selection_synced(&mut self, source: &ObjectId) {
-        for owner in self.seats.iter_mut().filter_map(|seat| seat.owner.as_mut()) {
+        for seat in &mut self.seats {
+            let Some(owner) = &mut seat.owner else {
+                continue;
+            };
             if owner.source.inner().id() == *source {
                 owner.awaiting_echo = false;
+                owner.publication.resolve(
+                    seat.selection
+                        .as_ref()
+                        .is_some_and(|offer| offer.has_mime(&owner.stamp)),
+                );
             }
         }
     }

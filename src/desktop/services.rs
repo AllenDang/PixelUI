@@ -2,13 +2,16 @@
 
 use std::{fmt, path::PathBuf};
 
-use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawWindowHandle};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 
 use crate::{
-    text::TextClipboard,
+    text::{ClipboardWrite, TextClipboard},
     widgets::{WidgetError, WidgetMessage},
 };
+
+#[cfg(feature = "text-widgets")]
+pub(super) mod clipboard_cut;
 
 #[cfg(target_os = "linux")]
 mod transfer;
@@ -185,6 +188,9 @@ impl TextClipboard for WaylandClipboard<'_> {
         self.0.read(self.1)
     }
     fn write_text(&mut self, text: &str) -> Result<(), Self::Error> {
+        self.publish_text(text).map(|_| ())
+    }
+    fn publish_text(&mut self, text: &str) -> Result<ClipboardWrite, Self::Error> {
         self.0.write(self.1, text)
     }
 }
@@ -267,6 +273,14 @@ impl TextClipboard for DesktopAccess<'_> {
             .ok_or(DesktopError::UnsupportedClipboard)?
             .write_text(text)
     }
+    fn publish_text(&mut self, text: &str) -> Result<ClipboardWrite, DesktopError> {
+        check_text(text)?;
+        self.clipboard
+            .as_mut()
+            .filter(|_| self.capabilities.text_clipboard)
+            .ok_or(DesktopError::UnsupportedClipboard)?
+            .publish_text(text)
+    }
 }
 
 fn check_text(text: &str) -> Result<(), DesktopError> {
@@ -284,7 +298,7 @@ fn check_text(text: &str) -> Result<(), DesktopError> {
 impl super::WidgetPanel {
     pub(super) fn has_desktop_event(&self) -> bool {
         #[cfg(feature = "text-widgets")]
-        if self.ime.clipboard.is_some() {
+        if self.ime.clipboard.is_some() || self.ready_clipboard_cut() {
             return true;
         }
         self.pending.is_some()
@@ -300,17 +314,24 @@ impl super::WidgetPanel {
             .map(DesktopEvent::File)
             .or_else(|| self.pending.take().map(DesktopEvent::Widget));
         #[cfg(feature = "text-widgets")]
-        if let Some((node, action)) = self.ime.clipboard.take()
-            && scene.focus() == Some(node)
-            && let Some(field) = self.widgets.text_field_mut(node)
-        {
-            let before = field.editor().last_document_edit();
-            // A failed cut or paste leaves the editor unchanged. Services can
-            // disappear while a native desktop session remains active.
-            if field.clipboard(action, access).unwrap_or(false) {
-                self.edited(scene, node, before);
-                return event.or_else(|| self.pending.take().map(DesktopEvent::Widget));
+        if self.pending.is_none() {
+            if let Some((node, action)) = self.ime.clipboard.take() {
+                // Superseding user clipboard commands cannot complete an older cut.
+                self.cut = None;
+                if scene.focus() == Some(node) {
+                    if action == crate::text::ClipboardAction::Cut {
+                        self.begin_clipboard_cut(scene, node, access);
+                    } else if let Some(field) = self.widgets.text_field_mut(node) {
+                        let before = field.editor().last_document_edit();
+                        if field.clipboard(action, access).unwrap_or(false) {
+                            self.edited(scene, node, before);
+                        }
+                    }
+                }
+            } else {
+                self.finish_clipboard_cut(scene);
             }
+            return event.or_else(|| self.pending.take().map(DesktopEvent::Widget));
         }
         #[cfg(not(feature = "text-widgets"))]
         let _ = (scene, access);
@@ -343,7 +364,15 @@ impl FileDialog {
         Ok(())
     }
 
-    pub(super) fn choose(self, window: &(impl HasWindowHandle + HasDisplayHandle)) -> FileChoice {
+    #[cfg(all(
+        target_os = "linux",
+        target_env = "gnu",
+        feature = "linux-native-shell-experiment"
+    ))]
+    pub(super) fn choose(
+        self,
+        window: &(impl HasWindowHandle + raw_window_handle::HasDisplayHandle),
+    ) -> FileChoice {
         let picker = rfd::FileDialog::new().set_parent(window);
         let path = match self {
             Self::Open { title } => picker.set_title(title).pick_file(),

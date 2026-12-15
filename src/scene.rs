@@ -169,6 +169,8 @@ pub struct Scene {
     walk: Vec<(NodeId, RectPx)>,
     needs_rebuild: bool,
     damage: Option<RectPx>,
+    #[cfg(feature = "widgets")]
+    layout_pending: bool,
     focus: Option<NodeId>,
     #[cfg(feature = "widgets")]
     focus_version: u64,
@@ -190,6 +192,8 @@ impl Scene {
             walk: Vec::new(),
             needs_rebuild: false,
             damage: viewport.nonempty(),
+            #[cfg(feature = "widgets")]
+            layout_pending: false,
             focus: None,
             #[cfg(feature = "widgets")]
             focus_version: 0,
@@ -691,6 +695,21 @@ impl Scene {
     #[cfg(feature = "widgets")]
     pub(crate) fn has_damage(&self) -> bool {
         self.damage.is_some()
+    }
+
+    #[cfg(feature = "widgets")]
+    pub(crate) fn request_layout(&mut self) {
+        self.layout_pending = true;
+    }
+
+    #[cfg(feature = "widgets")]
+    pub(crate) fn frame_pending(&self) -> bool {
+        self.layout_pending || self.has_damage()
+    }
+
+    #[cfg(feature = "widgets")]
+    pub(crate) fn finish_layout(&mut self) {
+        self.layout_pending = false;
     }
 
     #[cfg(feature = "widgets")]

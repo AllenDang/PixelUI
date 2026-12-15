@@ -11,6 +11,8 @@ use std::{
 };
 use wayland_client::protocol::{wl_compositor::WlCompositor, wl_registry};
 
+mod transactions;
+
 const FIRST: u32 = 0xff00_0000;
 const SECOND: u32 = FIRST + 1;
 const LOCAL_URI: &[u8] = b"file:///tmp/%E5%89%8D%E6%A9%8B.txt\r\n";

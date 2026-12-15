@@ -198,6 +198,8 @@ RECIPES = """\
 # Desktop/AX: handle matching DialogId and FileChoice::NoSelection. Path selection
 # or FileEvent::Dropped does not read or write; the app decides explicitly.
 # Use capabilities before attempting a service and handle failures anyway.
+# File picker results are asynchronous and window-local. Treat text writes as
+# queued until publish_text returns a confirmed receipt; do not delete on pending.
 # accessibility adds the bridge; names, relations and actions are retained, not
 # proof of native reader support. appkit-client is a pure UTF-16 owner-side
 # adapter; it does not install Cocoa callbacks and snapshots are not redacted.

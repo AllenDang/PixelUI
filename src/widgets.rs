@@ -129,6 +129,7 @@ pub struct Widgets {
     dropdowns: Metadata<ControlId, dropdown::Dropdown>,
     dropdown_scale: f64,
     scroll_areas: Vec<NodeId>,
+    layout_bindings_dirty: bool,
     // One node per successful control registration, in its dense slot order.
     control_nodes: Vec<NodeId>,
     controls: Controls,
@@ -176,6 +177,7 @@ impl Widgets {
             dropdowns: Metadata::new(),
             dropdown_scale: 1.,
             scroll_areas: Vec::new(),
+            layout_bindings_dirty: false,
             control_nodes: Vec::new(),
             controls: Controls::default(),
             hovered_control: None,
@@ -254,6 +256,7 @@ impl Widgets {
                     .scroll_areas
                     .partition_point(|&existing| existing < node);
                 self.scroll_areas.insert(index, node);
+                self.layout_bindings_dirty = true;
             }
             Widget::Splitter(split) => {
                 if split.divider.is_some_and(|expected| expected != node)
@@ -263,6 +266,7 @@ impl Widgets {
                 {
                     return Err(WidgetError::InvalidSplitter { node });
                 }
+                self.layout_bindings_dirty = true;
             }
             Widget::Spinner { label } => {
                 Self::check_label(label)?;

@@ -3,6 +3,15 @@
 use super::*;
 
 impl Panel {
+    #[cfg(feature = "widgets")]
+    pub(super) fn frame_pending(&self) -> bool {
+        self.model.scene.frame_pending()
+            || self
+                .widgets
+                .as_ref()
+                .is_some_and(|state| state.widgets.layout_bindings_changed())
+    }
+
     pub(super) fn present(&mut self) -> Result<(), SceneAppError> {
         let window = self
             .native
@@ -27,7 +36,7 @@ impl Panel {
             #[cfg(feature = "widgets")]
             if let Some(state) = &mut self.widgets {
                 state.widgets.reconcile_overlay(&mut self.model.scene);
-                state.widgets.sync_custom(&mut self.model.scene);
+                state.widgets.reconcile_input_owners(&mut self.model.scene);
             }
             return Ok(());
         };
@@ -41,6 +50,8 @@ impl Panel {
             viewport,
             scale,
         )?;
+        #[cfg(feature = "text-widgets")]
+        self.sync_text_focus();
         #[cfg(feature = "perf-tools")]
         let diag_frame = pan_v1::before_frame(self, extent)?;
         let surface = self.native.as_mut().expect("drawing requires a surface");
@@ -247,6 +258,13 @@ pub(super) fn arrange_frame(
     viewport: RectPx,
     factor: f64,
 ) -> Result<(), SceneAppError> {
+    #[cfg(feature = "widgets")]
+    if let Some(state) = widgets.as_deref_mut() {
+        state
+            .widgets
+            .verify_runtime_layout(&model.scene, model.layout.as_ref())
+            .map_err(SceneAppError::Widget)?;
+    }
     model.scene.reflow(|scene| -> Result<(), SceneAppError> {
         if let Some(layout) = &model.layout {
             let scale = Scale::new(factor).map_err(SceneAppError::Layout)?;
@@ -272,10 +290,6 @@ pub(super) fn arrange_frame(
         if let Some(state) = widgets.as_deref_mut() {
             state
                 .widgets
-                .reflow_scroll_areas(scene, factor)
-                .map_err(SceneAppError::Widget)?;
-            state
-                .widgets
                 .reflow_overlays(scene, factor)
                 .map_err(SceneAppError::Widget)?;
         }
@@ -283,8 +297,9 @@ pub(super) fn arrange_frame(
     })?;
     #[cfg(feature = "widgets")]
     if let Some(state) = widgets {
+        model.scene.finish_layout();
         state.widgets.reconcile_overlay(&mut model.scene);
-        state.widgets.sync_custom(&mut model.scene);
+        state.widgets.reconcile_input_owners(&mut model.scene);
     }
     Ok(())
 }

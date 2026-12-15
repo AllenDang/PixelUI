@@ -6,6 +6,8 @@ use crate::{
     widgets::{ScrollArea, Theme, Widget},
 };
 
+mod regressions;
+
 fn extent(width: u32) -> ExtentPx {
     ExtentPx { width, height: 80 }
 }

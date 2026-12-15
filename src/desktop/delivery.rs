@@ -15,6 +15,26 @@ pub(super) fn control_only(
 }
 
 impl Panel {
+    pub(super) fn reconcile_model_input(&mut self) {
+        if let Some(state) = &mut self.widgets {
+            state.widgets.reconcile_input_owners(&mut self.model.scene);
+        }
+        #[cfg(feature = "text-widgets")]
+        self.sync_text_focus();
+    }
+
+    #[cfg(feature = "accessibility")]
+    pub(super) fn apply_ax_action(&mut self, request: accesskit::ActionRequest, scale: f64) {
+        if let Some(state) = &mut self.widgets
+            && let Some(event) = state
+                .widgets
+                .ax_action(&mut self.model.scene, request, scale)
+        {
+            state.pending = Some(event);
+        }
+        self.reconcile_model_input();
+    }
+
     pub(super) fn dispatch_widget(
         &mut self,
         callback: &mut WidgetCallback,
@@ -24,6 +44,7 @@ impl Panel {
         {
             callback(event, &mut self.model.scene, &mut state.widgets)
                 .map_err(SceneAppError::Widget)?;
+            self.reconcile_model_input();
             Ok(true)
         } else {
             Ok(false)
@@ -35,30 +56,20 @@ impl Panel {
         &mut self,
         callback: &mut DesktopCallback,
         access: &mut DesktopAccess<'_>,
-        choose: impl FnOnce(&Self, FileDialog) -> (FileChoice, bool),
+        complete: Option<(DialogId, FileChoice)>,
     ) -> Result<bool, SceneAppError> {
+        access.can_request = complete.is_none() && self.file_picker.is_none();
         let scene = &mut self.model.scene;
         let state = self.widgets.as_mut().expect("desktop widget panel");
-        let Some(event) = state.desktop_event(scene, self.file_event.take(), access) else {
+        let event = match complete {
+            Some((id, choice)) => Some(DesktopEvent::DialogComplete { id, choice }),
+            None => state.desktop_event(scene, self.file_event.take(), access),
+        };
+        let Some(event) = event else {
             return Ok(false);
         };
         callback(event, scene, &mut state.widgets, access).map_err(SceneAppError::Desktop)?;
-        if let Some((id, request)) = access.dialog.take() {
-            // Reset capture/modifiers before the platform's nested modal loop.
-            // Never invoke application callbacks inside that loop.
-            self.modifiers = ModifiersState::empty();
-            self.apply_input(Input::WindowFocused { focused: false })?;
-            let (choice, focused) = choose(self, request);
-            self.apply_input(Input::WindowFocused { focused })?;
-            access.can_request = false;
-            callback(
-                DesktopEvent::DialogComplete { id, choice },
-                &mut self.model.scene,
-                &mut self.widgets.as_mut().expect("desktop widget panel").widgets,
-                access,
-            )
-            .map_err(SceneAppError::Desktop)?;
-        }
+        self.reconcile_model_input();
         Ok(true)
     }
 }

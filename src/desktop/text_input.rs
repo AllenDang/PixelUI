@@ -21,6 +21,7 @@ pub(super) struct BasicIme {
     draining: bool,
     anchor: Option<RectPx>,
     drag: Option<(NodeId, u64)>,
+    generation: Option<u64>,
     #[cfg(feature = "desktop-services")]
     pub(super) clipboard: Option<(NodeId, crate::text::ClipboardAction)>,
 }
@@ -104,24 +105,36 @@ impl Panel {
         let Some(state) = &mut self.widgets else {
             return;
         };
-        let Some(surface) = &self.native else { return };
-        let window = surface.window();
+        let window = self.native.as_ref().map(|surface| surface.window());
         let scene = &mut self.model.scene;
         let target = scene.focus().filter(|&node| {
             self.input.focused()
-                && state
-                    .widgets
-                    .text_field(node)
-                    .is_some_and(|field| !field.is_password() || password_ime_available(window))
+                && state.widgets.text_field(node).is_some_and(|field| {
+                    !field.is_password() || window.is_some_and(password_ime_available)
+                })
                 && scene.widget_clip(node).is_some()
         });
-        if state.ime.owner != target
+        let generation = target.map(|_| scene.focus_version());
+        let reentered = state.ime.owner == target
+            && target.is_some()
+            && state.ime.generation.is_some()
+            && state.ime.generation != generation;
+        if (state.ime.owner != target || reentered)
             && let Some(old) = state.ime.owner
         {
             state.cancel_text(scene, old);
         }
         let old_owner = state.ime.owner;
-        let allowed = state.ime.focus(target);
+        let leaving = if reentered {
+            state.ime.focus(None)
+        } else {
+            None
+        };
+        let allowed = state.ime.focus(target).or(leaving);
+        state.ime.generation = generation;
+        let Some(window) = window else {
+            return;
+        };
         if state.ime.owner != old_owner {
             set_ime_purpose(window, &state.widgets, state.ime.owner);
         }

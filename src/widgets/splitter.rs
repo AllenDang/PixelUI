@@ -266,8 +266,8 @@ fn share_at(offset: i64, available: i64) -> u16 {
 }
 
 impl Widgets {
-    /// Sets the desired leading share and invalidates the bound splitter so the
-    /// native runner schedules a new layout. Same value is a no-op.
+    /// Sets the desired leading share and requests a layout, even if the
+    /// divider has no visible pixels yet. Same value is a no-op.
     pub fn set_split_share(
         &mut self,
         scene: &mut Scene,
@@ -282,6 +282,7 @@ impl Widgets {
         };
         let changed = split.change(node, basis_points)?;
         if changed.is_some() {
+            scene.request_layout();
             scene.invalidate_content(node);
         }
         Ok(changed)

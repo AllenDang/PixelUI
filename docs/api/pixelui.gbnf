@@ -26,10 +26,10 @@
 # Do not use diagnostic backends or test-only switches in ordinary applications.
 root ::= (
 seed-window
-| guided-app
-| notes-app
-| chooser-app
-| compose-app
+|guided-app
+|notes-app
+|chooser-app
+|compose-app
 )
 
 seed-window ::= (
@@ -62,14 +62,14 @@ guided-part{1,24}
 
 guided-part ::= (
 part-label
-| part-button
-| part-check
-| part-toggle
-| part-slider
-| part-stepper
-| part-editor
-| part-search
-| part-password
+|part-button
+|part-check
+|part-toggle
+|part-slider
+|part-stepper
+|part-editor
+|part-search
+|part-password
 )
 
 part-label ::= (
@@ -114,8 +114,8 @@ part-password ::= (
 
 guided-layout ::= (
 column-layout
-| row-layout
-| flow-layout
+|row-layout
+|flow-layout
 )
 
 column-layout ::= (
@@ -132,18 +132,18 @@ flow-layout ::= (
 
 enabled-or-checked ::= (
 "true"
-| "false"
+|"false"
 )
 
 button-style ::= (
 "Primary"
-| "Secondary"
-| "Destructive"
+|"Secondary"
+|"Destructive"
 )
 
 text-mode ::= (
 single-line
-| multi-line
+|multi-line
 )
 
 single-line ::= (
@@ -156,7 +156,7 @@ multi-line ::= (
 
 chooser-kind ::= (
 open-path
-| save-path
+|save-path
 )
 
 open-path ::= (
@@ -205,18 +205,18 @@ initial-text ::= (
 
 text-char ::= (
 [^"\\\x00-\x1F\x7F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069\uFEFF]
-| "\\" ["\\]
+|"\\" ["\\]
 )
 
 logical-size ::= (
 [2-9] [0-9] [0-9]
-| "1" [0-5] [0-9] [0-9]
+|"1" [0-5] [0-9] [0-9]
 )
 
 percent ::= (
 "0"
-| [1-9] [0-9]?
-| "100"
+|[1-9] [0-9]?
+|"100"
 )
 
 compose-app ::= (
@@ -225,523 +225,524 @@ compose-app ::= (
 
 pixelui ::= (
 pixelui-i
-| "{" space pixelui-i space pixelui-t
+|"{" space pixelui-i space pixelui-t
 )
 
 pixelui-t ::= (
 "}"
-| "," space pixelui-m
+|"," space pixelui-m
 )
 
 pixelui-m ::= (
 "}"
-| pixelui-i space pixelui-t
+|pixelui-i space pixelui-t
 )
 
 pixelui-i ::= (
 pixelui-e import-alias?
-| "*"
-| "controls::" pixelui-controls
-| "damage::" pixelui-damage
-| "desktop::" pixelui-desktop
-| "input::" pixelui-input
-| "layout::" pixelui-layout
-| "raster::" pixelui-raster
-| "scene::" pixelui-scene
-| "text::" pixelui-text
-| "widgets::" pixelui-widgets
+|"*"
+|"controls::" pixelui-controls
+|"damage::" pixelui-damage
+|"desktop::" pixelui-desktop
+|"input::" pixelui-input
+|"layout::" pixelui-layout
+|"raster::" pixelui-raster
+|"scene::" pixelui-scene
+|"text::" pixelui-text
+|"widgets::" pixelui-widgets
 )
 
 pixelui-e ::= (
 "WindowOptions"
-| "controls"
-| "damage"
-| "desktop"
-| "input"
-| "layout"
-| "raster"
-| "run_blank_window"
-| "scene"
-| "text"
-| "widgets"
+|"controls"
+|"damage"
+|"desktop"
+|"input"
+|"layout"
+|"raster"
+|"run_blank_window"
+|"scene"
+|"text"
+|"widgets"
 )
 
 pixelui-controls ::= (
 pixelui-controls-i
-| "{" space pixelui-controls-i space pixelui-controls-t
+|"{" space pixelui-controls-i space pixelui-controls-t
 )
 
 pixelui-controls-t ::= (
 "}"
-| "," space pixelui-controls-m
+|"," space pixelui-controls-m
 )
 
 pixelui-controls-m ::= (
 "}"
-| pixelui-controls-i space pixelui-controls-t
+|pixelui-controls-i space pixelui-controls-t
 )
 
 pixelui-controls-i ::= (
 pixelui-controls-e import-alias?
-| "*"
+|"*"
 )
 
 pixelui-controls-e ::= (
 "ButtonStyle"
-| "ControlAction"
-| "ControlChange"
-| "ControlError"
-| "ControlId"
-| "ControlKind"
-| "ControlSpec"
-| "Controls"
-| "RadioGroup"
-| "StepDirection"
-| "SteppedValue"
-| "self"
+|"ControlAction"
+|"ControlChange"
+|"ControlError"
+|"ControlId"
+|"ControlKind"
+|"ControlSpec"
+|"Controls"
+|"RadioGroup"
+|"StepDirection"
+|"SteppedValue"
+|"self"
 )
 
 pixelui-damage ::= (
 pixelui-damage-i
-| "{" space pixelui-damage-i space pixelui-damage-t
+|"{" space pixelui-damage-i space pixelui-damage-t
 )
 
 pixelui-damage-t ::= (
 "}"
-| "," space pixelui-damage-m
+|"," space pixelui-damage-m
 )
 
 pixelui-damage-m ::= (
 "}"
-| pixelui-damage-i space pixelui-damage-t
+|pixelui-damage-i space pixelui-damage-t
 )
 
 pixelui-damage-i ::= (
 pixelui-damage-e import-alias?
-| "*"
+|"*"
 )
 
 pixelui-damage-e ::= (
 "DamageJournal"
-| "FramePlan"
-| "self"
+|"FramePlan"
+|"self"
 )
 
 pixelui-desktop ::= (
 pixelui-desktop-i
-| "{" space pixelui-desktop-i space pixelui-desktop-t
+|"{" space pixelui-desktop-i space pixelui-desktop-t
 )
 
 pixelui-desktop-t ::= (
 "}"
-| "," space pixelui-desktop-m
+|"," space pixelui-desktop-m
 )
 
 pixelui-desktop-m ::= (
 "}"
-| pixelui-desktop-i space pixelui-desktop-t
+|pixelui-desktop-i space pixelui-desktop-t
 )
 
 pixelui-desktop-i ::= (
 pixelui-desktop-e import-alias?
-| "*"
-| "pan_v1::" pixelui-desktop-pan-v1
-| "wayland_queue::" pixelui-desktop-wayland-queue
+|"*"
+|"pan_v1::" pixelui-desktop-pan-v1
+|"wayland_queue::" pixelui-desktop-wayland-queue
 )
 
 pixelui-desktop-e ::= (
 "Capabilities"
-| "DesktopAccess"
-| "DesktopError"
-| "DesktopEvent"
-| "DialogId"
-| "FileChoice"
-| "FileDialog"
-| "FileEvent"
-| "NativeDesktopHost"
-| "NativeInitialFrames"
-| "NativeWaylandSurface"
-| "NativeWaylandTransfer"
-| "NativeWidgetFrame"
-| "NativeX11SystemClipboard"
-| "SceneAppError"
-| "SceneWindow"
-| "WidgetWindow"
-| "native_portal_file_uri"
-| "native_x11_drop_paths"
-| "pan_v1"
-| "run_desktop_windows"
-| "run_interactive_windows"
-| "run_scene_windows"
-| "run_widget_windows"
-| "self"
-| "wayland_queue"
+|"DesktopAccess"
+|"DesktopError"
+|"DesktopEvent"
+|"DialogId"
+|"FileChoice"
+|"FileDialog"
+|"FileEvent"
+|"NativeDesktopHost"
+|"NativeInitialFrames"
+|"NativeWaylandSurface"
+|"NativeWaylandTransfer"
+|"NativeWidgetFrame"
+|"NativeX11SystemClipboard"
+|"SceneAppError"
+|"SceneWindow"
+|"WidgetWindow"
+|"native_portal_file_uri"
+|"native_x11_drop_paths"
+|"pan_v1"
+|"run_desktop_windows"
+|"run_interactive_windows"
+|"run_scene_windows"
+|"run_widget_windows"
+|"self"
+|"wayland_queue"
 )
 
 pixelui-desktop-pan-v1 ::= (
 pixelui-desktop-pan-v1-i
-| "{" space pixelui-desktop-pan-v1-i space pixelui-desktop-pan-v1-t
+|"{" space pixelui-desktop-pan-v1-i space pixelui-desktop-pan-v1-t
 )
 
 pixelui-desktop-pan-v1-t ::= (
 "}"
-| "," space pixelui-desktop-pan-v1-m
+|"," space pixelui-desktop-pan-v1-m
 )
 
 pixelui-desktop-pan-v1-m ::= (
 "}"
-| pixelui-desktop-pan-v1-i space pixelui-desktop-pan-v1-t
+|pixelui-desktop-pan-v1-i space pixelui-desktop-pan-v1-t
 )
 
 pixelui-desktop-pan-v1-i ::= (
 pixelui-desktop-pan-v1-e import-alias?
-| "*"
+|"*"
 )
 
 pixelui-desktop-pan-v1-e ::= (
 "Size"
-| "Work"
-| "run"
-| "self"
-| "verify_offscreen"
-| "write_fixture"
+|"Work"
+|"run"
+|"self"
+|"verify_offscreen"
+|"write_fixture"
 )
 
 pixelui-desktop-wayland-queue ::= (
 pixelui-desktop-wayland-queue-i
-| "{" space pixelui-desktop-wayland-queue-i space pixelui-desktop-wayland-queue-t
+|"{" space pixelui-desktop-wayland-queue-i space pixelui-desktop-wayland-queue-t
 )
 
 pixelui-desktop-wayland-queue-t ::= (
 "}"
-| "," space pixelui-desktop-wayland-queue-m
+|"," space pixelui-desktop-wayland-queue-m
 )
 
 pixelui-desktop-wayland-queue-m ::= (
 "}"
-| pixelui-desktop-wayland-queue-i space pixelui-desktop-wayland-queue-t
+|pixelui-desktop-wayland-queue-i space pixelui-desktop-wayland-queue-t
 )
 
 pixelui-desktop-wayland-queue-i ::= (
 pixelui-desktop-wayland-queue-e import-alias?
-| "*"
+|"*"
 )
 
 pixelui-desktop-wayland-queue-e ::= (
 "DataSourceData"
-| "GlobalData"
-| "OfferData"
-| "TransferHost"
-| "self"
+|"GlobalData"
+|"OfferData"
+|"TransferHost"
+|"self"
 )
 
 pixelui-input ::= (
 pixelui-input-i
-| "{" space pixelui-input-i space pixelui-input-t
+|"{" space pixelui-input-i space pixelui-input-t
 )
 
 pixelui-input-t ::= (
 "}"
-| "," space pixelui-input-m
+|"," space pixelui-input-m
 )
 
 pixelui-input-m ::= (
 "}"
-| pixelui-input-i space pixelui-input-t
+|pixelui-input-i space pixelui-input-t
 )
 
 pixelui-input-i ::= (
 pixelui-input-e import-alias?
-| "*"
+|"*"
 )
 
 pixelui-input-e ::= (
 "Input"
-| "InputState"
-| "Key"
-| "Phase"
-| "PointerButton"
-| "Routing"
-| "Shortcut"
-| "self"
+|"InputState"
+|"Key"
+|"Phase"
+|"PointerButton"
+|"Routing"
+|"Shortcut"
+|"self"
 )
 
 pixelui-layout ::= (
 pixelui-layout-i
-| "{" space pixelui-layout-i space pixelui-layout-t
+|"{" space pixelui-layout-i space pixelui-layout-t
 )
 
 pixelui-layout-t ::= (
 "}"
-| "," space pixelui-layout-m
+|"," space pixelui-layout-m
 )
 
 pixelui-layout-m ::= (
 "}"
-| pixelui-layout-i space pixelui-layout-t
+|pixelui-layout-i space pixelui-layout-t
 )
 
 pixelui-layout-i ::= (
 pixelui-layout-e import-alias?
-| "*"
+|"*"
 )
 
 pixelui-layout-e ::= (
 "LayoutError"
-| "LayoutNode"
-| "LogicalRect"
-| "LogicalSize"
-| "MeasuredLayout"
-| "Placement"
-| "Scale"
-| "SplitPosition"
-| "StripAxis"
-| "self"
+|"LayoutNode"
+|"LogicalRect"
+|"LogicalSize"
+|"MeasuredLayout"
+|"Placement"
+|"Scale"
+|"SplitPosition"
+|"StripAxis"
+|"self"
 )
 
 pixelui-raster ::= (
 pixelui-raster-i
-| "{" space pixelui-raster-i space pixelui-raster-t
+|"{" space pixelui-raster-i space pixelui-raster-t
 )
 
 pixelui-raster-t ::= (
 "}"
-| "," space pixelui-raster-m
+|"," space pixelui-raster-m
 )
 
 pixelui-raster-m ::= (
 "}"
-| pixelui-raster-i space pixelui-raster-t
+|pixelui-raster-i space pixelui-raster-t
 )
 
 pixelui-raster-i ::= (
 pixelui-raster-e import-alias?
-| "*"
+|"*"
 )
 
 pixelui-raster-e ::= (
 "Canvas"
-| "ExtentPx"
-| "Pixel"
-| "Pixmap"
-| "RasterError"
-| "Rgb"
-| "SliceInsetsPx"
-| "self"
+|"ExtentPx"
+|"Pixel"
+|"Pixmap"
+|"RasterError"
+|"Rgb"
+|"SliceInsetsPx"
+|"self"
 )
 
 pixelui-scene ::= (
 pixelui-scene-i
-| "{" space pixelui-scene-i space pixelui-scene-t
+|"{" space pixelui-scene-i space pixelui-scene-t
 )
 
 pixelui-scene-t ::= (
 "}"
-| "," space pixelui-scene-m
+|"," space pixelui-scene-m
 )
 
 pixelui-scene-m ::= (
 "}"
-| pixelui-scene-i space pixelui-scene-t
+|pixelui-scene-i space pixelui-scene-t
 )
 
 pixelui-scene-i ::= (
 pixelui-scene-e import-alias?
-| "*"
+|"*"
 )
 
 pixelui-scene-e ::= (
 "FillRect"
-| "FocusDirection"
-| "NodeId"
-| "NodeSpec"
-| "PointPx"
-| "RectPx"
-| "Rgba"
-| "Scene"
-| "SceneError"
-| "self"
+|"FocusDirection"
+|"NodeId"
+|"NodeSpec"
+|"PointPx"
+|"RectPx"
+|"Rgba"
+|"Scene"
+|"SceneError"
+|"self"
 )
 
 pixelui-text ::= (
 pixelui-text-i
-| "{" space pixelui-text-i space pixelui-text-t
+|"{" space pixelui-text-i space pixelui-text-t
 )
 
 pixelui-text-t ::= (
 "}"
-| "," space pixelui-text-m
+|"," space pixelui-text-m
 )
 
 pixelui-text-m ::= (
 "}"
-| pixelui-text-i space pixelui-text-t
+|pixelui-text-i space pixelui-text-t
 )
 
 pixelui-text-i ::= (
 pixelui-text-e import-alias?
-| "*"
-| "appkit::" pixelui-text-appkit
+|"*"
+|"appkit::" pixelui-text-appkit
 )
 
 pixelui-text-e ::= (
 "ByteRange"
-| "ClipboardAction"
-| "ClipboardError"
-| "Direction"
-| "Edit"
-| "ImeSession"
-| "Revision"
-| "Selection"
-| "SurroundingText"
-| "TextClipboard"
-| "TextDisplay"
-| "TextEditor"
-| "TextError"
-| "TextMode"
-| "TextOptions"
-| "Utf16Range"
-| "VersionedRange"
-| "appkit"
-| "bytes_to_utf16"
-| "self"
-| "utf16_to_bytes"
+|"ClipboardAction"
+|"ClipboardError"
+|"ClipboardWrite"
+|"Direction"
+|"Edit"
+|"ImeSession"
+|"Revision"
+|"Selection"
+|"SurroundingText"
+|"TextClipboard"
+|"TextDisplay"
+|"TextEditor"
+|"TextError"
+|"TextMode"
+|"TextOptions"
+|"Utf16Range"
+|"VersionedRange"
+|"appkit"
+|"bytes_to_utf16"
+|"self"
+|"utf16_to_bytes"
 )
 
 pixelui-text-appkit ::= (
 pixelui-text-appkit-i
-| "{" space pixelui-text-appkit-i space pixelui-text-appkit-t
+|"{" space pixelui-text-appkit-i space pixelui-text-appkit-t
 )
 
 pixelui-text-appkit-t ::= (
 "}"
-| "," space pixelui-text-appkit-m
+|"," space pixelui-text-appkit-m
 )
 
 pixelui-text-appkit-m ::= (
 "}"
-| pixelui-text-appkit-i space pixelui-text-appkit-t
+|pixelui-text-appkit-i space pixelui-text-appkit-t
 )
 
 pixelui-text-appkit-i ::= (
 pixelui-text-appkit-e import-alias?
-| "*"
+|"*"
 )
 
 pixelui-text-appkit-e ::= (
 "Client"
-| "Snapshot"
-| "self"
+|"Snapshot"
+|"self"
 )
 
 pixelui-widgets ::= (
 pixelui-widgets-i
-| "{" space pixelui-widgets-i space pixelui-widgets-t
+|"{" space pixelui-widgets-i space pixelui-widgets-t
 )
 
 pixelui-widgets-t ::= (
 "}"
-| "," space pixelui-widgets-m
+|"," space pixelui-widgets-m
 )
 
 pixelui-widgets-m ::= (
 "}"
-| pixelui-widgets-i space pixelui-widgets-t
+|pixelui-widgets-i space pixelui-widgets-t
 )
 
 pixelui-widgets-i ::= (
 pixelui-widgets-e import-alias?
-| "*"
+|"*"
 )
 
 pixelui-widgets-e ::= (
 "CanvasView"
-| "CivilDate"
-| "CivilError"
-| "CivilMonth"
-| "CivilTime"
-| "ColorChange"
-| "ColorChannel"
-| "ColorDraft"
-| "ColorEdit"
-| "ColumnKey"
-| "ControlHandle"
-| "CustomAccessibility"
-| "CustomAction"
-| "CustomEvent"
-| "CustomInput"
-| "CustomPaint"
-| "CustomResponse"
-| "CustomRole"
-| "CustomWidget"
-| "DialogOutcome"
-| "DropdownSpec"
-| "GridItem"
-| "GroupKind"
-| "Image"
-| "LabelAlign"
-| "LabelFormat"
-| "LabelIcon"
-| "LabelLayout"
-| "LabelOverflow"
-| "List"
-| "ListRow"
-| "ListRowKind"
-| "ListSelectionMode"
-| "MAX_LABEL_BYTES"
-| "OutlineAction"
-| "OutlineChange"
-| "OutlineError"
-| "OutlineItem"
-| "OutlineModel"
-| "OutlineRow"
-| "OutlineUpdateError"
-| "OutlineView"
-| "OverlayKind"
-| "OverlayPlacement"
-| "PageAction"
-| "PageChange"
-| "PageDeck"
-| "PageId"
-| "PageMode"
-| "PageSpec"
-| "PixelCanvas"
-| "Progress"
-| "RowIndex"
-| "RowKey"
-| "ScrollArea"
-| "ScrollAxis"
-| "ScrollOffsetPx"
-| "ScrollPort"
-| "ScrollSizePx"
-| "ScrollThumbPx"
-| "ScrollView"
-| "Skin"
-| "SortDirection"
-| "Splitter"
-| "StatusKind"
-| "TableColumn"
-| "TableError"
-| "TableModel"
-| "TableOrdering"
-| "TableRow"
-| "TableSort"
-| "TableUpdateError"
-| "TableView"
-| "Texel"
-| "TextField"
-| "TextRole"
-| "Theme"
-| "ToolbarItem"
-| "ToolbarSpec"
-| "VirtualGrid"
-| "Weekday"
-| "Widget"
-| "WidgetError"
-| "WidgetEvent"
-| "WidgetMessage"
-| "Widgets"
-| "self"
+|"CivilDate"
+|"CivilError"
+|"CivilMonth"
+|"CivilTime"
+|"ColorChange"
+|"ColorChannel"
+|"ColorDraft"
+|"ColorEdit"
+|"ColumnKey"
+|"ControlHandle"
+|"CustomAccessibility"
+|"CustomAction"
+|"CustomEvent"
+|"CustomInput"
+|"CustomPaint"
+|"CustomResponse"
+|"CustomRole"
+|"CustomWidget"
+|"DialogOutcome"
+|"DropdownSpec"
+|"GridItem"
+|"GroupKind"
+|"Image"
+|"LabelAlign"
+|"LabelFormat"
+|"LabelIcon"
+|"LabelLayout"
+|"LabelOverflow"
+|"List"
+|"ListRow"
+|"ListRowKind"
+|"ListSelectionMode"
+|"MAX_LABEL_BYTES"
+|"OutlineAction"
+|"OutlineChange"
+|"OutlineError"
+|"OutlineItem"
+|"OutlineModel"
+|"OutlineRow"
+|"OutlineUpdateError"
+|"OutlineView"
+|"OverlayKind"
+|"OverlayPlacement"
+|"PageAction"
+|"PageChange"
+|"PageDeck"
+|"PageId"
+|"PageMode"
+|"PageSpec"
+|"PixelCanvas"
+|"Progress"
+|"RowIndex"
+|"RowKey"
+|"ScrollArea"
+|"ScrollAxis"
+|"ScrollOffsetPx"
+|"ScrollPort"
+|"ScrollSizePx"
+|"ScrollThumbPx"
+|"ScrollView"
+|"Skin"
+|"SortDirection"
+|"Splitter"
+|"StatusKind"
+|"TableColumn"
+|"TableError"
+|"TableModel"
+|"TableOrdering"
+|"TableRow"
+|"TableSort"
+|"TableUpdateError"
+|"TableView"
+|"Texel"
+|"TextField"
+|"TextRole"
+|"Theme"
+|"ToolbarItem"
+|"ToolbarSpec"
+|"VirtualGrid"
+|"Weekday"
+|"Widget"
+|"WidgetError"
+|"WidgetEvent"
+|"WidgetMessage"
+|"Widgets"
+|"self"
 )
 
 import-alias ::= (
@@ -750,43 +751,43 @@ import-alias ::= (
 
 space ::= (
 
-| [ \t\n\r] space
+|[ \t\n\r] space
 )
 
 rust-items ::= (
 space
-| space rust-item rust-items
+|space rust-item rust-items
 )
 
 rust-item ::= (
 "use " rust-import space ";"
-| "fn " rust-header rust-block
-| "const " rust-statement ";"
-| "static " rust-statement ";"
-| "type " rust-statement ";"
-| "struct " rust-header rust-block
-| "struct " rust-statement ";"
-| "enum " rust-header rust-block
-| "impl " rust-header rust-block
-| "trait " rust-header rust-block
-| "mod " rust-header rust-block
-| "pub " rust-item
-| rust-comment
-| "#[" rust-body "]" space rust-item
+|"fn " rust-header rust-block
+|"const " rust-statement ";"
+|"static " rust-statement ";"
+|"type " rust-statement ";"
+|"struct " rust-header rust-block
+|"struct " rust-statement ";"
+|"enum " rust-header rust-block
+|"impl " rust-header rust-block
+|"trait " rust-header rust-block
+|"mod " rust-header rust-block
+|"pub " rust-item
+|rust-comment
+|"#[" rust-body "]" space rust-item
 )
 
 rust-import ::= (
 rust-name
-| rust-name "::" rust-import
-| rust-name " as " rust-name
-| "*" space
-| "{" space rust-import-list "}"
+|rust-name "::" rust-import
+|rust-name " as " rust-name
+|"*" space
+|"{" space rust-import-list "}"
 )
 
 rust-import-list ::= (
 rust-import space
-| rust-import space "," space
-| rust-import space "," space rust-import-list
+|rust-import space "," space
+|rust-import space "," space rust-import-list
 )
 
 rust-name ::= (
@@ -795,25 +796,25 @@ rust-name ::= (
 
 rust-name-tail ::= (
 
-| [A-Za-z0-9_] rust-name-tail
+|[A-Za-z0-9_] rust-name-tail
 )
 
 rust-header ::= (
 
-| rust-head-token rust-header
+|rust-head-token rust-header
 )
 
 rust-statement ::= (
 
-| rust-head-token rust-statement
-| rust-block rust-statement
+|rust-head-token rust-statement
+|rust-block rust-statement
 )
 
 rust-body ::= (
 
-| rust-head-token rust-body
-| rust-block rust-body
-| ";" rust-body
+|rust-head-token rust-body
+|rust-block rust-body
+|";" rust-body
 )
 
 rust-block ::= (
@@ -822,12 +823,12 @@ rust-block ::= (
 
 rust-head-token ::= (
 [A-Za-z0-9_ \t\n\r.,:=<>!?&|+*/%@#$^~\-]
-| "(" rust-body ")"
-| "[" rust-body "]"
-| rust-string
-| rust-character
-| "'" rust-name
-| rust-comment
+|"(" rust-body ")"
+|"[" rust-body "]"
+|rust-string
+|rust-character
+|"'" rust-name
+|rust-comment
 )
 
 rust-comment ::= (
@@ -836,7 +837,7 @@ rust-comment ::= (
 
 rust-comment-data ::= (
 
-| [^\n] rust-comment-data
+|[^\n] rust-comment-data
 )
 
 rust-string ::= (
@@ -845,19 +846,19 @@ rust-string ::= (
 
 rust-string-data ::= (
 
-| [^"\\\x00-\x1F\x7F] rust-string-data
-| rust-escape rust-string-data
+|[^"\\\x00-\x1F\x7F] rust-string-data
+|rust-escape rust-string-data
 )
 
 rust-character ::= (
 "'" [^'\\\x00-\x1F\x7F] "'"
-| "'" rust-escape "'"
+|"'" rust-escape "'"
 )
 
 rust-escape ::= (
 "\\" ["'\\nrt0]
-| "\\x" [0-7] hex
-| "\\u{" hex{1,6} "}"
+|"\\x" [0-7] hex
+|"\\u{" hex{1,6} "}"
 )
 
 hex ::= (
@@ -1370,6 +1371,7 @@ hex ::= (
 # fn bytes_to_utf16(text:&str,range:ByteRange)->Result<Utf16Range,TextError>
 # fn utf16_to_bytes(text:&str,range:Utf16Range)->Result<ByteRange,TextError> — Converts a native range without rounding through a surrogate pair.
 # struct ByteRange{start:usize,end:usize}
+# struct ClipboardWrite(private) — Whether a clipboard publication was accepted. None is still pending.
 # struct ImeSession(private)
 # struct Revision{private fields}
 # struct Selection{anchor:usize,caret:usize}
@@ -1388,6 +1390,8 @@ hex ::= (
 # Editor(TextError)
 # Service(E)
 # impl Debug, Display, Eq, PartialEq, std::error::Error
+# @ pixelui::text::ClipboardWrite|all|text-edit
+# fn confirmed(&self)->Option<bool>
 # @ pixelui::text::Direction|all|text-edit
 # impl Clone, Copy, Debug, Eq, PartialEq
 # @ pixelui::text::Edit|all|text-edit
@@ -1406,6 +1410,7 @@ hex ::= (
 # fn range(self)->ByteRange
 # impl Clone, Copy, Debug, Eq, PartialEq
 # @ pixelui::text::TextClipboard|all|text-edit
+# fn publish_text(&mut self,text:&str)->Result<ClipboardWrite,Self::Error>
 # fn read_text(&mut self)->Result<Option<String>,Self::Error>
 # fn write_text(&mut self,text:&str)->Result<(),Self::Error>
 # type Error
@@ -2110,6 +2115,8 @@ hex ::= (
 # Desktop/AX: handle matching DialogId and FileChoice::NoSelection. Path selection
 # or FileEvent::Dropped does not read or write; the app decides explicitly.
 # Use capabilities before attempting a service and handle failures anyway.
+# File picker results are asynchronous and window-local. Treat text writes as
+# queued until publish_text returns a confirmed receipt; do not delete on pending.
 # accessibility adds the bridge; names, relations and actions are retained, not
 # proof of native reader support. appkit-client is a pure UTF-16 owner-side
 # adapter; it does not install Cocoa callbacks and snapshots are not redacted.

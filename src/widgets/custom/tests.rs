@@ -245,7 +245,7 @@ fn binding_and_mutation_validate_live_scene_and_unique_ownership() {
     assert_eq!(scene.focus(), Some(id));
     scene.remove(id).unwrap();
     assert!(widgets.custom_widget::<Drops>(&scene, id).is_none());
-    widgets.sync_custom(&mut scene);
+    widgets.reconcile_input_owners(&mut scene);
     assert_eq!(drops.load(Ordering::Relaxed), 1);
 }
 

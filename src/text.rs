@@ -12,7 +12,12 @@ use unicode_segmentation::UnicodeSegmentation;
 pub mod appkit;
 mod clipboard;
 mod ranges;
-pub use clipboard::{ClipboardAction, ClipboardError, TextClipboard};
+#[cfg(all(
+    feature = "desktop-services",
+    any(target_os = "linux", all(test, feature = "text-widgets"))
+))]
+pub(crate) use clipboard::PendingClipboardWrite;
+pub use clipboard::{ClipboardAction, ClipboardError, ClipboardWrite, TextClipboard};
 pub use ranges::{ByteRange, Selection, Utf16Range, bytes_to_utf16, utf16_to_bytes};
 
 static NEXT_DOCUMENT: AtomicU64 = AtomicU64::new(1);

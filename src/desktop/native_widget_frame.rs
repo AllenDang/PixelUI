@@ -32,6 +32,7 @@ pub struct NativeWidgetFrame {
     words: Vec<u32>,
     pending_damage: Option<RectPx>,
     scale: f64,
+    layout_failed: bool,
     #[cfg(feature = "desktop-services")]
     handler: Option<Box<DesktopCallback>>,
     #[cfg(feature = "desktop-services")]
@@ -63,6 +64,7 @@ impl NativeWidgetFrame {
             words: Vec::new(),
             pending_damage: None,
             scale: 1.,
+            layout_failed: false,
             #[cfg(feature = "desktop-services")]
             handler: None,
             #[cfg(feature = "desktop-services")]
@@ -76,9 +78,14 @@ impl NativeWidgetFrame {
 
     #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
     pub fn needs_redraw(&self) -> bool {
-        self.pending_damage.is_some() || self.model.scene.has_damage()
+        !self.layout_failed
+            && (self.pending_damage.is_some()
+                || self.model.scene.frame_pending()
+                || self.widgets.widgets.layout_bindings_changed())
     }
 
+    /// After a failed arrangement, input and presentation are suspended until
+    /// a subsequent resize succeeds. Invalid arguments do not disturb a live frame.
     pub fn resize(&mut self, extent: ExtentPx, scale: f64) -> Result<(), SceneAppError> {
         Scale::new(scale).map_err(SceneAppError::Layout)?;
         let viewport = extent.bounds().map_err(SceneAppError::Raster)?;
@@ -107,11 +114,25 @@ impl NativeWidgetFrame {
             viewport,
             scale,
         );
+        self.layout_failed = result.is_err();
+        if self.layout_failed {
+            self.extent = None;
+            self.arrangement = None;
+            self.pending_damage = None;
+            self.damage.invalidate();
+            self.widgets.pending = None;
+            self.input = InputState::default();
+            let _ = self.model.scene.set_focus(None);
+            let _ = self.model.scene.set_capture(None);
+        }
         self.cancel_previous_mark(previous);
         result
     }
 
     pub fn input(&mut self, input: Input, extend_selection: bool) -> Result<(), SceneAppError> {
+        if self.layout_failed {
+            return Ok(());
+        }
         let previous = self.text_node();
         dispatch_input(
             &mut self.model.scene,
@@ -126,6 +147,9 @@ impl NativeWidgetFrame {
     }
 
     fn cancel_previous_mark(&mut self, previous: Option<NodeId>) {
+        self.widgets
+            .widgets
+            .reconcile_input_owners(&mut self.model.scene);
         if let Some(old) = previous.filter(|&node| self.text_node() != Some(node)) {
             self.widgets.cancel_text(&mut self.model.scene, old);
         }
@@ -162,7 +186,7 @@ impl NativeWidgetFrame {
 
     #[cfg(all(target_os = "linux", feature = "accessibility"))]
     pub fn accessibility_changed(&self) -> bool {
-        self.pending_damage.is_some() || self.model.scene.has_damage()
+        !self.layout_failed && (self.pending_damage.is_some() || self.model.scene.frame_pending())
     }
 
     #[cfg(all(target_os = "linux", feature = "accessibility"))]
@@ -174,6 +198,9 @@ impl NativeWidgetFrame {
     /// dispatcher as the ordinary runner. Drain the callback after each action.
     #[cfg(feature = "accessibility")]
     pub fn accessibility_action(&mut self, request: accesskit::ActionRequest) {
+        if self.layout_failed {
+            return;
+        }
         let previous = self.text_node();
         if let Some(event) =
             self.widgets

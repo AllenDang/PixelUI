@@ -87,6 +87,7 @@ impl Widgets {
         }
         self.overlay_layouts
             .insert(root, OverlayLayout { placement, layout });
+        self.layout_bindings_dirty = true;
         Ok(())
     }
 
@@ -298,21 +299,28 @@ impl Widgets {
         {
             placed = Some(root);
         }
+        self.reflow_scroll_areas(scene, scale)?;
         self.reflow_toolbars(scene, scale)?;
         self.reflow_dropdown(scene, scale)?;
-        for parent in &self.menu_parents {
-            if Some(parent.root) != placed && !self.place_overlay(scene, parent.root, scale)? {
+        for index in 0..self.menu_parents.len() {
+            let root = self.menu_parents[index].root;
+            if Some(root) == placed {
+                continue;
+            }
+            if !self.place_overlay(scene, root, scale)? {
                 if let Some(active) = scene.modal_root() {
                     self.close_overlay(scene, active)?;
                 }
                 return Ok(());
             }
+            self.reflow_scroll_descendants(scene, root, scale)?;
         }
-        if let Some(node) = scene.modal_root()
-            && Some(node) != placed
-            && !self.place_overlay(scene, node, scale)?
-        {
-            self.close_overlay(scene, node)?;
+        if let Some(node) = scene.modal_root().filter(|&root| Some(root) != placed) {
+            if self.place_overlay(scene, node, scale)? {
+                self.reflow_scroll_descendants(scene, node, scale)?;
+            } else {
+                self.close_overlay(scene, node)?;
+            }
         }
         Ok(())
     }

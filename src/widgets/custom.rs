@@ -418,7 +418,41 @@ impl Widgets {
         Some(edit(widget))
     }
 
-    pub(crate) fn sync_custom(&mut self, scene: &mut Scene) {
+    pub(crate) fn reconcile_input_owners(&mut self, scene: &mut Scene) {
+        let captured = |node, version| {
+            scene.capture_owner() == Some(node) && scene.capture_version() == version
+        };
+        let stale_press = self
+            .pressed
+            .is_some_and(|press| !captured(press.node, press.capture_version));
+        let stale_list = self
+            .list_press
+            .is_some_and(|press| !captured(press.node, press.capture_version));
+        let stale_composite = self
+            .composite_capture
+            .is_some_and(|(node, version)| !captured(node, version));
+        let stale_key = self.key_press.is_some_and(|press| {
+            scene.focus() != Some(press.node) || scene.focus_version() != press.focus_version
+        });
+        if stale_press {
+            self.set_pressed(scene, None);
+        }
+        if stale_key {
+            self.set_key_press(scene, None);
+        }
+        if stale_list {
+            self.list_press = None;
+        }
+        if stale_composite {
+            self.composite_capture = None;
+            self.cancel_drag();
+        }
+        if self
+            .hovered_control
+            .is_some_and(|node| !scene.is_input_visible(node) || self.enabled(node).is_none())
+        {
+            self.set_hovered_control(scene, None);
+        }
         self.custom.sync(scene, None);
     }
 

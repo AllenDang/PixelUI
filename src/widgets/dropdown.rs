@@ -104,6 +104,7 @@ impl Widgets {
         if !enabled {
             self.controls
                 .apply(spec.trigger, ControlAction::SetEnabled(false))?;
+            self.sync_control_spec(trigger, spec.trigger);
         }
         self.dropdowns.insert(
             spec.trigger,
@@ -114,6 +115,7 @@ impl Widgets {
                 name,
             },
         );
+        self.layout_bindings_dirty = true;
         scene.invalidate_content(trigger);
         Ok(())
     }

@@ -28,7 +28,14 @@ impl Widgets {
         if scene.modal_root().is_some() {
             return Err(WidgetError::OverlayBusy);
         }
-        if !self.place_overlay(scene, node, self.dropdown_scale)? {
+        let placed = scene.reflow(|scene| -> Result<bool, WidgetError> {
+            if !self.place_overlay(scene, node, self.dropdown_scale)? {
+                return Ok(false);
+            }
+            self.reflow_scroll_descendants(scene, node, self.dropdown_scale)?;
+            Ok(true)
+        })?;
+        if !placed {
             return Ok(());
         }
         scene.set_visible(node, true)?;

@@ -52,6 +52,7 @@ impl Widgets {
             return Err(bad());
         }
         self.tooltips.insert(anchor, Tooltip { tip, size });
+        self.layout_bindings_dirty = true;
         Ok(())
     }
 

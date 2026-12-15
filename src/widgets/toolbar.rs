@@ -73,6 +73,7 @@ impl Widgets {
             shown: 0,
             displaced_focus: None,
         });
+        self.layout_bindings_dirty = true;
         Ok(())
     }
 

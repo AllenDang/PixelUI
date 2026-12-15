@@ -362,6 +362,22 @@ impl Widgets {
         Ok(())
     }
 
+    pub(super) fn reflow_scroll_descendants(
+        &mut self,
+        scene: &mut Scene,
+        root: NodeId,
+        scale: f64,
+    ) -> Result<(), WidgetError> {
+        for &node in &self.scroll_areas {
+            if scene.in_subtree(root, node)
+                && let Some(Widget::ScrollArea(area)) = self.by_node.get_mut(&node)
+            {
+                area.arrange(scene, node, scale)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn scroll_ancestor(
         &mut self,
         scene: &mut Scene,

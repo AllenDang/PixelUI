@@ -43,7 +43,7 @@ impl ApplicationHandler<NativeEvent> for App {
                         panel.ax = Some(accesskit_winit::Adapter::with_event_loop_proxy(
                             event_loop,
                             window,
-                            self.ax_proxy.as_ref().expect("event loop proxy").clone(),
+                            self.event_proxy.as_ref().expect("event loop proxy").clone(),
                         ));
                         window.set_visible(true);
                     }
@@ -63,6 +63,10 @@ impl ApplicationHandler<NativeEvent> for App {
             self.wayland = None;
         }
         for panel in &mut self.panels {
+            #[cfg(feature = "desktop-services")]
+            {
+                panel.file_picker = None;
+            }
             let _ = panel.apply_input(Input::WindowFocused { focused: false });
             panel.modifiers = ModifiersState::empty();
             #[cfg(feature = "text-widgets")]
@@ -83,11 +87,22 @@ impl ApplicationHandler<NativeEvent> for App {
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         #[cfg(all(feature = "desktop-services", target_os = "linux"))]
-        self.pump_data_device();
+        {
+            self.pump_data_device();
+            if let Err(error) = self.deliver_ready_cuts(event_loop) {
+                self.error = Some(error);
+                event_loop.exit();
+                return;
+            }
+        }
         let Some(index) = live_window_index(self.panels.iter().map(Panel::native_window_id), id)
         else {
             return;
         };
+        #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+        if let Some(wayland) = &mut self.wayland {
+            wayland.begin_input(id, &event);
+        }
         #[cfg(feature = "accessibility")]
         {
             let panel = &mut self.panels[index];
@@ -123,9 +138,10 @@ impl ApplicationHandler<NativeEvent> for App {
         } else if let Err(error) = self.deliver_event(event_loop, index) {
             self.error = Some(error);
             event_loop.exit();
-        } else {
-            #[cfg(feature = "text-widgets")]
-            self.panels[index].sync_text_focus();
+        }
+        #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+        if let Some(wayland) = &mut self.wayland {
+            wayland.end_input();
         }
     }
 
@@ -153,7 +169,13 @@ impl ApplicationHandler<NativeEvent> for App {
         #[cfg(all(feature = "desktop-services", target_os = "linux"))]
         {
             self.pump_data_device();
+            if let Err(error) = self.deliver_ready_cuts(event_loop) {
+                self.error = Some(error);
+                event_loop.exit();
+                return;
+            }
             if let Some(wayland) = &mut self.wayland {
+                wayland.finish_input_batch();
                 // winit's Wayland loop suppresses wakes which only queued guest events.
                 event_loop.set_control_flow(ControlFlow::WaitUntil(
                     std::time::Instant::now() + std::time::Duration::from_millis(33),
@@ -222,8 +244,25 @@ impl ApplicationHandler<NativeEvent> for App {
         }
     }
 
-    #[cfg(feature = "accessibility")]
+    #[cfg(any(feature = "desktop-services", feature = "accessibility"))]
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: NativeEvent) {
+        match event {
+            #[cfg(feature = "accessibility")]
+            NativeEvent::Accessibility(event) => self.accessibility_event(event_loop, event),
+            #[cfg(feature = "desktop-services")]
+            NativeEvent::PollFilePicker(id) => {
+                if let Err(error) = self.poll_file_picker(event_loop, id) {
+                    self.error = Some(error);
+                    event_loop.exit();
+                }
+            }
+        }
+    }
+}
+
+#[cfg(feature = "accessibility")]
+impl App {
+    fn accessibility_event(&mut self, event_loop: &ActiveEventLoop, event: accesskit_winit::Event) {
         let Some(index) = self.panels.iter().position(|panel| {
             panel.ax.is_some()
                 && panel
@@ -241,16 +280,14 @@ impl ApplicationHandler<NativeEvent> for App {
                 window.request_redraw();
             }
             accesskit_winit::WindowEvent::ActionRequested(request) => {
-                let state = panel.widgets.as_mut().expect("accessible widget panel");
-                if let Some(event) =
-                    state
-                        .widgets
-                        .ax_action(&mut panel.model.scene, request, window.scale_factor())
-                {
-                    state.pending = Some(event);
-                }
-                if panel.model.scene.has_damage() {
-                    window.request_redraw();
+                panel.apply_ax_action(request, window.scale_factor());
+                if panel.frame_pending() {
+                    panel
+                        .native
+                        .as_ref()
+                        .expect("live panel")
+                        .window()
+                        .request_redraw();
                 }
                 if let Err(error) = self.deliver_event(event_loop, index) {
                     self.error = Some(error);
@@ -282,6 +319,25 @@ impl App {
         }
     }
 
+    #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+    fn deliver_ready_cuts(&mut self, event_loop: &ActiveEventLoop) -> Result<(), SceneAppError> {
+        #[cfg(feature = "text-widgets")]
+        for index in 0..self.panels.len() {
+            let panel = &self.panels[index];
+            if panel.native.is_some()
+                && panel
+                    .widgets
+                    .as_ref()
+                    .is_some_and(WidgetPanel::ready_clipboard_cut)
+            {
+                self.deliver_desktop_event(event_loop, index, None)?;
+            }
+        }
+        #[cfg(not(feature = "text-widgets"))]
+        let _ = event_loop;
+        Ok(())
+    }
+
     fn deliver_event(
         &mut self,
         _event_loop: &ActiveEventLoop,
@@ -289,37 +345,60 @@ impl App {
     ) -> Result<(), SceneAppError> {
         #[cfg(feature = "desktop-services")]
         if self.desktop_events.is_some() {
-            let panel = &mut self.panels[_index];
-            let mut local = panel.desktop_events.take();
-            let callback = local
-                .as_deref_mut()
-                .or(self.desktop_events.as_deref_mut())
-                .expect("desktop handler");
-            let reply = panel.deliver_desktop(
-                callback,
-                &mut self.clipboard,
-                #[cfg(target_os = "linux")]
-                self.wayland.as_mut(),
-            );
-            panel.desktop_events = local;
-            if let Some(next) = reply? {
-                let services::PendingWindow { window, handler } = *next;
-                let mut panel = Panel::from_verified_widget(window);
-                panel.desktop_events = Some(handler);
-                self.panels.push(panel);
-                self.resumed(_event_loop);
-            }
-            return Ok(());
+            return self.deliver_desktop_event(_event_loop, _index, None);
         }
         #[cfg(feature = "widgets")]
         if let Some(callback) = &mut self.widget_events {
             let panel = &mut self.panels[_index];
             if panel.dispatch_widget(callback)?
-                && panel.model.scene.has_damage()
+                && panel.frame_pending()
                 && let Some(surface) = &panel.native
             {
                 surface.window().request_redraw();
             }
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "desktop-services")]
+    pub(super) fn deliver_desktop_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        index: usize,
+        complete: Option<(DialogId, FileChoice)>,
+    ) -> Result<(), SceneAppError> {
+        let panel = &mut self.panels[index];
+        let was_pending = panel.file_picker.is_some();
+        let mut local = panel.desktop_events.take();
+        let callback = local
+            .as_deref_mut()
+            .or(self.desktop_events.as_deref_mut())
+            .expect("desktop handler");
+        let reply = panel.deliver_desktop(
+            callback,
+            complete,
+            &mut self.clipboard,
+            #[cfg(target_os = "linux")]
+            self.wayland.as_mut(),
+        );
+        panel.desktop_events = local;
+        let next = reply?;
+        if !was_pending
+            && panel.file_picker.is_some()
+            && let Some(id) = panel.native_window_id()
+        {
+            let _ = self
+                .event_proxy
+                .as_ref()
+                .expect("event loop proxy")
+                .send_event(NativeEvent::PollFilePicker(id));
+        }
+        if let Some(next) = next {
+            let services::PendingWindow { window, handler } = *next;
+            let mut panel = Panel::from_verified_widget(window);
+            panel.desktop_events = Some(handler);
+            self.panels.push(panel);
+            self.resumed(event_loop);
         }
         Ok(())
     }

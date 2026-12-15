@@ -102,6 +102,35 @@ impl Widgets {
         scene: &Scene,
         outer: Option<&MeasuredLayout>,
     ) -> Result<(), WidgetError> {
+        self.check_layout_owners(scene, outer, false)
+    }
+
+    pub(crate) fn layout_bindings_changed(&self) -> bool {
+        self.layout_bindings_dirty
+    }
+
+    pub(crate) fn accept_layout_bindings(&mut self) {
+        self.layout_bindings_dirty = false;
+    }
+
+    pub(crate) fn verify_runtime_layout(
+        &mut self,
+        scene: &Scene,
+        outer: Option<&MeasuredLayout>,
+    ) -> Result<(), WidgetError> {
+        if self.layout_bindings_dirty {
+            self.check_layout_owners(scene, outer, true)?;
+            self.accept_layout_bindings();
+        }
+        Ok(())
+    }
+
+    fn check_layout_owners(
+        &self,
+        scene: &Scene,
+        outer: Option<&MeasuredLayout>,
+        allow_retired: bool,
+    ) -> Result<(), WidgetError> {
         let mut owned = HashSet::new();
         let mut paired_dividers = HashSet::new();
         if let Some(layout) = outer {
@@ -112,13 +141,16 @@ impl Widgets {
                 continue;
             };
             let clip = area.clip_node();
+            if allow_retired && (!scene.contains_node(node) || !scene.contains_node(clip)) {
+                continue;
+            }
             if scene
                 .widget_spec(clip)
                 .is_none_or(|spec| spec.parent != Some(node))
-                || area
-                    .layout()
-                    .leaf_nodes()
-                    .any(|leaf| leaf == clip || !scene.in_subtree(clip, leaf))
+                || area.layout().leaf_nodes().any(|leaf| {
+                    (!allow_retired || scene.contains_node(leaf))
+                        && (leaf == clip || !scene.in_subtree(clip, leaf))
+                })
             {
                 return Err(WidgetError::InvalidScrollArea { node });
             }
@@ -155,6 +187,9 @@ impl Widgets {
         }
         self.claim_nodes(&mut owned, self.tooltips.values().map(|spec| spec.tip))?;
         for &node in self.by_node.keys() {
+            if allow_retired && !scene.contains_node(node) {
+                continue;
+            }
             if matches!(self.by_node.get(&node), Some(Widget::Splitter(split)) if split.divider.is_some())
                 && !paired_dividers.contains(&node)
             {

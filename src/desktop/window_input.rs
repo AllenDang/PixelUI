@@ -161,7 +161,7 @@ impl Panel {
             if was_redraw || self.model.scene.has_damage() {
                 self.update_ime_anchor();
             }
-            if self.model.scene.has_damage() {
+            if self.frame_pending() {
                 self.native
                     .as_ref()
                     .expect("live window")
@@ -217,8 +217,11 @@ impl Panel {
             #[cfg(feature = "text-widgets")]
             self.modifiers.shift_key(),
         )?;
-        #[cfg(feature = "text-widgets")]
-        self.sync_text_focus();
+        #[cfg(feature = "widgets")]
+        let redraw = {
+            self.reconcile_model_input();
+            redraw || self.frame_pending()
+        };
         if redraw && let Some(surface) = &self.native {
             surface.window().request_redraw();
         }
@@ -255,6 +258,10 @@ pub(super) fn dispatch_input(
     let redraw = routing.focus_changed;
     #[cfg(feature = "widgets")]
     let redraw = if let Some(state) = widgets {
+        #[cfg(all(feature = "text-widgets", feature = "desktop-services"))]
+        if matches!(input, Input::WindowFocused { focused: false }) {
+            state.cut = None;
+        }
         if input_state.focused() || matches!(input, Input::WindowFocused { .. }) {
             let pointer = input_state.pointer();
             #[cfg(feature = "text-widgets")]

@@ -226,6 +226,121 @@ fn primary_release_ends_text_drag_even_when_secondary_still_holds_capture() {
 
 #[cfg(feature = "desktop-services")]
 #[test]
+fn cut_requires_acceptance_and_the_original_editor_selection() {
+    use crate::{
+        desktop::{Capabilities, DesktopAccess, DesktopError, DesktopEvent},
+        text::{ClipboardAction, ClipboardWrite, PendingClipboardWrite, TextClipboard},
+    };
+    struct Sink(Option<PendingClipboardWrite>);
+    impl TextClipboard for Sink {
+        type Error = DesktopError;
+        fn read_text(&mut self) -> Result<Option<String>, DesktopError> {
+            unreachable!()
+        }
+        fn write_text(&mut self, _: &str) -> Result<(), DesktopError> {
+            unreachable!("cut must request a receipt")
+        }
+        fn publish_text(&mut self, value: &str) -> Result<ClipboardWrite, DesktopError> {
+            assert_eq!(value, "保留");
+            let (write, ticket) = ClipboardWrite::pending();
+            self.0 = Some(ticket);
+            Ok(write)
+        }
+    }
+    fn access(
+        clipboard: Option<&mut dyn TextClipboard<Error = DesktopError>>,
+    ) -> DesktopAccess<'_> {
+        DesktopAccess {
+            capabilities: Capabilities {
+                text_clipboard: true,
+                file_drop: false,
+            },
+            clipboard,
+            dialog: None,
+            new_window: None,
+            can_request: true,
+        }
+    }
+    for (accept, move_selection) in [(false, false), (true, true), (true, false)] {
+        let (mut panel, field, _) = fixture();
+        panel
+            .apply_input(Input::WindowFocused { focused: true })
+            .unwrap();
+        panel.model.scene.set_focus(Some(field)).unwrap();
+        let state = panel.widgets.as_mut().unwrap();
+        for edit in [
+            Edit::ReplaceAll("保留"),
+            Edit::Select(Selection {
+                anchor: 0,
+                caret: "保留".len(),
+            }),
+        ] {
+            state
+                .widgets
+                .edit_text(&mut panel.model.scene, field, edit)
+                .unwrap();
+        }
+        state.ime.clipboard = Some((field, ClipboardAction::Cut));
+        let mut sink = Sink(None);
+        let mut events = Vec::new();
+        let mut dispatch = |panel: &mut Panel, mut access: DesktopAccess<'_>| {
+            events.push(panel.widgets.as_mut().unwrap().desktop_event(
+                &mut panel.model.scene,
+                None,
+                &mut access,
+            ));
+        };
+        dispatch(&mut panel, access(Some(&mut sink)));
+        assert_eq!(text(&panel, field), "保留");
+        if move_selection {
+            panel
+                .widgets
+                .as_mut()
+                .unwrap()
+                .widgets
+                .edit_text(
+                    &mut panel.model.scene,
+                    field,
+                    Edit::Select(Selection {
+                        anchor: 0,
+                        caret: 0,
+                    }),
+                )
+                .unwrap();
+        }
+        let revision = panel
+            .widgets
+            .as_ref()
+            .unwrap()
+            .widgets
+            .text_editor(field)
+            .unwrap()
+            .revision();
+        sink.0.take().unwrap().resolve(accept);
+        dispatch(&mut panel, access(None));
+        let state = panel.widgets.as_mut().unwrap();
+        if accept && !move_selection {
+            assert!(
+                matches!(events.as_slice(), [None, Some(DesktopEvent::Widget(WidgetMessage::TextChanged { node, .. }))] if *node == field)
+            );
+            assert_eq!(state.widgets.text_editor(field).unwrap().text(), "");
+            state
+                .widgets
+                .edit_text(&mut panel.model.scene, field, Edit::Undo)
+                .unwrap();
+        } else {
+            assert!(events.iter().all(Option::is_none));
+            assert_eq!(
+                state.widgets.text_editor(field).unwrap().revision(),
+                revision
+            );
+        }
+        assert_eq!(text(&panel, field), "保留");
+    }
+}
+
+#[cfg(feature = "desktop-services")]
+#[test]
 fn ordinary_clipboard_denial_and_empty_paste_preserve_the_document_and_history() {
     use crate::{
         desktop::{Capabilities, DesktopAccess, DesktopError, DesktopEvent},
@@ -312,9 +427,7 @@ fn ordinary_clipboard_denial_and_empty_paste_preserve_the_document_and_history()
             };
         assert!(
             !panel
-                .dispatch_desktop(&mut callback, &mut access, |_, _| panic!(
-                    "unexpected picker"
-                ))
+                .dispatch_desktop(&mut callback, &mut access, None)
                 .unwrap()
         );
         assert_eq!(revision(&panel), before);
@@ -334,17 +447,18 @@ fn ordinary_clipboard_denial_and_empty_paste_preserve_the_document_and_history()
 #[test]
 fn basic_window_callbacks_cancel_old_mark_and_drop_while_draining() {
     let (mut panel, a, b) = fixture();
-    assert_eq!(
-        panel.widgets.as_mut().unwrap().ime.focus(Some(a)),
-        Some(true)
-    );
+    panel
+        .apply_input(Input::WindowFocused { focused: true })
+        .unwrap();
+    panel.model.scene.set_focus(Some(a)).unwrap();
     panel.editor_ime(Ime::Enabled);
     panel.editor_ime(Ime::Preedit("中文".into(), Some((3, 6))));
     assert_eq!(text(&panel, a), "A");
     let state = panel.widgets.as_mut().unwrap();
     assert!(state.widgets.text_field(a).unwrap().composing());
-    state.cancel_text(&mut panel.model.scene, a);
-    assert_eq!(state.ime.focus(Some(b)), Some(false));
+    panel.model.scene.set_focus(Some(b)).unwrap();
+    panel.sync_text_focus();
+    assert!(panel.widgets.as_ref().unwrap().ime.draining);
     panel.editor_ime(Ime::Preedit("迟".into(), None));
     panel.editor_ime(Ime::Commit("迟".into()));
     panel.editor_ime(Ime::Disabled);
@@ -364,10 +478,57 @@ fn basic_window_callbacks_cancel_old_mark_and_drop_while_draining() {
     assert_eq!(text(&panel, b), "B");
 }
 
+#[cfg(feature = "accessibility")]
+#[test]
+fn ordinary_ax_focus_round_trip_drains_the_old_ime_before_redraw() {
+    use accesskit::{Action, ActionRequest, NodeId as AxId, TreeId};
+    let (mut panel, a, b) = fixture();
+    panel
+        .apply_input(Input::WindowFocused { focused: true })
+        .unwrap();
+    let focus = |panel: &mut Panel, node: NodeId| {
+        panel.apply_ax_action(
+            ActionRequest {
+                action: Action::Focus,
+                target_node: AxId(node.a11y_number()),
+                target_tree: TreeId::ROOT,
+                data: None,
+            },
+            1.,
+        )
+    };
+    focus(&mut panel, a);
+    panel.editor_ime(Ime::Enabled);
+    panel.editor_ime(Ime::Preedit("旧候选".into(), None));
+    let composing = |panel: &Panel| {
+        panel
+            .widgets
+            .as_ref()
+            .unwrap()
+            .widgets
+            .text_field(a)
+            .unwrap()
+            .composing()
+    };
+    assert!(composing(&panel));
+    focus(&mut panel, b);
+    assert!(!composing(&panel));
+    focus(&mut panel, a);
+    panel.editor_ime(Ime::Commit("迟到".into()));
+    assert_eq!(text(&panel, a), "A");
+    panel.editor_ime(Ime::Disabled);
+    panel.editor_ime(Ime::Enabled);
+    panel.editor_ime(Ime::Commit("新".into()));
+    assert_eq!(text(&panel, a), "A新");
+}
+
 #[test]
 fn clear_preedit_does_not_edit_the_document_or_undo_history() {
     let (mut panel, a, _) = fixture();
-    panel.widgets.as_mut().unwrap().ime.focus(Some(a));
+    panel
+        .apply_input(Input::WindowFocused { focused: true })
+        .unwrap();
+    panel.model.scene.set_focus(Some(a)).unwrap();
     panel.editor_ime(Ime::Enabled);
     panel.editor_ime(Ime::Preedit("测试".into(), Some((1, 3))));
     panel.editor_ime(Ime::Preedit(String::new(), None));
@@ -642,15 +803,25 @@ fn candidate_geometry_follows_focus_move_resize_and_scale_without_committing() {
     };
     panel.model.scene.set_bounds(a, a_bounds).unwrap();
     panel.model.scene.set_bounds(b, b_bounds).unwrap();
-    panel.widgets.as_mut().unwrap().ime.focus(Some(a));
+    panel
+        .apply_input(Input::WindowFocused { focused: true })
+        .unwrap();
+    panel.model.scene.set_focus(Some(a)).unwrap();
     panel.editor_ime(Ime::Enabled);
     panel.editor_ime(Ime::Preedit("汉字👩‍💻".into(), None));
     let state = panel.widgets.as_mut().unwrap();
     let first = state.candidate_anchor(&panel.model.scene, 1.).unwrap();
     assert_eq!(first.intersect(a_bounds), Some(first));
-    state.cancel_text(&mut panel.model.scene, a);
-    assert_eq!(state.ime.focus(Some(b)), Some(false));
-    assert!(state.candidate_anchor(&panel.model.scene, 1.).is_none());
+    panel.model.scene.set_focus(Some(b)).unwrap();
+    panel.sync_text_focus();
+    assert!(
+        panel
+            .widgets
+            .as_mut()
+            .unwrap()
+            .candidate_anchor(&panel.model.scene, 1.)
+            .is_none()
+    );
     panel.editor_ime(Ime::Disabled);
     panel.editor_ime(Ime::Enabled);
     // Preedit extends past the viewport and must scroll the caret into B.

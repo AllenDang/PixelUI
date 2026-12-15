@@ -5,6 +5,101 @@ use crate::{
 };
 
 #[test]
+fn resizing_callback_can_update_a_cell_without_releasing_the_drag() {
+    use crate::{
+        input::InputState,
+        widgets::{Widget, Widgets},
+    };
+    let bounds = RectPx {
+        left: 0,
+        top: 0,
+        right: 180,
+        bottom: 100,
+    };
+    let mut scene = Scene::new(bounds).unwrap();
+    let node = scene
+        .insert(NodeSpec {
+            parent: None,
+            bounds,
+            visible: true,
+            hit_testable: true,
+            focusable: true,
+            fill: super::super::color(0, 0, 0),
+        })
+        .unwrap();
+    let column = ColumnKey(1);
+    let row = RowKey(1);
+    let model = TableModel::new(
+        vec![TableColumn {
+            key: column,
+            label: "Width".into(),
+            width: 80,
+            min_width: 40,
+            max_width: 150,
+        }],
+        vec![TableRow {
+            key: row,
+            cells: vec!["Old".into()],
+        }],
+    )
+    .unwrap();
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    widgets
+        .bind_managed(
+            &scene,
+            node,
+            Widget::Table(Box::new(TableView::new(model, 18).unwrap())),
+        )
+        .unwrap();
+    let mut state = InputState::default();
+    let mut send = |widgets: &mut Widgets, scene: &mut Scene, event| {
+        let route = state.apply(scene, event);
+        widgets
+            .dispatch(scene, event, route, state.pointer(), 1.)
+            .unwrap()
+    };
+    let moved = |x| Input::PointerMoved {
+        position: PointPx { x, y: 8 },
+    };
+    let button = |phase| Input::PointerButton {
+        button: PointerButton::Primary,
+        phase,
+    };
+    send(
+        &mut widgets,
+        &mut scene,
+        Input::WindowFocused { focused: true },
+    );
+    send(&mut widgets, &mut scene, moved(79));
+    send(&mut widgets, &mut scene, button(Phase::Pressed));
+    assert_eq!(
+        send(&mut widgets, &mut scene, moved(89)),
+        Some(WidgetMessage::TableColumnResized {
+            node,
+            column,
+            width: 90
+        })
+    );
+    assert!(
+        widgets
+            .set_table_cell(&mut scene, node, row, column, "90")
+            .unwrap()
+    );
+    assert_eq!(
+        send(&mut widgets, &mut scene, moved(99)),
+        Some(WidgetMessage::TableColumnResized {
+            node,
+            column,
+            width: 100
+        })
+    );
+    assert_eq!(
+        send(&mut widgets, &mut scene, button(Phase::Released)),
+        None
+    );
+}
+
+#[test]
 fn table_header_arm_survives_only_failed_or_identical_refreshes() {
     use crate::{
         input::InputState,

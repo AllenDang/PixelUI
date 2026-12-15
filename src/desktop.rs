@@ -24,6 +24,8 @@ use crate::{
 #[cfg(feature = "widgets")]
 use crate::widgets::{TextPainter, WidgetError, WidgetEvent, WidgetMessage, Widgets};
 
+#[cfg(feature = "desktop-services")]
+mod chooser;
 #[cfg(feature = "widgets")]
 mod delivery;
 mod direct_cache;
@@ -285,7 +287,8 @@ fn widget_parts(window: WidgetWindow) -> Result<(SceneWindow, WidgetPanel), Widg
 }
 
 #[cfg(feature = "widgets")]
-fn verified_widget_parts(window: WidgetWindow) -> (SceneWindow, WidgetPanel) {
+fn verified_widget_parts(mut window: WidgetWindow) -> (SceneWindow, WidgetPanel) {
+    window.widgets.accept_layout_bindings();
     (
         window.view,
         WidgetPanel {
@@ -295,6 +298,8 @@ fn verified_widget_parts(window: WidgetWindow) -> (SceneWindow, WidgetPanel) {
             occluded: false,
             #[cfg(feature = "text-widgets")]
             ime: text_input::BasicIme::default(),
+            #[cfg(all(feature = "desktop-services", feature = "text-widgets"))]
+            cut: None,
         },
     )
 }
@@ -324,8 +329,8 @@ impl App {
             clipboard: None,
             #[cfg(all(feature = "desktop-services", target_os = "linux"))]
             wayland: None,
-            #[cfg(feature = "accessibility")]
-            ax_proxy: None,
+            #[cfg(any(feature = "accessibility", feature = "desktop-services"))]
+            event_proxy: None,
         }
     }
 
@@ -334,9 +339,9 @@ impl App {
         let event_loop = EventLoop::<NativeEvent>::with_user_event()
             .build()
             .map_err(|error| SceneAppError::EventLoop(Box::new(error)))?;
-        #[cfg(feature = "accessibility")]
+        #[cfg(any(feature = "accessibility", feature = "desktop-services"))]
         {
-            self.ax_proxy = Some(event_loop.create_proxy());
+            self.event_proxy = Some(event_loop.create_proxy());
         }
         event_loop
             .run_app(&mut self)
@@ -356,14 +361,23 @@ struct App {
     clipboard: Option<arboard::Clipboard>,
     #[cfg(all(feature = "desktop-services", target_os = "linux"))]
     wayland: Option<services::wayland::WaylandServices>,
+    #[cfg(any(feature = "accessibility", feature = "desktop-services"))]
+    event_proxy: Option<winit::event_loop::EventLoopProxy<NativeEvent>>,
+}
+
+enum NativeEvent {
     #[cfg(feature = "accessibility")]
-    ax_proxy: Option<winit::event_loop::EventLoopProxy<NativeEvent>>,
+    Accessibility(accesskit_winit::Event),
+    #[cfg(feature = "desktop-services")]
+    PollFilePicker(WindowId),
 }
 
 #[cfg(feature = "accessibility")]
-type NativeEvent = accesskit_winit::Event;
-#[cfg(not(feature = "accessibility"))]
-type NativeEvent = ();
+impl From<accesskit_winit::Event> for NativeEvent {
+    fn from(event: accesskit_winit::Event) -> Self {
+        Self::Accessibility(event)
+    }
+}
 
 #[cfg(feature = "widgets")]
 type WidgetCallback = dyn FnMut(WidgetMessage, &mut Scene, &mut Widgets) -> Result<(), WidgetError>;
@@ -384,6 +398,9 @@ struct Panel {
     ax: Option<accesskit_winit::Adapter>,
     #[cfg(feature = "accessibility")]
     ax_dirty: bool,
+    // Drop the parented future before releasing the native window.
+    #[cfg(feature = "desktop-services")]
+    file_picker: Option<chooser::FilePicker>,
     native: Option<NativeSurface>,
     extent: Option<ExtentPx>,
     arrangement: Option<(ExtentPx, Scale)>,
@@ -413,6 +430,8 @@ struct WidgetPanel {
     occluded: bool,
     #[cfg(feature = "text-widgets")]
     ime: text_input::BasicIme,
+    #[cfg(all(feature = "desktop-services", feature = "text-widgets"))]
+    cut: Option<services::clipboard_cut::DeferredCut>,
 }
 
 impl From<SceneWindow> for Panel {
@@ -423,6 +442,8 @@ impl From<SceneWindow> for Panel {
             ax: None,
             #[cfg(feature = "accessibility")]
             ax_dirty: false,
+            #[cfg(feature = "desktop-services")]
+            file_picker: None,
             native: None,
             extent: None,
             arrangement: None,
@@ -461,10 +482,12 @@ impl Panel {
     fn deliver_desktop(
         &mut self,
         callback: &mut DesktopCallback,
+        complete: Option<(DialogId, FileChoice)>,
         clipboard: &mut Option<arboard::Clipboard>,
         #[cfg(target_os = "linux")] wayland: Option<&mut services::wayland::WaylandServices>,
     ) -> Result<Option<Box<services::PendingWindow>>, SceneAppError> {
-        if self.file_event.is_none()
+        if complete.is_none()
+            && self.file_event.is_none()
             && !self
                 .widgets
                 .as_ref()
@@ -500,12 +523,18 @@ impl Panel {
             new_window: None,
             can_request: true,
         };
-        let dispatched = self.dispatch_desktop(callback, &mut access, |panel, request| {
-            let window = panel.native.as_ref().expect("live panel").window();
-            let choice = request.choose(window);
-            (choice, window.has_focus())
-        })?;
-        if dispatched && self.model.scene.has_damage() {
+        if complete.is_some() {
+            let focused = window.has_focus();
+            self.apply_input(Input::WindowFocused { focused })?;
+        }
+        let dispatched = self.dispatch_desktop(callback, &mut access, complete)?;
+        if let Some((id, request)) = access.dialog.take() {
+            self.start_file_picker(id, request, |panel, id, request| {
+                let window = panel.native.as_ref().expect("live parent").window();
+                chooser::FilePicker::new(id, request, window)
+            })?;
+        }
+        if dispatched && self.frame_pending() {
             self.native
                 .as_ref()
                 .expect("live panel")

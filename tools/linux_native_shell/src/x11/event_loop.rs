@@ -345,6 +345,30 @@ pub(super) fn run_mode<const GALLERY: bool>(
             } else {
                 false
             };
+            #[cfg(feature = "gallery-probe")]
+            let mut children = Vec::new();
+            if !from_ax && !ime_handled && matches!(event.kind, 4 | 5) {
+                let button = event.pointer;
+                entry.frame.input(Input::PointerMoved {
+                    position: PointPx {
+                        x: button.x,
+                        y: button.y,
+                    },
+                })?;
+                // Drain the synthesized move before the button can produce a second
+                // message or change the retained state the first callback observes.
+                #[cfg(feature = "gallery-probe")]
+                if let (Some(host), Some(clipboard)) = (host.as_mut(), clipboard.as_mut()) {
+                    children.extend(gallery::dispatch(
+                        entry,
+                        host,
+                        #[cfg(not(feature = "gallery-gio-chooser-probe"))]
+                        screen,
+                        None,
+                        clipboard,
+                    )?);
+                }
+            }
             let ProbeWindow { frame, .. } = entry;
             if !from_ax && !ime_handled {
                 match event.kind {
@@ -389,11 +413,6 @@ pub(super) fn run_mode<const GALLERY: bool>(
                     }
                     4 | 5 => {
                         let button = event.pointer;
-                        let position = PointPx {
-                            x: button.x,
-                            y: button.y,
-                        };
-                        frame.input(Input::PointerMoved { position })?;
                         if button.detail == 1 {
                             let phase = if event.kind == 4 {
                                 Phase::Pressed
@@ -463,39 +482,34 @@ pub(super) fn run_mode<const GALLERY: bool>(
                 entry.accessibility_bounds(f64::from(e.width), f64::from(e.height));
             }
             #[cfg(feature = "gallery-probe")]
-            let children =
-                if let (Some(host), Some(clipboard)) = (host.as_mut(), clipboard.as_mut()) {
-                    let files = if !from_ax && let Some(drops) = &drops {
-                        let transfer = match event.kind {
-                            31 => Some(drop::TransferEvent::Selection(event.selection)),
-                            property::PROPERTY_NOTIFY => {
-                                Some(drop::TransferEvent::Property(event.property))
-                            }
-                            _ => None,
-                        };
-                        transfer.map_or_else(Vec::new, |transfer| {
-                            entry
-                                .incoming
-                                .received(drops, &display, entry.window, transfer)
-                        })
-                    } else {
-                        Vec::new()
+            if let (Some(host), Some(clipboard)) = (host.as_mut(), clipboard.as_mut()) {
+                let files = if !from_ax && let Some(drops) = &drops {
+                    let transfer = match event.kind {
+                        31 => Some(drop::TransferEvent::Selection(event.selection)),
+                        property::PROPERTY_NOTIFY => {
+                            Some(drop::TransferEvent::Property(event.property))
+                        }
+                        _ => None,
                     };
-                    let mut children = Vec::new();
-                    for file in files.into_iter().map(Some).chain(std::iter::once(None)) {
-                        children.extend(gallery::dispatch(
-                            entry,
-                            host,
-                            #[cfg(not(feature = "gallery-gio-chooser-probe"))]
-                            screen,
-                            file,
-                            clipboard,
-                        )?);
-                    }
-                    children
+                    transfer.map_or_else(Vec::new, |transfer| {
+                        entry
+                            .incoming
+                            .received(drops, &display, entry.window, transfer)
+                    })
                 } else {
                     Vec::new()
                 };
+                for file in files.into_iter().map(Some).chain(std::iter::once(None)) {
+                    children.extend(gallery::dispatch(
+                        entry,
+                        host,
+                        #[cfg(not(feature = "gallery-gio-chooser-probe"))]
+                        screen,
+                        file,
+                        clipboard,
+                    )?);
+                }
+            }
             #[cfg(feature = "widget-probe")]
             if let Some(panel) = entry.frame.widget_mut()
                 && let Some(context) = entry.xim.as_mut()

@@ -38,7 +38,7 @@ impl Widgets {
         node: NodeId,
         rows: Vec<TableRow>,
     ) -> Result<bool, TableUpdateError> {
-        self.update_table(scene, node, |view| view.model.replace_rows(rows))
+        self.update_table(scene, node, true, |view| view.model.replace_rows(rows))
     }
 
     /// Edit one cell without rebinding. The active ordering is reapplied if
@@ -51,7 +51,9 @@ impl Widgets {
         column: ColumnKey,
         text: impl Into<String>,
     ) -> Result<bool, TableUpdateError> {
-        self.update_table(scene, node, |view| view.model.set_cell(row, column, text))
+        self.update_table(scene, node, false, |view| {
+            view.model.set_cell(row, column, text)
+        })
     }
 
     /// Change the bound table's sort with the same policy as its header.
@@ -61,7 +63,7 @@ impl Widgets {
         node: NodeId,
         sort: Option<TableSort>,
     ) -> Result<bool, TableUpdateError> {
-        self.update_table(scene, node, |view| view.model.set_sort(sort))
+        self.update_table(scene, node, true, |view| view.model.set_sort(sort))
     }
 
     /// Set the logical width, clamped to the column limits. Fixes a stretched
@@ -73,7 +75,7 @@ impl Widgets {
         column: ColumnKey,
         width: u16,
     ) -> Result<bool, TableUpdateError> {
-        self.update_table(scene, node, |view| {
+        self.update_table(scene, node, true, |view| {
             let changed = view.model.resize_column(column, width)?;
             if view.stretch == Some(column) {
                 view.stretch = None;
@@ -92,7 +94,7 @@ impl Widgets {
         node: NodeId,
         key: Option<RowKey>,
     ) -> Result<bool, TableUpdateError> {
-        self.update_table(scene, node, |view| {
+        self.update_table(scene, node, true, |view| {
             let changed = view.model.select_key(key)? || view.cursor != key;
             view.cursor = key;
             Ok(changed)
@@ -103,6 +105,7 @@ impl Widgets {
         &mut self,
         scene: &mut Scene,
         node: NodeId,
+        invalidate_geometry: bool,
         change: impl FnOnce(&mut TableView) -> Result<bool, TableError>,
     ) -> Result<bool, TableUpdateError> {
         let bounds = scene
@@ -114,7 +117,9 @@ impl Widgets {
         if !change(view).map_err(TableUpdateError::Data)? {
             return Ok(false);
         }
-        view.header_press = None;
+        if invalidate_geometry || matches!(view.header_press, Some(HeaderPress::Sort(_))) {
+            view.header_press = None;
+        }
         view.keyboard_sort = None;
         let geometry = view.geometry(bounds, self.dropdown_scale);
         view.scroll.scroll(geometry.size, 0, 0);

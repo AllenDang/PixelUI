@@ -6,6 +6,8 @@ use crate::{
 };
 use std::{cell::RefCell, rc::Rc};
 
+mod capture;
+
 fn panel(title: &str) -> (Panel, NodeId) {
     let theme = Theme::default();
     let bounds = ExtentPx {
@@ -491,26 +493,36 @@ fn ordinary_chooser_returns_same_window_and_id_without_document_io_on_cancel() {
         let mut access = access();
         assert!(
             panel
-                .dispatch_desktop(&mut callback, &mut access, |panel, request| {
-                    assert_eq!(&request, expected);
-                    assert!(
-                        !panel.input.focused(),
-                        "reset focus before picker enters its loop"
-                    );
-                    assert!(panel.model.scene.contains_node(source));
-                    (choice, true)
-                })
+                .dispatch_desktop(&mut callback, &mut access, None)
+                .unwrap()
+        );
+        let (id, request) = access.dialog.take().unwrap();
+        panel
+            .start_file_picker(id, request, |panel, id, request| {
+                assert_eq!(&request, expected);
+                assert!(
+                    !panel.input.focused(),
+                    "reset focus before starting the picker"
+                );
+                assert!(panel.model.scene.contains_node(source));
+                chooser::FilePicker {
+                    id,
+                    future: Box::pin(std::future::ready(choice)),
+                }
+            })
+            .unwrap();
+        let complete = panel.poll_file_picker(std::task::Waker::noop()).unwrap();
+        panel
+            .apply_input(Input::WindowFocused { focused: true })
+            .unwrap();
+        assert!(
+            panel
+                .dispatch_desktop(&mut callback, &mut access, Some(complete))
                 .unwrap()
         );
         assert!(panel.input.focused());
         assert!(access.dialog.is_none());
-        assert!(
-            !panel
-                .dispatch_desktop(&mut callback, &mut access, |_, _| panic!(
-                    "duplicate picker"
-                ))
-                .unwrap()
-        );
+        assert!(panel.poll_file_picker(std::task::Waker::noop()).is_none());
     }
     assert_eq!(
         *seen.borrow(),
@@ -523,10 +535,8 @@ fn ordinary_chooser_returns_same_window_and_id_without_document_io_on_cancel() {
     assert_eq!(*io_requests.borrow(), [(save, unicode.clone())]);
     b.file_event = Some(FileEvent::Dropped(unicode.clone()));
     assert!(
-        b.dispatch_desktop(&mut callback, &mut access(), |_, _| panic!(
-            "drop is not chooser"
-        ))
-        .unwrap()
+        b.dispatch_desktop(&mut callback, &mut access(), None)
+            .unwrap()
     );
     assert_eq!(
         seen.borrow().last(),
@@ -583,9 +593,7 @@ fn a_late_drop_cannot_follow_a_closed_windows_slot_to_its_live_neighbor() {
             can_request: true,
         };
         panel
-            .dispatch_desktop(&mut callback, &mut access, |_, _| {
-                panic!("drop is not a chooser")
-            })
+            .dispatch_desktop(&mut callback, &mut access, None)
             .unwrap()
     };
     let paths = ["第一-é.txt", "遅着-é.txt", "第二-é.txt"].map(PathBuf::from);
@@ -599,4 +607,61 @@ fn a_late_drop_cannot_follow_a_closed_windows_slot_to_its_live_neighbor() {
         *received.borrow(),
         [(a, paths[0].clone()), (b, paths[2].clone())]
     );
+}
+
+#[cfg(feature = "desktop-services")]
+#[test]
+fn a_pending_picker_does_not_gate_another_windows_events() {
+    use std::{cell::Cell, task::Poll};
+    let (mut a, _) = panel("Picker parent");
+    let (mut b, button) = panel("Independent window");
+    let ready = Rc::new(Cell::new(false));
+    let future_ready = ready.clone();
+    let id = DialogId(5);
+    a.start_file_picker(
+        id,
+        FileDialog::Open {
+            title: "Open".into(),
+        },
+        |_, id, _| chooser::FilePicker {
+            id,
+            future: Box::pin(std::future::poll_fn(move |_| {
+                if future_ready.get() {
+                    Poll::Ready(FileChoice::NoSelection)
+                } else {
+                    Poll::Pending
+                }
+            })),
+        },
+    )
+    .unwrap();
+    assert!(a.poll_file_picker(std::task::Waker::noop()).is_none());
+    b.widgets.as_mut().unwrap().pending = Some(control(button));
+    let mut access = DesktopAccess {
+        capabilities: Capabilities {
+            text_clipboard: false,
+            file_drop: false,
+        },
+        clipboard: None,
+        dialog: None,
+        new_window: None,
+        can_request: true,
+    };
+    let mut callback =
+        move |message, scene: &mut Scene, _: &mut Widgets, _: &mut DesktopAccess<'_>| {
+            assert_eq!(message, DesktopEvent::Widget(control(button)));
+            assert!(scene.contains_node(button));
+            Ok(())
+        };
+    assert!(
+        b.dispatch_desktop(&mut callback, &mut access, None)
+            .unwrap()
+    );
+    assert!(a.poll_file_picker(std::task::Waker::noop()).is_none());
+    ready.set(true);
+    assert_eq!(
+        a.poll_file_picker(std::task::Waker::noop()),
+        Some((id, FileChoice::NoSelection))
+    );
+    assert!(a.poll_file_picker(std::task::Waker::noop()).is_none());
 }
