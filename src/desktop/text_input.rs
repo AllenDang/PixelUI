@@ -425,10 +425,10 @@ impl WidgetPanel {
         if let Some(editor) = self.widgets.text_editor(node)
             && editor.last_document_edit() != before
         {
-            self.pending = Some(WidgetMessage::TextChanged {
-                node,
-                revision: editor.revision(),
-            });
+            let revision = editor.revision();
+            if let Some(message) = self.widgets.text_edit_message(scene, node, revision) {
+                self.pending = Some(message);
+            }
         }
     }
 

@@ -158,13 +158,13 @@ RECIPES = """\
 # bind_tooltip positions a hidden, noninteractive tip. For ScrollArea, measure
 # content below a separate clip; outer layout owns only the viewport node.
 #
-# Pickers: mount_picker(scene, parent, PickerSpec::{Date,Time,Color}) owns the
-# children; include only picker.layout() in outer layout. Handle PickerChanged
-# with the root node and typed change. Browsing months doesn't select. Save
-# ColorChange::Committed, not Preview; Cancel restores the saved RGBA. Dates and
-# times are civil values. set_picker_value doesn't replay user events.
-# CanvasPicked gives a source Texel. Image::new needs premultiplied Pixels.
-# Custom drawing uses clipped Canvas/Pixmap; write_xrgb composites onto opaque Rgb.
+# mount_picker owns children; lay out only picker.layout(). PickerChanged carries
+# typed dates, civil times and color changes. Browsing months doesn't select.
+# Save ColorChange::Committed, not Preview. Cancel restores saved RGBA.
+# ColorWithHex (text-widgets) previews #RRGGBB (opaque) or #RRGGBBAA; invalid
+# text blocks Apply. Enter applies; Escape cancels. set_picker_value is silent.
+# CanvasPicked gives a source Texel. Image::new requires premultiplied Pixels.
+# Custom drawing uses clipped Canvas/Pixmap; write_xrgb composites onto Rgb.
 #
 # Match file results by DialogId. NoSelection and cancel are normal; selecting
 # or dropping a path does no I/O. Check capabilities and handle service errors.

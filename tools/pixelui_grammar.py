@@ -14,9 +14,9 @@ MAX_BYTES = 96 * 1024
 
 HEADER = """\
 # PixelUI 0.2.0. Produce one UTF-8 Rust src/main.rs, without fences or prose.
-# Use Rust 1.95, edition 2024. For a published version, use this Cargo.toml dependency:
-# pixelui = { version = "=0.2.0", default-features = false, features = [] }
-# For a local checkout of the matching version, add path = "/path/to/pixelui".
+# Use Rust 1.95, edition 2024. Use the grammar bundled with your exact dependency.
+# For this checkout, use pixelui = { path = "/path/to/pixelui", default-features = false, features = [] }.
+# From a published package's own grammar, use version = "=0.2.0" instead of path.
 # seed-window: no features. guided-app and notes-app: ["text-widgets"].
 # chooser-app: ["desktop-services"]. Add "accessibility" for the native bridge.
 # "pixel-font-zh-hans" is optional, UI labels only; editors keep system shaping.

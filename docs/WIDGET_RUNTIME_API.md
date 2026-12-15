@@ -24,6 +24,8 @@ Use `Widgets::widget(&scene, node)` to read a live built-in binding as `&Widget`
 
 Use `mount_picker` with a `PickerSpec` and put only `picker.layout()` in the outer layout. The registry lays out and handles the children; remove or hide the picker root as a unit. Use `CivilMonth`, `CivilTime`, or `ColorDraft` directly for custom compositions.
 
+`PickerSpec::ColorWithHex` (feature `text-widgets`) adds a Hex editor without changing `PickerSpec::Color`. It previews a valid `#RRGGBB` (opaque) or `#RRGGBBAA` without saving. Incomplete or invalid input leaves the last valid preview intact and disables Apply. Apply or Enter saves; Cancel or Escape restores the saved color. User changes still arrive as `PickerChanged`, not `TextChanged`.
+
 Use `run_interactive_windows` or `run_desktop_windows` for the full event set; `run_widget_windows` deliberately forwards only `Control`. Runtime setters do **not** replay user events. When an API returns a change directly (e.g. `perform`, `move_list_row`, `set_split_share`), handle that value at the call site. Use a wildcard when matching only one event family: new public enum variants can require updates to exhaustive matches.
 
 The [single GBNF](api/pixelui.gbnf) is the public signature and wiring reference. The [wave scrubber fixture](../tools/fixtures/gbnf/compose_custom.rs) shows an external crate emitting a seek intent. [`tests/widget_properties.rs`](../tests/widget_properties.rs) uses public interfaces to verify synchronous reads and writes.

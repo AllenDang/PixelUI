@@ -163,13 +163,14 @@ pub(super) fn workspace(
             routes[category as usize].push((entry.key, handler));
         }
         // A narrower palette protects usable canvas space at 426 logical px.
+        // Leave room for its scroll gutter without clipping Apply or Cancel.
         // A one-panel grammar selection should still fill the whole page.
         let split = if let Some(canvas_slot) = canvas_slot.filter(|_| columns.len() == 2) {
             let gap = scene.panel_node(Some(page.root), EMPTY, [true, false, false], CLEAR)?;
             let (share, minima) = if canvas_slot == 0 {
-                (7_100, [252, 150])
+                (7_100, [244, 158])
             } else {
-                (2_900, [150, 252])
+                (2_900, [158, 244])
             };
             Some((SplitPosition::new(share)?, minima, gap))
         } else {

@@ -61,6 +61,17 @@ fn drawing_pick_pan_and_palette_commit_cancel_reach_the_real_panel() {
         [Texel { x: 11, y: 9 }, Texel { x: 8, y: 9 }]
     );
 
+    // The compact Drawing pane scrolls once the Hex editor is added.
+    app.frame
+        .resize(
+            ExtentPx {
+                width: 533,
+                height: 535,
+            },
+            1.25,
+        )
+        .unwrap();
+
     let color = |app: &mut Gallery, label| {
         app.nodes()
             .into_iter()
@@ -97,6 +108,121 @@ fn drawing_pick_pan_and_palette_commit_cancel_reach_the_real_panel() {
             .and_then(|n| n.numeric_value());
         assert_eq!(value, Some(expected), "{channel}");
     }
+}
+
+#[test]
+fn color_hex_previews_only_complete_values_and_commits_through_apply_or_enter() {
+    use accesskit::{Action, ActionData, ActionRequest, TreeId};
+    use pixelui::{
+        input::Key,
+        scene::Rgba,
+        widgets::{ColorChange, PickerChange},
+    };
+
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let seen = changes.clone();
+    let mut app = Gallery::observing(move |event| match event {
+        DesktopEvent::Widget(WidgetMessage::PickerChanged {
+            change: PickerChange::Color(change),
+            ..
+        }) => {
+            seen.borrow_mut().push(*change);
+        }
+        DesktopEvent::Widget(WidgetMessage::TextChanged { .. }) => panic!("picker text is private"),
+        _ => {}
+    });
+    app.frame
+        .resize(
+            ExtentPx {
+                width: 533,
+                height: 438,
+            },
+            1.25,
+        )
+        .unwrap();
+    app.click(Role::Tab, "Drawing");
+    app.click(Role::TextInput, "Hex");
+    let field = app
+        .frame
+        .accessibility_tree()
+        .unwrap()
+        .nodes
+        .into_iter()
+        .find(|(_, node)| node.role() == Role::TextInput && node.label() == Some("Hex"))
+        .unwrap()
+        .0;
+    let set_hex = |app: &mut Gallery, text: &str| {
+        app.frame.accessibility_action(ActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: field,
+            data: Some(ActionData::Value(text.into())),
+        });
+        app.dispatch_pending(None);
+    };
+    let swatch = |app: &mut Gallery, label: &str| {
+        app.nodes()
+            .into_iter()
+            .find(|node| node.role() == Role::ColorWell && node.label() == Some(label))
+            .and_then(|node| node.value().map(str::to_owned))
+            .unwrap()
+    };
+    let applied = Rgba {
+        red: 0x12,
+        green: 0xAB,
+        blue: 0,
+        alpha: 0x80,
+    };
+    let ember = "#C55D3DFF";
+
+    set_hex(&mut app, "#12ab008");
+    assert_eq!(app.frame.editor().unwrap().text(), "#12ab008");
+    assert!(app.has("Invalid hex: 6 or 8 digits"));
+    assert_eq!(swatch(&mut app, "Draft"), ember);
+    assert!(
+        app.nodes()
+            .iter()
+            .any(|node| node.label() == Some("Apply") && node.is_disabled())
+    );
+    app.press(Key::Enter);
+    assert!(changes.borrow().is_empty());
+    app.press(Key::Escape);
+    assert_eq!(app.frame.editor().unwrap().text(), ember);
+    changes.borrow_mut().clear();
+
+    set_hex(&mut app, "#12ab008");
+    app.frame.preedit("0", Some((1, 1)));
+    app.press(Key::Enter);
+    assert_eq!(swatch(&mut app, "Draft"), ember);
+    assert!(changes.borrow().is_empty());
+    assert!(app.frame.commit("0"));
+    app.dispatch_pending(None);
+    assert_eq!(app.frame.editor().unwrap().text(), "#12ab0080");
+    assert_eq!(swatch(&mut app, "Draft"), "#12AB0080");
+    assert_eq!(swatch(&mut app, "Saved"), ember);
+    app.press(Key::Enter);
+    assert_eq!(swatch(&mut app, "Saved"), "#12AB0080");
+    assert_eq!(
+        *changes.borrow(),
+        [
+            ColorChange::Preview(applied),
+            ColorChange::Committed(applied)
+        ]
+    );
+
+    set_hex(&mut app, "#ABCDEF");
+    assert_eq!(swatch(&mut app, "Draft"), "#ABCDEFFF");
+    assert_eq!(swatch(&mut app, "Saved"), "#12AB0080");
+    app.click(Role::Button, "Cancel");
+    assert_eq!(swatch(&mut app, "Draft"), "#12AB0080");
+    assert_eq!(
+        changes.borrow().last(),
+        Some(&ColorChange::Cancelled(applied))
+    );
+
+    set_hex(&mut app, "#ABCDEF");
+    app.click(Role::Button, "Apply");
+    assert_eq!(swatch(&mut app, "Saved"), "#ABCDEFFF");
 }
 
 #[test]

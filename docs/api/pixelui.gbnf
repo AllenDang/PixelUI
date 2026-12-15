@@ -1,7 +1,7 @@
 # PixelUI 0.2.0. Produce one UTF-8 Rust src/main.rs, without fences or prose.
-# Use Rust 1.95, edition 2024. For a published version, use this Cargo.toml dependency:
-# pixelui = { version = "=0.2.0", default-features = false, features = [] }
-# For a local checkout of the matching version, add path = "/path/to/pixelui".
+# Use Rust 1.95, edition 2024. Use the grammar bundled with your exact dependency.
+# For this checkout, use pixelui = { path = "/path/to/pixelui", default-features = false, features = [] }.
+# From a published package's own grammar, use version = "=0.2.0" instead of path.
 # seed-window: no features. guided-app and notes-app: ["text-widgets"].
 # chooser-app: ["desktop-services"]. Add "accessibility" for the native bridge.
 # "pixel-font-zh-hans" is optional, UI labels only; editors keep system shaping.
@@ -1779,6 +1779,8 @@ hex ::= (
 # Date(CivilDate)
 # Time(CivilTime)
 # impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::PickerSpec|all|text-widgets
+# ColorWithHex{value:Rgba,palette:&'a [(&'a str,Rgba)]} — An RGBA picker with a #RRGGBB / #RRGGBBAA editor for the draft.
 # @ pixelui::widgets::PickerSpec|all|widgets
 # Color{value:Rgba,palette:&'a [(&'a str,Rgba)]}
 # Date{value:CivilDate,week_start:Weekday}
@@ -2127,13 +2129,13 @@ hex ::= (
 # bind_tooltip positions a hidden, noninteractive tip. For ScrollArea, measure
 # content below a separate clip; outer layout owns only the viewport node.
 #
-# Pickers: mount_picker(scene, parent, PickerSpec::{Date,Time,Color}) owns the
-# children; include only picker.layout() in outer layout. Handle PickerChanged
-# with the root node and typed change. Browsing months doesn't select. Save
-# ColorChange::Committed, not Preview; Cancel restores the saved RGBA. Dates and
-# times are civil values. set_picker_value doesn't replay user events.
-# CanvasPicked gives a source Texel. Image::new needs premultiplied Pixels.
-# Custom drawing uses clipped Canvas/Pixmap; write_xrgb composites onto opaque Rgb.
+# mount_picker owns children; lay out only picker.layout(). PickerChanged carries
+# typed dates, civil times and color changes. Browsing months doesn't select.
+# Save ColorChange::Committed, not Preview. Cancel restores saved RGBA.
+# ColorWithHex (text-widgets) previews #RRGGBB (opaque) or #RRGGBBAA; invalid
+# text blocks Apply. Enter applies; Escape cancels. set_picker_value is silent.
+# CanvasPicked gives a source Texel. Image::new requires premultiplied Pixels.
+# Custom drawing uses clipped Canvas/Pixmap; write_xrgb composites onto Rgb.
 #
 # Match file results by DialogId. NoSelection and cancel are normal; selecting
 # or dropping a path does no I/O. Check capabilities and handle service errors.

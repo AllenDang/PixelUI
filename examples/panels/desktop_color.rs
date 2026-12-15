@@ -35,11 +35,12 @@ pub fn build() -> Result<(WidgetWindow, DemoHandler), Box<dyn std::error::Error>
     let theme = Theme::default();
     let (mut scene, mut widgets) = super::panel_support::setup(theme)?;
     let (layout, handler) = mount(&mut scene, &mut widgets, None)?;
+    let size = layout.preferred();
     Ok((
         WidgetWindow {
             view: super::panel_support::view(
                 "PixelUI — Color picker",
-                [280, 228],
+                [size.width, size.height + 21],
                 scene,
                 layout,
                 theme.workspace,
@@ -55,14 +56,17 @@ pub fn mount(
     widgets: &mut Widgets,
     root: Option<NodeId>,
 ) -> Result<(MeasuredLayout, DemoHandler), Box<dyn std::error::Error>> {
-    let picker = widgets.mount_picker(
-        scene,
-        root,
-        PickerSpec::Color {
-            value: INITIAL,
-            palette: &PALETTE,
-        },
-    )?;
+    #[cfg(feature = "text-widgets")]
+    let spec = PickerSpec::ColorWithHex {
+        value: INITIAL,
+        palette: &PALETTE,
+    };
+    #[cfg(not(feature = "text-widgets"))]
+    let spec = PickerSpec::Color {
+        value: INITIAL,
+        palette: &PALETTE,
+    };
+    let picker = widgets.mount_picker(scene, root, spec)?;
     Ok((
         MeasuredLayout::measure(&picker.layout())?,
         Box::new(|_, _, _| Ok(())),
