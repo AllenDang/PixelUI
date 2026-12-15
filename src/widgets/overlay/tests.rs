@@ -543,6 +543,51 @@ fn toolbar_more_opens_inside_a_dialog_and_command_returns_to_that_dialog() {
 }
 
 #[test]
+fn anchored_popup_moves_its_strip_before_repositioning_open_more() {
+    let mut base = Test::new();
+    let trigger = base.add(None, button(10), true);
+    let far = RectPx {
+        left: 140,
+        right: 170,
+        top: 10,
+        bottom: 30,
+    };
+    base.scene.set_bounds(trigger, far).unwrap();
+    let popup = base.add(None, Widget::Overlay(OverlayKind::Popup), false);
+    let (mut t, spec, _, _) = prepare_three_commands(base, Some(popup));
+    let (strip, more, alias) = (spec.root, spec.more, spec.items[0].overflow);
+    let menu = *t.widgets.menu_buttons.get(&more).unwrap();
+    t.place(popup, OverlayPlacement::Anchor(trigger), &[strip]);
+    t.widgets.bind_toolbar(&t.scene, spec).unwrap();
+    t.widgets.open_overlay(&mut t.scene, popup).unwrap();
+    t.scene.set_focus(Some(more)).unwrap();
+    assert_eq!(t.enter(), None);
+    assert_eq!(t.scene.modal_root(), Some(menu));
+    t.scene.set_focus(Some(alias)).unwrap();
+    let before = t.scene.widget_clip(menu).unwrap();
+    t.scene.reflow(|scene| {
+        scene
+            .set_bounds(
+                trigger,
+                RectPx {
+                    left: 4,
+                    right: 34,
+                    ..far
+                },
+            )
+            .unwrap();
+        scene.set_viewport(RectPx { right: 95, ..VIEW }).unwrap();
+        t.widgets.reflow_overlays(scene, 1.).unwrap();
+    });
+    assert_eq!(t.scene.modal_root(), Some(menu));
+    assert_eq!(t.scene.focus(), Some(alias));
+    assert!(t.scene.widget_clip(menu).unwrap().right < before.left);
+    t.key(Key::Escape);
+    assert_eq!(t.scene.modal_root(), Some(popup));
+    assert_eq!(t.scene.focus(), Some(more));
+}
+
+#[test]
 fn an_overflow_alias_resolves_the_source_dialog_action() {
     for width in [220, 120] {
         let mut base = Test::new();

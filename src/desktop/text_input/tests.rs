@@ -261,7 +261,12 @@ fn cut_requires_acceptance_and_the_original_editor_selection() {
             can_request: true,
         }
     }
-    for (accept, move_selection) in [(false, false), (true, true), (true, false)] {
+    for (accept, move_selection, supersede) in [
+        (false, false, false),
+        (true, true, false),
+        (true, false, false),
+        (true, false, true),
+    ] {
         let (mut panel, field, _) = fixture();
         panel
             .apply_input(Input::WindowFocused { focused: true })
@@ -288,6 +293,7 @@ fn cut_requires_acceptance_and_the_original_editor_selection() {
                 &mut panel.model.scene,
                 None,
                 &mut access,
+                false,
             ));
         };
         dispatch(&mut panel, access(Some(&mut sink)));
@@ -317,11 +323,25 @@ fn cut_requires_acceptance_and_the_original_editor_selection() {
             .unwrap()
             .revision();
         sink.0.take().unwrap().resolve(accept);
+        if supersede {
+            panel.widgets.as_mut().unwrap().ime.clipboard = Some((field, ClipboardAction::Paste));
+        }
+        dispatch(&mut panel, access(None));
+        assert_eq!(
+            text(&panel, field),
+            "保留",
+            "ACK must wait until the end of the ordinary host batch"
+        );
+        panel
+            .widgets
+            .as_mut()
+            .unwrap()
+            .finish_clipboard_cut(&mut panel.model.scene);
         dispatch(&mut panel, access(None));
         let state = panel.widgets.as_mut().unwrap();
-        if accept && !move_selection {
+        if accept && !move_selection && !supersede {
             assert!(
-                matches!(events.as_slice(), [None, Some(DesktopEvent::Widget(WidgetMessage::TextChanged { node, .. }))] if *node == field)
+                matches!(events.as_slice(), [None, None, Some(DesktopEvent::Widget(WidgetMessage::TextChanged { node, .. }))] if *node == field)
             );
             assert_eq!(state.widgets.text_editor(field).unwrap().text(), "");
             state

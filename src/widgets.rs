@@ -130,6 +130,7 @@ pub struct Widgets {
     dropdown_scale: f64,
     scroll_areas: Vec<NodeId>,
     layout_bindings_dirty: bool,
+    outer_writers: managed::OuterWriters,
     // One node per successful control registration, in its dense slot order.
     control_nodes: Vec<NodeId>,
     controls: Controls,
@@ -178,6 +179,7 @@ impl Widgets {
             dropdown_scale: 1.,
             scroll_areas: Vec::new(),
             layout_bindings_dirty: false,
+            outer_writers: managed::OuterWriters::default(),
             control_nodes: Vec::new(),
             controls: Controls::default(),
             hovered_control: None,

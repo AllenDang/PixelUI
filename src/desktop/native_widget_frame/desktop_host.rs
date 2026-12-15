@@ -178,7 +178,7 @@ impl NativeDesktopHost {
             AppKitDispatch::Pending(file) => {
                 frame
                     .widgets
-                    .desktop_event(&mut frame.model.scene, file, &mut access)
+                    .desktop_event(&mut frame.model.scene, file, &mut access, true)
             }
             AppKitDispatch::Complete(id, choice) => {
                 access.can_request = false;
@@ -281,9 +281,10 @@ impl NativeDesktopHost {
         mut access: DesktopAccess<'_>,
         choose: &mut dyn FnMut(FileDialog) -> (FileChoice, bool),
     ) -> Result<Option<Box<NativeWidgetFrame>>, SceneAppError> {
-        let Some(event) = frame
-            .widgets
-            .desktop_event(&mut frame.model.scene, file, &mut access)
+        let Some(event) =
+            frame
+                .widgets
+                .desktop_event(&mut frame.model.scene, file, &mut access, true)
         else {
             return Ok(None);
         };

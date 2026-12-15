@@ -105,7 +105,10 @@ impl Panel {
         let Some(state) = &mut self.widgets else {
             return;
         };
-        let window = self.native.as_ref().map(|surface| surface.window());
+        let window = self
+            .native
+            .as_ref()
+            .map(|surface| surface.window().as_ref());
         let scene = &mut self.model.scene;
         let target = scene.focus().filter(|&node| {
             self.input.focused()

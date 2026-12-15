@@ -63,7 +63,8 @@ impl Panel {
         let state = self.widgets.as_mut().expect("desktop widget panel");
         let event = match complete {
             Some((id, choice)) => Some(DesktopEvent::DialogComplete { id, choice }),
-            None => state.desktop_event(scene, self.file_event.take(), access),
+            // The ordinary host settles asynchronous cuts after the input batch.
+            None => state.desktop_event(scene, self.file_event.take(), access, false),
         };
         let Some(event) = event else {
             return Ok(false);

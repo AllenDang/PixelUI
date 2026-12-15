@@ -38,7 +38,7 @@ impl Widgets {
         node: NodeId,
         rows: Vec<TableRow>,
     ) -> Result<bool, TableUpdateError> {
-        self.update_table(scene, node, true, |view| view.model.replace_rows(rows))
+        self.update_table(scene, node, false, |view| view.model.replace_rows(rows))
     }
 
     /// Edit one cell without rebinding. The active ordering is reapplied if
@@ -63,7 +63,7 @@ impl Widgets {
         node: NodeId,
         sort: Option<TableSort>,
     ) -> Result<bool, TableUpdateError> {
-        self.update_table(scene, node, true, |view| view.model.set_sort(sort))
+        self.update_table(scene, node, false, |view| view.model.set_sort(sort))
     }
 
     /// Set the logical width, clamped to the column limits. Fixes a stretched
@@ -94,7 +94,7 @@ impl Widgets {
         node: NodeId,
         key: Option<RowKey>,
     ) -> Result<bool, TableUpdateError> {
-        self.update_table(scene, node, true, |view| {
+        self.update_table(scene, node, false, |view| {
             let changed = view.model.select_key(key)? || view.cursor != key;
             view.cursor = key;
             Ok(changed)
@@ -105,7 +105,7 @@ impl Widgets {
         &mut self,
         scene: &mut Scene,
         node: NodeId,
-        invalidate_geometry: bool,
+        column_width_changed: bool,
         change: impl FnOnce(&mut TableView) -> Result<bool, TableError>,
     ) -> Result<bool, TableUpdateError> {
         let bounds = scene
@@ -114,11 +114,16 @@ impl Widgets {
         let Some(Widget::Table(view)) = self.by_node.get_mut(&node) else {
             return Err(TableUpdateError::NotTable { node });
         };
+        let prior = match view.header_press {
+            Some(HeaderPress::Resize { .. } | HeaderPress::Scroll(_)) => {
+                let geometry = view.geometry(bounds, self.dropdown_scale);
+                let offset = view.scroll.offset(geometry.size);
+                Some((geometry, offset))
+            }
+            _ => None,
+        };
         if !change(view).map_err(TableUpdateError::Data)? {
             return Ok(false);
-        }
-        if invalidate_geometry || matches!(view.header_press, Some(HeaderPress::Sort(_))) {
-            view.header_press = None;
         }
         view.keyboard_sort = None;
         let geometry = view.geometry(bounds, self.dropdown_scale);
@@ -129,6 +134,26 @@ impl Widgets {
             } else {
                 view.cursor = None;
             }
+        }
+        // Updating a row is not by itself a geometry change. Keep the live
+        // resize while the header and its horizontal offset are unchanged.
+        let invalidate_press = match view.header_press {
+            Some(HeaderPress::Sort(_)) => true,
+            Some(HeaderPress::Resize { .. }) => {
+                column_width_changed
+                    || prior.is_some_and(|(old, offset)| {
+                        old.header != geometry.header
+                            || old.edges != geometry.edges
+                            || offset.x != view.scroll.offset(geometry.size).x
+                    })
+            }
+            Some(HeaderPress::Scroll(_)) => prior.is_some_and(|(old, offset)| {
+                old.size != geometry.size || offset != view.scroll.offset(geometry.size)
+            }),
+            None => false,
+        };
+        if invalidate_press {
+            view.header_press = None;
         }
         scene.invalidate_content(node);
         Ok(true)

@@ -309,6 +309,7 @@ impl super::WidgetPanel {
         scene: &mut crate::scene::Scene,
         file: Option<FileEvent>,
         access: &mut DesktopAccess<'_>,
+        settle_deferred_cut: bool,
     ) -> Option<DesktopEvent> {
         let event = file
             .map(DesktopEvent::File)
@@ -328,13 +329,13 @@ impl super::WidgetPanel {
                         }
                     }
                 }
-            } else {
+            } else if settle_deferred_cut {
                 self.finish_clipboard_cut(scene);
             }
             return event.or_else(|| self.pending.take().map(DesktopEvent::Widget));
         }
         #[cfg(not(feature = "text-widgets"))]
-        let _ = (scene, access);
+        let _ = (scene, access, settle_deferred_cut);
         event
     }
 }
@@ -364,11 +365,7 @@ impl FileDialog {
         Ok(())
     }
 
-    #[cfg(all(
-        target_os = "linux",
-        target_env = "gnu",
-        feature = "linux-native-shell-experiment"
-    ))]
+    #[cfg(not(target_os = "macos"))]
     pub(super) fn choose(
         self,
         window: &(impl HasWindowHandle + raw_window_handle::HasDisplayHandle),

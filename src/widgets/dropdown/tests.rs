@@ -239,7 +239,7 @@ fn open_dropdown_flips_and_rescales_without_losing_option_focus() {
             ..VIEW
         })
         .unwrap();
-    widgets.reflow_dropdown(&mut scene, 1.25).unwrap();
+    widgets.reflow_overlays(&mut scene, 1.25).unwrap();
     scene.set_focus(Some(root)).unwrap();
     widgets
         .perform(&mut scene, ROOT, ControlAction::Activate)
@@ -263,7 +263,7 @@ fn open_dropdown_flips_and_rescales_without_losing_option_focus() {
             },
         )
         .unwrap();
-    widgets.reflow_dropdown(&mut scene, 2.).unwrap();
+    widgets.reflow_overlays(&mut scene, 2.).unwrap();
     assert_eq!(
         scene.widget_bounds(menu),
         Some(RectPx {

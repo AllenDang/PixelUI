@@ -160,6 +160,9 @@ impl Widgets {
         if let Some(placed) = self.place_toolbar_menu(scene, root, scale)? {
             return Ok(placed);
         }
+        if let Some(placed) = self.place_dropdown(scene, root, scale)? {
+            return Ok(placed);
+        }
         let Some(spec) = self.overlay_layouts.get(&root) else {
             return Ok(true);
         };
@@ -275,52 +278,55 @@ impl Widgets {
         Ok(true)
     }
 
+    pub(super) fn placement_scope(&self, scene: &Scene, node: NodeId) -> Option<NodeId> {
+        std::iter::successors(Some(node), |&id| scene.widget_spec(id)?.parent)
+            .find(|id| matches!(self.by_node.get(id), Some(Widget::Overlay(_))))
+    }
+
+    // Place a root before the scroll content and strip writers that depend on
+    // its new bounds. A child menu then uses the freshly placed trigger.
+    pub(super) fn reflow_scope(
+        &mut self,
+        scene: &mut Scene,
+        root: Option<NodeId>,
+        scale: f64,
+    ) -> Result<bool, WidgetError> {
+        if let Some(root) = root
+            && !self.place_overlay(scene, root, scale)?
+        {
+            return Ok(false);
+        }
+        self.reflow_scroll_scope(scene, root, scale)?;
+        self.reflow_toolbars(scene, root, scale)?;
+        Ok(true)
+    }
+
     pub(crate) fn reflow_overlays(
         &mut self,
         scene: &mut Scene,
         scale: f64,
     ) -> Result<(), WidgetError> {
-        // The base dialog must move before arranging a toolbar inside it.
-        // Its anchored menu is placed afterward, using the new More bounds.
-        let base = self
-            .menu_parents
-            .first()
-            .map(|parent| parent.root)
-            .or_else(|| scene.modal_root());
-        let mut placed = None;
-        if let Some(root) = base
-            && self.overlay_layouts.get(&root).is_some_and(|layout| {
-                matches!(
-                    layout.placement,
-                    OverlayPlacement::Center | OverlayPlacement::Sheet
-                )
-            })
-            && self.place_overlay(scene, root, scale)?
-        {
-            placed = Some(root);
-        }
-        self.reflow_scroll_areas(scene, scale)?;
-        self.reflow_toolbars(scene, scale)?;
-        self.reflow_dropdown(scene, scale)?;
-        for index in 0..self.menu_parents.len() {
-            let root = self.menu_parents[index].root;
-            if Some(root) == placed {
-                continue;
-            }
-            if !self.place_overlay(scene, root, scale)? {
-                if let Some(active) = scene.modal_root() {
-                    self.close_overlay(scene, active)?;
-                }
+        self.dropdown_scale = scale;
+        self.reflow_scope(scene, None, scale)?;
+        let mut index = 0;
+        while let Some(parent) = self.menu_parents.get(index) {
+            let root = parent.root;
+            if !self.reflow_scope(scene, Some(root), scale)? {
+                // Retire the invalid branch and its menus, not just More.
+                self.close_overlay(scene, root)?;
                 return Ok(());
             }
-            self.reflow_scroll_descendants(scene, root, scale)?;
-        }
-        if let Some(node) = scene.modal_root().filter(|&root| Some(root) != placed) {
-            if self.place_overlay(scene, node, scale)? {
-                self.reflow_scroll_descendants(scene, node, scale)?;
-            } else {
-                self.close_overlay(scene, node)?;
+            // Reflow of a parent's strip can close More and promote that
+            // parent to the active modal. It was just placed; don't replay it.
+            if scene.modal_root() == Some(root) {
+                return Ok(());
             }
+            index += 1;
+        }
+        if let Some(root) = scene.modal_root()
+            && !self.reflow_scope(scene, Some(root), scale)?
+        {
+            self.close_overlay(scene, root)?;
         }
         Ok(())
     }

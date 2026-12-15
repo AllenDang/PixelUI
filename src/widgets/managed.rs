@@ -1,9 +1,21 @@
 //! Checked widget assembly and preflight for retained windows.
 
 use super::*;
-use crate::{layout::MeasuredLayout, scene::SceneError};
+use crate::{
+    layout::{MeasuredLayout, SplitMetrics, SplitPosition, StripAxis},
+    scene::SceneError,
+};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+// Callbacks receive Scene and Widgets, not the window's measured layout.
+// Remember the outer claims so synchronous writers use the same admission
+// check as frame reflow without sharing or cloning arrangement state.
+#[derive(Default)]
+pub(super) struct OuterWriters {
+    leaves: Vec<NodeId>,
+    dividers: Vec<(NodeId, StripAxis, SplitPosition, Option<SplitMetrics>)>,
+}
 
 pub(super) fn next_registry_id() -> Result<u64, WidgetError> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -109,19 +121,34 @@ impl Widgets {
         self.layout_bindings_dirty
     }
 
-    pub(crate) fn accept_layout_bindings(&mut self) {
+    pub(crate) fn attach_layout(&mut self, outer: Option<&MeasuredLayout>) {
+        self.outer_writers = outer.map_or_else(OuterWriters::default, |layout| OuterWriters {
+            leaves: layout.leaf_nodes().collect(),
+            dividers: layout
+                .split_dividers()
+                .map(|(node, axis, watch)| {
+                    (
+                        node,
+                        axis,
+                        watch.position().clone(),
+                        watch.metrics.get().cloned(),
+                    )
+                })
+                .collect(),
+        });
         self.layout_bindings_dirty = false;
     }
 
-    pub(crate) fn verify_runtime_layout(
-        &mut self,
-        scene: &Scene,
-        outer: Option<&MeasuredLayout>,
-    ) -> Result<(), WidgetError> {
+    pub(super) fn admit_layout_write(&self, scene: &Scene) -> Result<(), WidgetError> {
         if self.layout_bindings_dirty {
-            self.check_layout_owners(scene, outer, true)?;
-            self.accept_layout_bindings();
+            self.check_layout_owners(scene, None, true)?;
         }
+        Ok(())
+    }
+
+    pub(crate) fn verify_runtime_layout(&mut self, scene: &Scene) -> Result<(), WidgetError> {
+        self.admit_layout_write(scene)?;
+        self.layout_bindings_dirty = false;
         Ok(())
     }
 
@@ -135,6 +162,17 @@ impl Widgets {
         let mut paired_dividers = HashSet::new();
         if let Some(layout) = outer {
             self.claim_layout(layout, &mut owned, &mut paired_dividers)?;
+        } else if allow_retired {
+            self.claim_nodes(&mut owned, self.outer_writers.leaves.iter().copied())?;
+            for (node, axis, position, metrics) in &self.outer_writers.dividers {
+                self.claim_divider(
+                    &mut paired_dividers,
+                    *node,
+                    *axis,
+                    position,
+                    metrics.as_ref(),
+                )?;
+            }
         }
         for &node in &self.scroll_areas {
             let Some(Widget::ScrollArea(area)) = self.by_node.get(&node) else {
@@ -220,21 +258,37 @@ impl Widgets {
     ) -> Result<(), WidgetError> {
         self.claim_nodes(owned, layout.leaf_nodes())?;
         for (node, axis, watch) in layout.split_dividers() {
-            if let Some(Widget::Splitter(splitter)) = self.by_node.get(&node) {
-                if splitter.axis != axis
-                    || !splitter.position.same(watch.position())
-                    || splitter.metrics.as_ref().is_some_and(|metrics| {
-                        !watch
-                            .metrics
-                            .get()
-                            .is_some_and(|actual| metrics.same(actual))
-                    })
-                {
-                    return Err(WidgetError::InvalidSplitter { node });
-                }
-                if splitter.divider.is_some() {
-                    paired_dividers.insert(node);
-                }
+            self.claim_divider(
+                paired_dividers,
+                node,
+                axis,
+                watch.position(),
+                watch.metrics.get(),
+            )?;
+        }
+        Ok(())
+    }
+
+    fn claim_divider(
+        &self,
+        paired_dividers: &mut HashSet<NodeId>,
+        node: NodeId,
+        axis: StripAxis,
+        position: &SplitPosition,
+        metrics: Option<&SplitMetrics>,
+    ) -> Result<(), WidgetError> {
+        if let Some(Widget::Splitter(splitter)) = self.by_node.get(&node) {
+            if splitter.axis != axis
+                || !splitter.position.same(position)
+                || splitter
+                    .metrics
+                    .as_ref()
+                    .is_some_and(|given| !metrics.is_some_and(|actual| given.same(actual)))
+            {
+                return Err(WidgetError::InvalidSplitter { node });
+            }
+            if splitter.divider.is_some() {
+                paired_dividers.insert(node);
             }
         }
         Ok(())

@@ -328,6 +328,7 @@ impl Widgets {
         if !scene.contains_node(node) {
             return Err(WidgetError::UnknownNode { node });
         }
+        self.admit_layout_write(scene)?;
         let Some(Widget::ScrollArea(area)) = self.by_node.get_mut(&node) else {
             return Err(WidgetError::IncompatibleProperty { node });
         };
@@ -347,35 +348,32 @@ impl Widgets {
         Ok(changed)
     }
 
-    pub(crate) fn reflow_scroll_areas(
+    pub(super) fn reflow_scroll_scope(
         &mut self,
         scene: &mut Scene,
+        scope: Option<NodeId>,
         scale: f64,
     ) -> Result<(), WidgetError> {
-        self.scroll_areas
-            .retain(|&node| scene.widget_bounds(node).is_some());
-        for &node in &self.scroll_areas {
-            if let Some(Widget::ScrollArea(area)) = self.by_node.get_mut(&node) {
-                area.arrange(scene, node, scale)?;
-            }
+        if scope.is_none() {
+            self.scroll_areas.retain(|&node| scene.contains_node(node));
         }
-        Ok(())
-    }
-
-    pub(super) fn reflow_scroll_descendants(
-        &mut self,
-        scene: &mut Scene,
-        root: NodeId,
-        scale: f64,
-    ) -> Result<(), WidgetError> {
         for &node in &self.scroll_areas {
-            if scene.in_subtree(root, node)
+            if self.placement_scope(scene, node) == scope
                 && let Some(Widget::ScrollArea(area)) = self.by_node.get_mut(&node)
             {
                 area.arrange(scene, node, scale)?;
             }
         }
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn reflow_scroll_areas(
+        &mut self,
+        scene: &mut Scene,
+        scale: f64,
+    ) -> Result<(), WidgetError> {
+        self.reflow_scroll_scope(scene, None, scale)
     }
 
     pub(super) fn scroll_ancestor(

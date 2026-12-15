@@ -124,6 +124,9 @@ impl Widgets {
         else {
             return (None, self.hide_tooltip(scene));
         };
+        if self.admit_layout_write(scene).is_err() {
+            return (None, self.hide_tooltip(scene));
+        }
         if let Some(due) = self.help.due {
             if now < due {
                 return (Some(due), false);

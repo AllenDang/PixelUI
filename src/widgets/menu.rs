@@ -179,11 +179,13 @@ impl Widgets {
             Some(OverlayPlacement::Side(_))
         );
         if side || (scene.modal_root().is_some() && self.is_toolbar_menu(menu)) {
+            self.admit_layout_write(scene)?;
             let Some(root) = scene.modal_root() else {
                 return Ok(true);
             };
             if !scene.in_subtree(root, trigger)
-                || !self.place_overlay(scene, menu, self.dropdown_scale)?
+                || !scene
+                    .reflow(|scene| self.reflow_scope(scene, Some(menu), self.dropdown_scale))?
             {
                 return Ok(true);
             }

@@ -161,10 +161,93 @@ fn runtime_scroll_binding_cannot_claim_an_outer_leaf() {
         )
         .unwrap();
     assert!(panel.frame_pending());
+    let scene = &mut panel.model.scene;
+    scene
+        .set_bounds(
+            pane,
+            RectPx {
+                left: 20,
+                top: 10,
+                right: 42,
+                bottom: 32,
+            },
+        )
+        .unwrap();
+    scene.take_damage();
+    assert!(
+        matches!(panel.widgets.as_mut().unwrap().widgets.set_scroll_area_offset(
+        scene, pane, crate::widgets::ScrollOffsetPx { x: 0, y: 0 },
+    ), Err(WidgetError::DuplicateNode { node }) if node == child)
+    );
+    assert_eq!(scene.widget_bounds(child), old);
+    assert!(!scene.has_damage());
     assert!(
         matches!(resize(&mut panel, &mut arrangement, 100), Err(SceneAppError::Widget(WidgetError::DuplicateNode { node })) if node == child)
     );
     assert_eq!(panel.model.scene.widget_bounds(child), old);
+}
+
+#[test]
+fn runtime_overlay_cannot_place_an_outer_leaf_before_admission() {
+    use crate::widgets::{OverlayKind, OverlayPlacement};
+    let (mut window, [spacer, _, _]) = scroll_flow_window();
+    let scene = &mut window.view.scene;
+    let template = scene.widget_spec(spacer).unwrap();
+    let root = scene
+        .insert(NodeSpec {
+            visible: false,
+            ..template
+        })
+        .unwrap();
+    let child = scene
+        .insert(NodeSpec {
+            parent: Some(root),
+            ..template
+        })
+        .unwrap();
+    let leaf = LayoutNode::Leaf {
+        node: child,
+        preferred: LogicalSize {
+            width: 15,
+            height: 15,
+        },
+    };
+    window
+        .widgets
+        .bind(scene, root, Widget::Overlay(OverlayKind::Dialog))
+        .unwrap();
+    window.view.layout = Some(MeasuredLayout::measure(&leaf).unwrap());
+    let mut panel = widget_panel(window).unwrap();
+    resize(&mut panel, &mut None, 100).unwrap();
+    let scene = &mut panel.model.scene;
+    let before = (
+        scene.widget_spec(root),
+        scene.widget_bounds(child),
+        scene.focus(),
+    );
+    scene.take_damage();
+    let widgets = &mut panel.widgets.as_mut().unwrap().widgets;
+    widgets
+        .layout_overlay(
+            scene,
+            root,
+            OverlayPlacement::Center,
+            MeasuredLayout::measure(&leaf).unwrap(),
+        )
+        .unwrap();
+    assert!(
+        matches!(widgets.open_overlay(scene, root), Err(WidgetError::DuplicateNode { node }) if node == child)
+    );
+    assert_eq!(
+        (
+            scene.widget_spec(root),
+            scene.widget_bounds(child),
+            scene.focus()
+        ),
+        before
+    );
+    assert_eq!(scene.modal_root(), None);
+    assert!(!scene.has_damage());
 }
 
 #[cfg(any(
@@ -200,23 +283,46 @@ fn failed_native_arrangement_blocks_input_and_submit_until_a_good_resize() {
         .unwrap();
     window.widgets = widgets;
     let mut frame = NativeWidgetFrame::new(window).unwrap();
+    let tab = Input::Key {
+        key: Key::Tab(FocusDirection::Forward),
+        phase: Phase::Pressed,
+    };
     frame.resize(extent(100), 1.).unwrap();
-    assert!(frame.resize(extent(110), 2.).is_err());
-    frame
-        .input(Input::WindowFocused { focused: true }, false)
-        .unwrap();
-    frame
-        .submit(None, |_, _, _| {
-            panic!("failed arrangement must not submit with the old extent")
-        })
-        .unwrap();
-    frame.resize(extent(100), 1.).unwrap();
-    let mut submitted = None;
-    frame
-        .submit(None, |extent, _, _| {
-            submitted = Some(extent);
-            Ok(())
-        })
-        .unwrap();
-    assert_eq!(submitted, Some(extent(100)));
+    let mut recover = |before: bool, changes: &[bool], expected: bool| {
+        frame
+            .input(Input::WindowFocused { focused: before }, false)
+            .unwrap();
+        assert!(frame.resize(extent(110), 2.).is_err());
+        for &focused in changes {
+            frame
+                .input(Input::WindowFocused { focused }, false)
+                .unwrap();
+        }
+        frame.input(tab, false).unwrap();
+        frame
+            .submit(None, |_, _, _| {
+                panic!("failed arrangement must not submit with the old extent")
+            })
+            .unwrap();
+        frame.resize(extent(100), 1.).unwrap();
+        let mut submitted = None;
+        frame
+            .submit(None, |extent, _, _| {
+                submitted = Some(extent);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(submitted, Some(extent(100)));
+        frame.input(tab, false).unwrap();
+        #[cfg(feature = "accessibility")]
+        assert_eq!(
+            frame.accessibility_tree().unwrap().focus != accesskit::NodeId(0),
+            expected
+        );
+        #[cfg(not(feature = "accessibility"))]
+        let _ = expected;
+    };
+    recover(false, &[true], true);
+    recover(true, &[], true);
+    recover(true, &[false], false);
 }

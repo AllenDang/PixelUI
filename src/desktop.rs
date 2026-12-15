@@ -288,7 +288,7 @@ fn widget_parts(window: WidgetWindow) -> Result<(SceneWindow, WidgetPanel), Widg
 
 #[cfg(feature = "widgets")]
 fn verified_widget_parts(mut window: WidgetWindow) -> (SceneWindow, WidgetPanel) {
-    window.widgets.accept_layout_bindings();
+    window.widgets.attach_layout(window.view.layout.as_ref());
     (
         window.view,
         WidgetPanel {
@@ -390,7 +390,7 @@ type DesktopCallback = dyn FnMut(
     &mut DesktopAccess<'_>,
 ) -> Result<(), DesktopError>;
 
-type NativeSurface = Surface<OwnedDisplayHandle, Window>;
+type NativeSurface = Surface<OwnedDisplayHandle, std::sync::Arc<Window>>;
 
 struct Panel {
     model: SceneWindow,
@@ -398,7 +398,7 @@ struct Panel {
     ax: Option<accesskit_winit::Adapter>,
     #[cfg(feature = "accessibility")]
     ax_dirty: bool,
-    // Drop the parented future before releasing the native window.
+    // A native worker may own a separate lease after we drop this result receiver.
     #[cfg(feature = "desktop-services")]
     file_picker: Option<chooser::FilePicker>,
     native: Option<NativeSurface>,
@@ -481,6 +481,7 @@ impl Panel {
     #[cfg(feature = "desktop-services")]
     fn deliver_desktop(
         &mut self,
+        event_loop: &ActiveEventLoop,
         callback: &mut DesktopCallback,
         complete: Option<(DialogId, FileChoice)>,
         clipboard: &mut Option<arboard::Clipboard>,
@@ -531,7 +532,7 @@ impl Panel {
         if let Some((id, request)) = access.dialog.take() {
             self.start_file_picker(id, request, |panel, id, request| {
                 let window = panel.native.as_ref().expect("live parent").window();
-                chooser::FilePicker::new(id, request, window)
+                chooser::FilePicker::new(id, request, window, event_loop.owned_display_handle())
             })?;
         }
         if dispatched && self.frame_pending() {
@@ -567,7 +568,7 @@ impl Panel {
         let window = event_loop
             .create_window(attributes)
             .map_err(|error| SceneAppError::OpenWindow(Box::new(error)))?;
-        let surface = Surface::new(context, window)
+        let surface = Surface::new(context, std::sync::Arc::new(window))
             .map_err(|error| SceneAppError::Surface(Box::new(error)))?;
         surface.window().request_redraw();
         self.native = Some(surface);

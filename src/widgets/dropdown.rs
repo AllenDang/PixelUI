@@ -131,9 +131,6 @@ impl Widgets {
             if scene.modal_root().is_some_and(|menu| menu != spec.menu) {
                 return Err(WidgetError::OverlayBusy);
             }
-            if !place(scene, node, dropdown, self.dropdown_scale)? {
-                return Ok(false);
-            }
             let selected = dropdown.rows.iter().find_map(|&(id, node)| {
                 let state = self.controls.state(id)?;
                 (state.enabled && state.kind.choice() == Some((spec.group, true))).then_some(node)
@@ -144,6 +141,9 @@ impl Widgets {
                     return Ok(false);
                 }
                 Err(error) => return Err(error),
+            }
+            if scene.modal_root() != Some(spec.menu) {
+                return Ok(false);
             }
             if selected.is_some_and(|node| scene.set_focus(Some(node)).is_ok()) {
                 return Ok(true);
@@ -176,23 +176,23 @@ impl Widgets {
         Ok(true)
     }
 
-    pub(crate) fn reflow_dropdown(
-        &mut self,
+    pub(super) fn place_dropdown(
+        &self,
         scene: &mut Scene,
+        menu: NodeId,
         scale: f64,
-    ) -> Result<(), WidgetError> {
-        self.dropdown_scale = scale;
-        if let Some(menu) = scene.modal_root()
-            && let Some(dropdown) = self
-                .dropdowns
-                .values()
-                .find(|picker| picker.spec.menu == menu)
-            && let Some(trigger) = self.control_node(dropdown.spec.trigger)
-            && !place(scene, trigger, dropdown, scale)?
-        {
-            self.close_overlay(scene, menu)?;
-        }
-        Ok(())
+    ) -> Result<Option<bool>, WidgetError> {
+        let Some(dropdown) = self
+            .dropdowns
+            .values()
+            .find(|picker| picker.spec.menu == menu)
+        else {
+            return Ok(None);
+        };
+        let Some(trigger) = self.control_node(dropdown.spec.trigger) else {
+            return Ok(Some(false));
+        };
+        place(scene, trigger, dropdown, scale).map(Some)
     }
 
     fn reflect_dropdown(

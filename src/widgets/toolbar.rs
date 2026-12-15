@@ -80,9 +80,13 @@ impl Widgets {
     pub(crate) fn reflow_toolbars(
         &mut self,
         scene: &mut Scene,
+        scope: Option<NodeId>,
         scale: f64,
     ) -> Result<(), WidgetError> {
         for index in 0..self.toolbars.len() {
+            if self.placement_scope(scene, self.toolbars[index].spec.root) != scope {
+                continue;
+            }
             let bar = &mut self.toolbars[index];
             for item in &bar.spec.items {
                 if !scene.contains_node(item.button) && scene.contains_node(item.overflow) {

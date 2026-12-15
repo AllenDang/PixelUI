@@ -87,14 +87,7 @@ impl ApplicationHandler<NativeEvent> for App {
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         #[cfg(all(feature = "desktop-services", target_os = "linux"))]
-        {
-            self.pump_data_device();
-            if let Err(error) = self.deliver_ready_cuts(event_loop) {
-                self.error = Some(error);
-                event_loop.exit();
-                return;
-            }
-        }
+        self.pump_data_device();
         let Some(index) = live_window_index(self.panels.iter().map(Panel::native_window_id), id)
         else {
             return;
@@ -242,6 +235,16 @@ impl ApplicationHandler<NativeEvent> for App {
                 event_loop.set_control_flow(flow);
             }
         }
+        // winit 0.30.13 treats even EAGAIN as fatal when it next flushes
+        // this same display. Hand it a drained output queue after callbacks.
+        #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+        if self.error.is_none()
+            && let Some(wayland) = &self.wayland
+            && let Err(error) = wayland.flush_before_host()
+        {
+            self.error = Some(SceneAppError::Desktop(error));
+            event_loop.exit();
+        }
     }
 
     #[cfg(any(feature = "desktop-services", feature = "accessibility"))]
@@ -323,13 +326,16 @@ impl App {
     fn deliver_ready_cuts(&mut self, event_loop: &ActiveEventLoop) -> Result<(), SceneAppError> {
         #[cfg(feature = "text-widgets")]
         for index in 0..self.panels.len() {
-            let panel = &self.panels[index];
-            if panel.native.is_some()
-                && panel
-                    .widgets
-                    .as_ref()
-                    .is_some_and(WidgetPanel::ready_clipboard_cut)
+            let panel = &mut self.panels[index];
+            if let Some(window) = panel.native_window_id()
+                && let Some(state) = &mut panel.widgets
+                && state.ready_clipboard_cut()
             {
+                let wayland = self.wayland.as_ref();
+                state.finish_clipboard_cut_checked(&mut panel.model.scene, |write| {
+                    write.is_synchronous()
+                        || wayland.is_some_and(|service| service.allows_cut(window, write))
+                });
                 self.deliver_desktop_event(event_loop, index, None)?;
             }
         }
@@ -375,6 +381,7 @@ impl App {
             .or(self.desktop_events.as_deref_mut())
             .expect("desktop handler");
         let reply = panel.deliver_desktop(
+            event_loop,
             callback,
             complete,
             &mut self.clipboard,

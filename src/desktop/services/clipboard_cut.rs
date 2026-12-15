@@ -54,14 +54,23 @@ impl WidgetPanel {
         }
     }
 
-    pub(super) fn finish_clipboard_cut(&mut self, scene: &mut Scene) {
-        if !self.ready_clipboard_cut() {
+    pub(in crate::desktop) fn finish_clipboard_cut(&mut self, scene: &mut Scene) {
+        self.finish_clipboard_cut_checked(scene, |_| true);
+    }
+
+    pub(in crate::desktop) fn finish_clipboard_cut_checked(
+        &mut self,
+        scene: &mut Scene,
+        authorize: impl FnOnce(&ClipboardWrite) -> bool,
+    ) {
+        if self.pending.is_some() || self.ime.clipboard.is_some() || !self.ready_clipboard_cut() {
             return;
         }
         let cut = self.cut.take().expect("resolved publication");
         if cut.write.confirmed() != Some(true)
             || scene.focus() != Some(cut.node)
             || scene.focus_version() != cut.focus_version
+            || !authorize(&cut.write)
         {
             return;
         }

@@ -34,6 +34,15 @@ impl ClipboardWrite {
     }
 
     #[cfg(all(
+        target_os = "linux",
+        feature = "desktop-services",
+        feature = "text-widgets"
+    ))]
+    pub(crate) fn is_synchronous(&self) -> bool {
+        self.0.is_none()
+    }
+
+    #[cfg(all(
         feature = "desktop-services",
         any(target_os = "linux", all(test, feature = "text-widgets"))
     ))]
@@ -61,6 +70,14 @@ impl PendingClipboardWrite {
             Ordering::AcqRel,
             Ordering::Acquire,
         );
+    }
+
+    #[cfg(all(target_os = "linux", feature = "text-widgets"))]
+    pub(crate) fn matches(&self, write: &ClipboardWrite) -> bool {
+        write
+            .0
+            .as_ref()
+            .is_some_and(|state| Arc::ptr_eq(&self.0, state))
     }
 }
 

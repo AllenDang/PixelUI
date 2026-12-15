@@ -33,6 +33,7 @@ pub struct NativeWidgetFrame {
     pending_damage: Option<RectPx>,
     scale: f64,
     layout_failed: bool,
+    host_focused: bool,
     #[cfg(feature = "desktop-services")]
     handler: Option<Box<DesktopCallback>>,
     #[cfg(feature = "desktop-services")]
@@ -65,6 +66,7 @@ impl NativeWidgetFrame {
             pending_damage: None,
             scale: 1.,
             layout_failed: false,
+            host_focused: false,
             #[cfg(feature = "desktop-services")]
             handler: None,
             #[cfg(feature = "desktop-services")]
@@ -114,22 +116,36 @@ impl NativeWidgetFrame {
             viewport,
             scale,
         );
-        self.layout_failed = result.is_err();
-        if self.layout_failed {
+        if result.is_err() {
+            self.layout_failed = true;
             self.extent = None;
             self.arrangement = None;
             self.pending_damage = None;
             self.damage.invalidate();
             self.widgets.pending = None;
-            self.input = InputState::default();
+            // Enter a local blur without losing the last OS focus notification.
+            // InputState clears pointer/held state and remembers eligible focus.
+            self.input.apply(
+                &mut self.model.scene,
+                Input::WindowFocused { focused: false },
+            );
             let _ = self.model.scene.set_focus(None);
             let _ = self.model.scene.set_capture(None);
+        } else if std::mem::take(&mut self.layout_failed) && self.host_focused {
+            self.input.apply_filtered(
+                &mut self.model.scene,
+                Input::WindowFocused { focused: true },
+                |scene, node| self.widgets.widgets.accepts_input_owner(scene, node),
+            );
         }
         self.cancel_previous_mark(previous);
         result
     }
 
     pub fn input(&mut self, input: Input, extend_selection: bool) -> Result<(), SceneAppError> {
+        if let Input::WindowFocused { focused } = input {
+            self.host_focused = focused;
+        }
         if self.layout_failed {
             return Ok(());
         }

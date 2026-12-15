@@ -1,5 +1,5 @@
-//! Ordinary runner's parented file selector. The future lives with its window;
-//! a wake carries no result and cannot deliver it to a different window.
+//! Parented file selection. Closing a panel drops its result receiver, not
+//! the native resources still needed by a backend worker.
 
 use super::*;
 use std::{
@@ -17,8 +17,14 @@ pub(super) struct FilePicker {
 }
 
 impl FilePicker {
-    pub(super) fn new(id: DialogId, request: FileDialog, window: &Window) -> Self {
-        let picker = rfd::AsyncFileDialog::new().set_parent(window);
+    #[cfg(target_os = "macos")]
+    pub(super) fn new(
+        id: DialogId,
+        request: FileDialog,
+        window: &Arc<Window>,
+        _display: OwnedDisplayHandle,
+    ) -> Self {
+        let picker = rfd::AsyncFileDialog::new().set_parent(&**window);
         let future = Box::pin(async move {
             let result = match request {
                 FileDialog::Open { title } => picker.set_title(title).pick_file().await,
@@ -39,6 +45,91 @@ impl FilePicker {
         });
         Self { id, future }
     }
+
+    #[cfg(not(target_os = "macos"))]
+    pub(super) fn new(
+        id: DialogId,
+        request: FileDialog,
+        window: &Arc<Window>,
+        display: OwnedDisplayHandle,
+    ) -> Self {
+        let parent = window.clone();
+        let future = Box::pin(async move {
+            // The synchronous rfd call's raw handles never outlive these
+            // owned handles, even if the panel drops its receiver or exits.
+            worker(move || {
+                let choice = request.choose(&*parent);
+                drop(parent);
+                drop(display);
+                choice
+            })
+            .await
+        });
+        Self { id, future }
+    }
+}
+
+#[cfg(any(not(target_os = "macos"), test))]
+fn worker(run: impl FnOnce() -> FileChoice + Send + 'static) -> impl Future<Output = FileChoice> {
+    use std::{
+        panic::{AssertUnwindSafe, catch_unwind},
+        sync::Mutex,
+    };
+    #[derive(Default)]
+    struct State {
+        result: Option<FileChoice>,
+        waker: Option<Waker>,
+    }
+    let state = Arc::new(Mutex::new(State::default()));
+    let sender = state.clone();
+    if std::thread::Builder::new()
+        .name("pixelui-file-picker".into())
+        .spawn(move || {
+            let choice = catch_unwind(AssertUnwindSafe(run)).unwrap_or(FileChoice::NoSelection);
+            let wake = {
+                let mut state = sender.lock().expect("file picker result");
+                state.result = Some(choice);
+                state.waker.take()
+            };
+            if let Some(wake) = wake {
+                wake.wake();
+            }
+        })
+        .is_err()
+    {
+        state.lock().expect("file picker result").result = Some(FileChoice::NoSelection);
+    }
+    std::future::poll_fn(move |cx| {
+        let mut state = state.lock().expect("file picker result");
+        if let Some(result) = state.result.take() {
+            Poll::Ready(result)
+        } else {
+            state.waker = Some(cx.waker().clone());
+            Poll::Pending
+        }
+    })
+}
+
+#[test]
+fn dropping_a_picker_result_does_not_release_the_workers_parent() {
+    use std::{sync::mpsc, time::Duration};
+    let parent = Arc::new(());
+    let retained = parent.clone();
+    let witness = Arc::downgrade(&parent);
+    let (resume, wait) = mpsc::channel();
+    let (done, finished) = mpsc::channel();
+    let receiver = worker(move || {
+        wait.recv().unwrap();
+        drop(retained);
+        done.send(()).unwrap();
+        FileChoice::NoSelection
+    });
+    drop(receiver);
+    drop(parent);
+    assert!(witness.upgrade().is_some());
+    resume.send(()).unwrap();
+    finished.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert!(witness.upgrade().is_none());
 }
 
 struct PickerWake(winit::event_loop::EventLoopProxy<NativeEvent>, WindowId);

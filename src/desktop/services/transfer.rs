@@ -32,6 +32,10 @@ fn wait(fd: &impl AsFd, flags: PollFlags, deadline: Instant) -> io::Result<()> {
     }
 }
 
+pub(super) fn wait_writable(fd: &impl AsFd, deadline: Instant) -> io::Result<()> {
+    wait(fd, PollFlags::OUT, deadline)
+}
+
 pub(super) fn read(mut pipe: impl Read + AsFd, limit: usize) -> io::Result<Vec<u8>> {
     fcntl_setfl(&pipe, fcntl_getfl(&pipe)? | OFlags::NONBLOCK)?;
     let deadline = Instant::now() + TRANSFER_TIMEOUT;

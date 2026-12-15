@@ -50,6 +50,10 @@ impl Panel {
             viewport,
             scale,
         )?;
+        #[cfg(feature = "widgets")]
+        if let Some(state) = &mut self.widgets {
+            state.widgets.reconcile_input_owners(&mut self.model.scene);
+        }
         #[cfg(feature = "text-widgets")]
         self.sync_text_focus();
         #[cfg(feature = "perf-tools")]
@@ -262,7 +266,7 @@ pub(super) fn arrange_frame(
     if let Some(state) = widgets.as_deref_mut() {
         state
             .widgets
-            .verify_runtime_layout(&model.scene, model.layout.as_ref())
+            .verify_runtime_layout(&model.scene)
             .map_err(SceneAppError::Widget)?;
     }
     model.scene.reflow(|scene| -> Result<(), SceneAppError> {
@@ -299,7 +303,6 @@ pub(super) fn arrange_frame(
     if let Some(state) = widgets {
         model.scene.finish_layout();
         state.widgets.reconcile_overlay(&mut model.scene);
-        state.widgets.reconcile_input_owners(&mut model.scene);
     }
     Ok(())
 }

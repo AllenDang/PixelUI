@@ -9,7 +9,7 @@ use winit::{
     platform::scancode::PhysicalKeyExtScancode,
 };
 
-const LIMIT: usize = 128;
+pub(super) const LIMIT: usize = 128;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Trigger {
@@ -45,12 +45,16 @@ impl Order {
         stamp: Option<Stamp>,
     ) {
         if self.pending.len() == LIMIT {
-            self.reset();
-            self.desynced = true;
+            self.invalidate();
         }
         if !self.desynced {
             self.pending.push_back((surface, event, stamp));
         }
+    }
+
+    pub(super) fn invalidate(&mut self) {
+        self.pending.clear();
+        self.desynced = true;
     }
 
     pub(super) fn reset(&mut self) {
@@ -93,9 +97,22 @@ impl Order {
             && window == surface
             && wire == trigger
         {
+            // winit's Wayland button events don't carry a distinct seat ID.
+            // If indistinguishable inputs from different seats are in this
+            // batch, a match alone cannot authorize clipboard access.
+            if matches!(trigger, Trigger::Button(..))
+                && self.pending.iter().any(|(window, event, other)| {
+                    *window == surface
+                        && *event == trigger
+                        && other.map(|s| s.seat) != stamp.map(|s| s.seat)
+                })
+            {
+                self.invalidate();
+                return None;
+            }
             return stamp;
         }
-        self.desynced = true;
+        self.invalidate();
         None
     }
 }
@@ -144,5 +161,29 @@ mod tests {
         order.reset();
         order.push(surface, paste, Some(stamp(14, 6)));
         assert_eq!(order.take(surface, paste), Some(stamp(14, 6)));
+    }
+
+    #[test]
+    fn indistinguishable_buttons_cannot_claim_another_seat() {
+        let surface = NativeWaylandSurface {
+            raw: 1,
+            generation: 1,
+        };
+        let stamp = |seat| Stamp {
+            seat,
+            surface,
+            serial: seat,
+            focus: 1,
+            selection: u64::from(seat),
+        };
+        let left = Trigger::Button(MouseButton::Left, true);
+        let mut order = Order::default();
+        order.push(surface, left, Some(stamp(2)));
+        order.push(surface, left, Some(stamp(1)));
+        assert_eq!(order.take(surface, left), None);
+        assert_eq!(order.take(surface, left), None);
+        order.reset();
+        order.push(surface, left, Some(stamp(1)));
+        assert_eq!(order.take(surface, left), Some(stamp(1)));
     }
 }

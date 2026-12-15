@@ -5,7 +5,7 @@ use crate::{
 };
 
 #[test]
-fn resizing_callback_can_update_a_cell_without_releasing_the_drag() {
+fn resizing_callback_accepts_cell_and_equal_row_updates_but_not_a_width_override() {
     use crate::{
         input::InputState,
         widgets::{Widget, Widgets},
@@ -93,6 +93,33 @@ fn resizing_callback_can_update_a_cell_without_releasing_the_drag() {
             width: 100
         })
     );
+    assert!(
+        widgets
+            .replace_table_rows(
+                &mut scene,
+                node,
+                vec![TableRow {
+                    key: row,
+                    cells: vec!["refreshed".into()],
+                }]
+            )
+            .unwrap()
+    );
+    assert_eq!(
+        send(&mut widgets, &mut scene, moved(109)),
+        Some(WidgetMessage::TableColumnResized {
+            node,
+            column,
+            width: 110,
+        })
+    );
+    assert!(
+        widgets
+            .set_table_column_width(&mut scene, node, column, 125)
+            .unwrap()
+    );
+    assert_eq!(send(&mut widgets, &mut scene, moved(119)), None);
+    assert_eq!(widgets.table_model(node).unwrap().columns()[0].width, 125);
     assert_eq!(
         send(&mut widgets, &mut scene, button(Phase::Released)),
         None

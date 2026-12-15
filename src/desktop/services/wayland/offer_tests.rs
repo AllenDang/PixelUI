@@ -333,7 +333,7 @@ struct Peer {
     fds: VecDeque<OwnedFd>,
 }
 
-fn peer(serve: fn(Peer)) -> (Connection, thread::JoinHandle<()>) {
+fn peer(serve: impl FnOnce(Peer) + Send + 'static) -> (Connection, thread::JoinHandle<()>) {
     let (client, server) = UnixStream::pair().unwrap();
     server
         .set_read_timeout(Some(Duration::from_secs(3)))
@@ -349,13 +349,20 @@ fn peer(serve: fn(Peer)) -> (Connection, thread::JoinHandle<()>) {
 
 impl Peer {
     fn globals(&mut self) -> u32 {
+        self.globals_with_seats(false)
+    }
+
+    fn globals_with_seats(&mut self, two: bool) -> u32 {
         let registry = self.request(1, 1)[0]; // wl_display.get_registry
         let sync = self.request(1, 0)[0];
         for (name, interface, version) in [
             (1, "wl_data_device_manager", 3),
             (2, "wl_seat", 5),
             (3, "wl_compositor", 1),
-        ] {
+        ]
+        .into_iter()
+        .chain(two.then_some((4, "wl_seat", 5)))
+        {
             let mut body = bytes(&[name]);
             string(&mut body, interface);
             body.extend(bytes(&[version]));
