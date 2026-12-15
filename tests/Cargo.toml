@@ -1,0 +1,50 @@
+[package]
+name = "pixelui-integration-tests"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[features]
+widgets = ["pixelui/widgets"]
+text-widgets = ["widgets", "pixelui/text-widgets"]
+desktop-services = ["widgets", "pixelui/desktop-services"]
+accessibility = ["widgets", "pixelui/accessibility", "dep:accesskit"]
+macos-native-shell-experiment = ["text-widgets", "desktop-services", "accessibility", "pixelui/macos-native-shell-experiment"]
+linux-native-shell-experiment = ["text-widgets", "pixelui/linux-native-shell-experiment"]
+
+[dependencies]
+pixelui = { path = ".." }
+accesskit = { version = "0.25.2", optional = true }
+
+[[test]]
+name = "api_consumers_offscreen"
+path = "api_consumers_offscreen.rs"
+
+[[test]]
+name = "catalog_consumer_offscreen"
+path = "catalog_consumer_offscreen.rs"
+
+[[test]]
+name = "custom_primitive_offscreen"
+path = "custom_primitive_offscreen.rs"
+
+[[test]]
+name = "files_consumer_offscreen"
+path = "files_consumer_offscreen.rs"
+
+[[test]]
+name = "gallery_tabs"
+path = "gallery_tabs.rs"
+
+[[test]]
+name = "gallery_text_forms"
+path = "gallery_text_forms.rs"
+
+[[test]]
+name = "quick_notes_ime"
+path = "quick_notes_ime.rs"
+
+[[test]]
+name = "widget_properties"
+path = "widget_properties.rs"

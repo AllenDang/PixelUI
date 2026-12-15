@@ -1,4 +1,5 @@
 /target
+/crates/pixelui-font-zh-hans/target/
 /tools/example-probes/target
 __pycache__/
 .DS_Store

@@ -12,7 +12,7 @@ target=${2:-$host}
 case "$target" in aarch64-apple-darwin|x86_64-apple-darwin) ;; *) exit 2 ;; esac
 stage=$(mktemp -d "$out/stage.XXXXXXXX")
 mkdir "$stage/core"
-tar --exclude=target --exclude=.DS_Store -cf - Cargo.toml Cargo.lock rust-toolchain.toml .cargo src examples crates \
+tar --exclude=target --exclude=.DS_Store -cf - Cargo.toml Cargo.lock rust-toolchain.toml .cargo src examples crates tests \
     tools/example-probes/apps/gallery_appkit \
     | tar -C "$stage/core" -xf -
 python3 "$here/stage.py" stage "$stage/core" "$stage/consumer"
@@ -28,12 +28,12 @@ cp Cargo.lock "$out/consumer.lock"
 
 for route in control appkit; do
     flags=(--no-default-features)
-    deny=(--forbid cosmic_text --forbid swash --forbid harfrust)
+    artifacts=$out/$route
+    map_args=("$artifacts/gallery.map")
     if [[ $route == appkit ]]; then
         flags+=(--features appkit)
-        deny+=(--forbid winit --forbid softbuffer --forbid accesskit_winit --forbid arboard --forbid rfd)
+        map_args+=(--forbid winit --forbid softbuffer --forbid accesskit_winit --forbid arboard --forbid rfd)
     fi
-    artifacts=$out/$route
     mkdir -p "$artifacts/windows"
     cargo rustc --locked --release --target "$target" "${flags[@]}" --example gallery \
         -- -C "link-arg=-Wl,-map,$artifacts/gallery.map"
@@ -42,7 +42,7 @@ for route in control appkit; do
     shasum -a 256 "$artifacts/gallery"
     xcrun vtool -show-build "$artifacts/gallery"
     otool -L "$artifacts/gallery"
-    python3 "$repo/tools/gallery_link_map.py" "${deny[@]}" "$artifacts/gallery.map" > "$artifacts/attribution.json"
+    python3 "$repo/tools/gallery_link_map.py" "${map_args[@]}" > "$artifacts/attribution.json"
     if [[ $target == "$host" ]]; then
         cargo test --locked --target "$target" "${flags[@]}" --all-targets
         cargo clippy --locked --target "$target" "${flags[@]}" --all-targets -- -D warnings

@@ -49,7 +49,7 @@
 2. **用 Drawing 做视觉母版，用 Data 和 Text 做反证。** 保留灯笼、深紫和琥珀。只给可操作控件留典型像素凸起，普通分组与数据行用安静的平面。按这一规则检查密集列表是否还能扫描、文本是否更舒服，再推广到其他页。
 3. **窄屏优先级而不是比例缩小。** 保留现在的宽屏铺满和标签换行。再验证 426×350、826×475、1120×680：关键动作、标签、焦点不得截断；Inspector 等次要区域可折叠或换到下一行；长数据区继续滚动。避免为了铺满窗口而把按钮或演示底板拉成一整大片。
 
-复拍方法：设置 `PIXELUI_GALLERY_CAPTURE` 为一个已存在的目录，运行 `cargo test --locked --features macos-native-shell-experiment --test gallery_tabs`。测试把离屏 PPM 写到该目录，不接管当前桌面。
+复拍方法：设置 `PIXELUI_GALLERY_CAPTURE` 为一个已存在的目录，运行 `cargo test --locked -p pixelui-integration-tests --features macos-native-shell-experiment --test gallery_tabs`。测试把离屏 PPM 写到该目录，不接管当前桌面。
 
 ## 第一轮实现复查
 

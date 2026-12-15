@@ -5,4 +5,5 @@ edition = "2024"
 rust-version = "1.95"
 description = "Optional Simplified Chinese pixel-font data for pixelui"
 license = "OFL-1.1"
+repository = "https://github.com/AllenDang/PixelUI"
 include = ["/src/lib.rs", "/assets/*.ttf", "/OFL.txt", "/LICENSES/**", "/README.md"]

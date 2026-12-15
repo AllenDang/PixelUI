@@ -5,12 +5,15 @@ edition = "2024"
 rust-version = "1.95"
 description = "A CPU-rendered Rust desktop UI toolkit for pixel art tools and AI-generated interfaces"
 license = "MIT"
+repository = "https://github.com/AllenDang/PixelUI"
 readme = "README.md"
 autoexamples = false
+autotests = false
 # Keep CI, fixtures, and private tooling in the repository, not the published crate.
 exclude = ["/.github/", "/crates/", "/tests/", "/tools/"]
 
 [workspace]
+members = ["tests"]
 # Keep the resource out of ordinary workspace builds as well as the core .crate archive.
 exclude = ["crates/pixelui-font-zh-hans"]
 

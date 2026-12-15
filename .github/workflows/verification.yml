@@ -50,13 +50,12 @@ jobs:
         run: |
           cargo clippy --workspace --all-targets --locked --features text-widgets,desktop-services,accessibility,macos-native-shell-experiment -- -D warnings
           cargo clippy --locked --manifest-path tools/example-probes/Cargo.toml --target-dir target --features macos-native-shell-experiment --bin gallery_appkit_experiment -- -D warnings
-          cargo test --locked --features macos-native-shell-experiment --test gallery_tabs
-          cargo test --locked --features accessibility,macos-native-shell-experiment --test custom_primitive_offscreen
+          cargo test --locked -p pixelui-integration-tests --features macos-native-shell-experiment --test gallery_tabs --test custom_primitive_offscreen
       - name: Check the Linux shell without the optional pixel font
         if: runner.os == 'Linux'
         run: |
           cargo clippy --workspace --all-targets --locked --features text-widgets,desktop-services,accessibility,linux-native-shell-experiment -- -D warnings
-          cargo test --locked --features text-widgets,desktop-services,accessibility,linux-native-shell-experiment --test gallery_tabs --test custom_primitive_offscreen
+          cargo test --locked -p pixelui-integration-tests --features text-widgets,desktop-services,accessibility,linux-native-shell-experiment --test gallery_tabs --test custom_primitive_offscreen
       - name: Replay multi-window panel probes on X11 and Wayland
         if: runner.os == 'Linux'
         run: |

@@ -1590,6 +1590,14 @@ name = "pixelui-font-zh-hans"
 version = "0.1.0"
 
 [[package]]
+name = "pixelui-integration-tests"
+version = "0.0.0"
+dependencies = [
+ "accesskit",
+ "pixelui",
+]
+
+[[package]]
 name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"

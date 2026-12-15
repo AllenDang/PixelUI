@@ -134,7 +134,7 @@ The dependency-free [resource crate](../crates/pixelui-font-zh-hans/README.md) h
 
 ### Publish the crates
 
-Use a clean checkout and verify each package before uploading. The optional font is a versioned registry dependency, so publish it first even though the default build does not enable it:
+Use a clean checkout and verify each package before uploading. Publish the optional font first only if its required version is not already on crates.io. If it is already available, skip the first two commands.
 
 ```sh
 cargo publish --dry-run --manifest-path crates/pixelui-font-zh-hans/Cargo.toml
@@ -144,7 +144,7 @@ cargo publish --dry-run --locked -p pixelui
 cargo publish --locked -p pixelui
 ```
 
-To dry-run both packages before the font is on crates.io, use a disposable checkout. In its root `[workspace]`, replace `exclude = ["crates/pixelui-font-zh-hans"]` with `members = ["crates/pixelui-font-zh-hans"]`, then run `cargo publish --dry-run --workspace --all-features --locked --allow-dirty`. Do not commit that workspace change.
+To dry-run both packages before the font is on crates.io, use a disposable checkout. In its root `[workspace]`, remove the `exclude` entry and add `"crates/pixelui-font-zh-hans"` to `members`. Then run `cargo publish --dry-run --all-features --locked --allow-dirty -p pixelui-font-zh-hans -p pixelui`. Do not commit that workspace change.
 
 ## Run the complete Gallery
 
