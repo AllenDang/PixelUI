@@ -114,25 +114,17 @@ RECIPES = """\
 # and Split uses a SplitPosition and a grip. Measure once; do not independently
 # assign the same bounds to multiple layout owners. Splitter::for_layout pairs
 # with a measured split. MeasuredLayout::arrange emits physical leaf placements.
-# Scene focus/capture are retained logical state; InputState routes normalized
-# events. Don't synthesize OS input for app actions; call Widgets::perform.
-# Read live built-ins with widget(scene,node). Setters update retained state
-# without replaying user messages; handle perform's immediate return yourself.
-# User table resize reports a clamped logical width in TableColumnResized.
-# Custom non-text primitive: implement CustomWidget for an owned Send+Sync
-# type, insert NodeSpec, then bind_custom(&mut scene,node,value). Use the
-# regular measured leaf and runner. CustomPaint clips to scene and damage;
-# draw from full bounds at physical scale, not from the changing clip. Refine
-# hit_test to pass through holes; captured drags can leave the shape. Handle
-# CaptureLost/FocusLost, let unused wheel events bubble via Ignored, and return
-# Changed to invalidate. edit_custom::<T,_> updates typed state from the app.
-# Emit{code,changed} from input or AX sends WidgetMessage::Custom{node,code}
-# to the full runner; read richer state via custom_widget::<T> in the callback.
-# For native AX add accessibility; a Slider role uses the same state and
-# Increment/Decrement actions. One semantic node only; use TextField for IME.
-# For a custom host: normalize Input, call InputState::apply on the Scene, read
-# Scene::paint_commands in order, take_damage, then use FramePlan::repaint against
-# the actual buffer age. Age 0 means unknown. Confirm only after native submit.
+# Scene retains focus/capture; InputState routes normalized events. Perform app
+# actions, don't fake OS input. Read live built-ins with widget(scene,node);
+# handle perform's immediate return. TableColumnResized uses logical width.
+# Bind a Send+Sync CustomWidget to NodeSpec via bind_custom, then measure its leaf.
+# Paint from full physical bounds, clipped by CustomPaint. hit_test may pass
+# through holes; captured drags can leave bounds. Handle CaptureLost/FocusLost;
+# Ignored bubbles wheel, Changed invalidates. Use edit_custom::<T,_> to mutate.
+# Emit{code,changed} sends WidgetMessage::Custom{node,code}; read custom_widget::<T>
+# in the full runner. AX Slider actions share state. Use TextField for IME.
+# Custom host: InputState::apply -> paint_commands -> take_damage -> FramePlan::repaint
+# with actual buffer age (0 unknown). Confirm only after successful native submit.
 #
 # Use bind_managed for input flags and ControlHandle for registry-local identity.
 # format_label/set_text_role style labels; label_field names text fields.
@@ -158,13 +150,14 @@ RECIPES = """\
 # bind_tooltip positions a hidden, noninteractive tip. For ScrollArea, measure
 # content below a separate clip; outer layout owns only the viewport node.
 #
-# mount_picker owns children; lay out only picker.layout(). PickerChanged carries
-# typed dates, civil times and color changes. Browsing months doesn't select.
-# Save ColorChange::Committed, not Preview. Cancel restores saved RGBA.
-# ColorWithHex (text-widgets) previews #RRGGBB (opaque) or #RRGGBBAA; invalid
-# text blocks Apply. Enter applies; Escape cancels. set_picker_value is silent.
-# CanvasPicked gives a source Texel. Image::new requires premultiplied Pixels.
-# Custom drawing uses clipped Canvas/Pixmap; write_xrgb composites onto Rgb.
+# mount_picker owns children; lay out only picker.layout(). Browsing months doesn't select.
+# Save ColorChange::Committed, not Preview. ColorWithHex and ColorStudio need
+# text-widgets. #RRGGBB is opaque; #RRGGBBAA supplies alpha. Invalid text blocks
+# Apply; Enter saves and Escape cancels. ColorStudio adds HSV editing with unchanged alpha.
+# On CanvasPicked, read widget(scene,node) as Widget::PixelCanvas and call
+# sample_color(texel), then preview_picker_color(scene,picker.node,color). This
+# changes only the draft and returns a preview directly; Apply saves it.
+# Image::new needs premultiplied Pixels. write_xrgb composites onto opaque Rgb.
 #
 # Match file results by DialogId. NoSelection and cancel are normal; selecting
 # or dropping a path does no I/O. Check capabilities and handle service errors.

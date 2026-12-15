@@ -171,6 +171,9 @@ impl Widgets {
         }
         if let ControlFlow::Break(message) = self.custom.input(scene, event, route, pointer, scale)
         {
+            #[cfg(feature = "text-widgets")]
+            return self.picker_primitive_message(scene, message);
+            #[cfg(not(feature = "text-widgets"))]
             return Ok(message);
         }
         if let Some(node) = route.target

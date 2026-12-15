@@ -1,7 +1,7 @@
 use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::layout::MeasuredLayout;
 use pixelui::scene::{NodeId, Rgba, Scene};
-use pixelui::widgets::{PickerSpec, Theme, WidgetError, WidgetMessage, Widgets};
+use pixelui::widgets::{PickerSpec, Theme, Widget, WidgetError, WidgetMessage, Widgets};
 
 const INITIAL: Rgba = Rgba {
     red: 197,
@@ -57,7 +57,7 @@ pub fn mount(
     root: Option<NodeId>,
 ) -> Result<(MeasuredLayout, DemoHandler), Box<dyn std::error::Error>> {
     #[cfg(feature = "text-widgets")]
-    let spec = PickerSpec::ColorWithHex {
+    let spec = PickerSpec::ColorStudio {
         value: INITIAL,
         palette: &PALETTE,
     };
@@ -69,6 +69,19 @@ pub fn mount(
     let picker = widgets.mount_picker(scene, root, spec)?;
     Ok((
         MeasuredLayout::measure(&picker.layout())?,
-        Box::new(|_, _, _| Ok(())),
+        Box::new(move |event, scene, widgets| {
+            if let WidgetMessage::CanvasPicked { node, texel } = event
+                && let Some(Widget::PixelCanvas(canvas)) = widgets.widget(scene, node)
+                && let Some(color) = canvas.sample_color(texel)
+            {
+                match widgets.preview_picker_color(scene, picker.node, color) {
+                    Ok(_) => {}
+                    #[cfg(feature = "text-widgets")]
+                    Err(WidgetError::Text(pixelui::text::TextError::CompositionActive)) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            Ok(())
+        }),
     ))
 }

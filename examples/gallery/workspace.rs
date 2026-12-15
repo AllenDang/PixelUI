@@ -152,13 +152,19 @@ pub(super) fn workspace(
                 area
             };
             widgets.bind(&scene, scroll, Widget::ScrollArea(Box::new(area)))?;
+            // Keep a scrollable color studio from dictating the Gallery startup size.
+            let panel_height = if entry.key == "color" {
+                size.height.min(260)
+            } else {
+                size.height
+            };
             // Give the pane all remaining height, not a fixed-size card.
             if entry.key == "pixel_canvas" {
                 canvas_slot = Some(columns.len());
             }
             columns.push([
                 leaf(title, size.width, 25),
-                leaf(scroll, size.width, size.height),
+                leaf(scroll, size.width, panel_height),
             ]);
             routes[category as usize].push((entry.key, handler));
         }

@@ -30,7 +30,7 @@ fn format(color: Rgba) -> String {
 
 #[derive(Clone, Copy)]
 pub(super) struct Hex {
-    field: NodeId,
+    pub(super) field: NodeId,
     hint: NodeId,
     apply: ControlId,
 }
@@ -179,7 +179,7 @@ impl Widgets {
         let Some(value) = value.filter(|&value| value != color.draft.current()) else {
             return Ok(None);
         };
-        let change = color.draft.apply(ColorEdit::Pick(value));
+        let change = color.edit(ColorEdit::Pick(value));
         // Keep the user's spelling and caret until they apply, cancel, or use another control.
         color.sync_visual(scene, self)?;
         Ok(Some(PickerChange::Color(change)))

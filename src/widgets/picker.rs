@@ -9,6 +9,8 @@ use crate::{
 
 #[cfg(feature = "text-widgets")]
 mod hex;
+#[cfg(feature = "text-widgets")]
+mod hsv;
 
 /// A picker to mount. Dates and times are civil values, not instants.
 /// Color palettes are optional and may contain up to 12 named RGBA entries.
@@ -26,6 +28,12 @@ pub enum PickerSpec<'a> {
     /// An RGBA picker with a `#RRGGBB` / `#RRGGBBAA` editor for the draft.
     #[cfg(feature = "text-widgets")]
     ColorWithHex {
+        value: Rgba,
+        palette: &'a [(&'a str, Rgba)],
+    },
+    /// An RGBA picker with Hex input, a saturation/value plane and HSV controls.
+    #[cfg(feature = "text-widgets")]
+    ColorStudio {
         value: Rgba,
         palette: &'a [(&'a str, Rgba)],
     },
@@ -72,6 +80,10 @@ pub(super) enum Part {
     Palette(Rgba),
     #[cfg(feature = "text-widgets")]
     Hex,
+    #[cfg(feature = "text-widgets")]
+    Hsv(hsv::Axis),
+    #[cfg(feature = "text-widgets")]
+    HsvPlane,
     Apply,
     Cancel,
 }
@@ -105,9 +117,22 @@ struct Color {
     channels: Vec<(Control, ColorChannel)>,
     #[cfg(feature = "text-widgets")]
     hex: Option<hex::Hex>,
+    #[cfg(feature = "text-widgets")]
+    hsv: Option<hsv::Editor>,
 }
 
 impl Color {
+    fn edit(&mut self, edit: ColorEdit) -> ColorChange {
+        #[cfg(feature = "text-widgets")]
+        let before = self.draft.current();
+        let change = self.draft.apply(edit);
+        #[cfg(feature = "text-widgets")]
+        if let Some(hsv) = &mut self.hsv {
+            hsv.refresh(edit, before, self.draft.current());
+        }
+        change
+    }
+
     fn sync_visual(&self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
         widgets.set_swatch(scene, self.preview, self.draft.current())?;
         widgets.set_swatch(scene, self.saved, self.draft.committed())?;
@@ -117,6 +142,10 @@ impl Color {
                 control.id,
                 ControlAction::SetValue(i32::from(channel.value(self.draft.current()))),
             )?;
+        }
+        #[cfg(feature = "text-widgets")]
+        if let Some(hsv) = &self.hsv {
+            hsv.sync(scene, widgets)?;
         }
         Ok(())
     }
@@ -444,6 +473,7 @@ impl Builder<'_> {
         value: Rgba,
         palette: &[(&str, Rgba)],
         #[cfg(feature = "text-widgets")] with_hex: bool,
+        #[cfg(feature = "text-widgets")] with_hsv: bool,
     ) -> Result<Mounted, WidgetError> {
         let (preview, draft) = self.leaf(
             Widget::Swatch {
@@ -481,6 +511,26 @@ impl Builder<'_> {
         let early_actions = with_hex.then(|| self.color_actions()).transpose()?;
         #[cfg(feature = "text-widgets")]
         let hex_action_index = rows.len();
+        #[cfg(feature = "text-widgets")]
+        let studio_palette = with_hsv.then(|| self.color_palette(palette)).transpose()?;
+        #[cfg(feature = "text-widgets")]
+        if let Some(entries) = &studio_palette
+            && !entries.is_empty()
+        {
+            rows.push(LayoutNode::Grid {
+                children: entries,
+                columns: 2,
+                gap: 0,
+            });
+        }
+        #[cfg(feature = "text-widgets")]
+        let hsv = if with_hsv {
+            let (editor, leaves) = self.hsv(value)?;
+            rows.extend(leaves);
+            Some(editor)
+        } else {
+            None
+        };
         let mut channels = Vec::with_capacity(4);
         for (channel, label) in [
             (ColorChannel::Red, "Red"),
@@ -498,13 +548,14 @@ impl Builder<'_> {
             channels.push((control, channel));
             rows.push(leaf);
         }
-        let mut entries = Vec::with_capacity(palette.len());
-        for &(name, value) in palette {
-            entries.push(
-                self.control(Part::Palette(value), name, button(), 140, 27)?
-                    .1,
-            );
-        }
+        #[cfg(feature = "text-widgets")]
+        let entries = if with_hsv {
+            Vec::new()
+        } else {
+            self.color_palette(palette)?
+        };
+        #[cfg(not(feature = "text-widgets"))]
+        let entries = self.color_palette(palette)?;
         if !entries.is_empty() {
             rows.push(LayoutNode::Grid {
                 children: &entries,
@@ -543,12 +594,27 @@ impl Builder<'_> {
                 channels,
                 #[cfg(feature = "text-widgets")]
                 hex,
+                #[cfg(feature = "text-widgets")]
+                hsv,
             }),
             &LayoutNode::Column {
                 children: &rows,
                 gap: 3,
             },
         )
+    }
+
+    fn color_palette(
+        &mut self,
+        palette: &[(&str, Rgba)],
+    ) -> Result<Vec<LayoutNode<'static>>, WidgetError> {
+        palette
+            .iter()
+            .map(|&(name, value)| {
+                self.control(Part::Palette(value), name, button(), 140, 27)
+                    .map(|(_, leaf)| leaf)
+            })
+            .collect()
     }
 }
 
@@ -576,7 +642,9 @@ impl Widgets {
         let palette = match spec {
             PickerSpec::Color { palette, .. } => palette,
             #[cfg(feature = "text-widgets")]
-            PickerSpec::ColorWithHex { palette, .. } => palette,
+            PickerSpec::ColorWithHex { palette, .. } | PickerSpec::ColorStudio { palette, .. } => {
+                palette
+            }
             _ => &[],
         };
         if palette.len() > 12 {
@@ -607,9 +675,13 @@ impl Widgets {
                 palette,
                 #[cfg(feature = "text-widgets")]
                 false,
+                #[cfg(feature = "text-widgets")]
+                false,
             ),
             #[cfg(feature = "text-widgets")]
-            PickerSpec::ColorWithHex { value, palette } => build.color(value, palette, true),
+            PickerSpec::ColorWithHex { value, palette } => build.color(value, palette, true, false),
+            #[cfg(feature = "text-widgets")]
+            PickerSpec::ColorStudio { value, palette } => build.color(value, palette, true, true),
         };
         let parts = build.parts;
         let picker = match built.and_then(|picker| {
@@ -646,6 +718,38 @@ impl Widgets {
         })
     }
 
+    /// Update a color picker's draft without saving or enqueueing a message.
+    /// Returns `Some(Preview(..))` only when the straight RGBA draft changes.
+    pub fn preview_picker_color(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        value: Rgba,
+    ) -> Result<Option<ColorChange>, WidgetError> {
+        let mut picker = self
+            .pickers
+            .remove(&node)
+            .ok_or(WidgetError::UnknownNode { node })?;
+        let result = (|| {
+            if !picker.live(scene, node) {
+                return Err(WidgetError::UnknownNode { node });
+            }
+            let Model::Color(color) = &mut picker.model else {
+                return Err(WidgetError::IncompatibleProperty { node });
+            };
+            #[cfg(feature = "text-widgets")]
+            if color.hex.is_some_and(|hex| hex.composing(self)) {
+                return Err(WidgetError::Text(crate::text::TextError::CompositionActive));
+            }
+            let changed = color.draft.current() != value;
+            let change = color.edit(ColorEdit::Pick(value));
+            picker.sync(scene, self)?;
+            Ok(changed.then_some(change))
+        })();
+        self.pickers.insert(node, picker);
+        result
+    }
+
     /// Replace a value synchronously without emitting a user event. Resets a color draft.
     pub fn set_picker_value(
         &mut self,
@@ -676,6 +780,10 @@ impl Widgets {
                 }
                 (Model::Color(color), PickerValue::Color(value)) => {
                     color.draft = ColorDraft::new(value);
+                    #[cfg(feature = "text-widgets")]
+                    if let Some(hsv) = &mut color.hsv {
+                        hsv.reset(value);
+                    }
                     Ok(())
                 }
                 _ => Err(WidgetError::IncompatibleProperty { node }),
@@ -738,6 +846,17 @@ impl Widgets {
                         PickerChange::Time(value)
                     })
                 }
+                #[cfg(feature = "text-widgets")]
+                (Model::Color(color), part @ (Part::Hsv(_) | Part::HsvPlane), change) => {
+                    let before = color.draft.current();
+                    // This edit is already in HSV; don't round-trip from the quantized RGB.
+                    color
+                        .hsv
+                        .as_mut()
+                        .and_then(|hsv| hsv.apply(scene, self, part, change, before.alpha))
+                        .filter(|&value| value != before)
+                        .map(|value| PickerChange::Color(color.draft.apply(ColorEdit::Pick(value))))
+                }
                 (Model::Color(color), part, change) => {
                     let edit = match (part, change) {
                         (Part::Channel(channel), ControlChange::Value(value)) => {
@@ -753,7 +872,7 @@ impl Widgets {
                         _ => None,
                     };
                     let before = color.draft.current();
-                    edit.map(|edit| color.draft.apply(edit))
+                    edit.map(|edit| color.edit(edit))
                         .filter(|&change| change != ColorChange::Preview(before))
                         .map(PickerChange::Color)
                 }
@@ -786,6 +905,10 @@ impl Widgets {
                     if hex.read(self).is_none() {
                         return true;
                     }
+                }
+                #[cfg(feature = "text-widgets")]
+                if color.hsv.as_ref().is_some_and(hsv::Editor::dirty) {
+                    return true;
                 }
                 color.draft.current() != color.draft.committed()
             }

@@ -196,3 +196,68 @@ fn color_escape_restores_the_committed_color_and_emits_cancel_once() {
         ControlKind::Slider(range(255, 100))
     );
 }
+
+#[test]
+fn programmatic_color_preview_is_quiet_and_does_not_change_saved_color() {
+    let (mut scene, mut widgets) = setup();
+    let initial = Rgba {
+        red: 255,
+        alpha: 255,
+        ..TRANSPARENT
+    };
+    let sampled = Rgba {
+        red: 18,
+        green: 52,
+        blue: 86,
+        alpha: 128,
+    };
+    let picker = widgets
+        .mount_picker(
+            &mut scene,
+            None,
+            PickerSpec::Color {
+                value: initial,
+                palette: &[],
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        widgets
+            .preview_picker_color(&mut scene, picker.node, sampled)
+            .unwrap(),
+        Some(ColorChange::Preview(sampled))
+    );
+    assert_eq!(
+        widgets
+            .preview_picker_color(&mut scene, picker.node, sampled)
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        widgets.picker_value(&scene, picker.node),
+        Some(PickerValue::Color(initial))
+    );
+    assert_eq!(
+        widgets
+            .picker_event(
+                &mut scene,
+                picker.node,
+                Part::Apply,
+                ControlChange::Activated
+            )
+            .unwrap(),
+        Some(WidgetMessage::PickerChanged {
+            node: picker.node,
+            change: PickerChange::Color(ColorChange::Committed(sampled))
+        })
+    );
+    assert_eq!(
+        widgets.picker_value(&scene, picker.node),
+        Some(PickerValue::Color(sampled))
+    );
+    scene.remove(picker.node).unwrap();
+    assert!(matches!(
+        widgets.preview_picker_color(&mut scene, picker.node, initial),
+        Err(WidgetError::UnknownNode { .. })
+    ));
+}

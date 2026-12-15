@@ -61,17 +61,6 @@ fn drawing_pick_pan_and_palette_commit_cancel_reach_the_real_panel() {
         [Texel { x: 11, y: 9 }, Texel { x: 8, y: 9 }]
     );
 
-    // The compact Drawing pane scrolls once the Hex editor is added.
-    app.frame
-        .resize(
-            ExtentPx {
-                width: 533,
-                height: 535,
-            },
-            1.25,
-        )
-        .unwrap();
-
     let color = |app: &mut Gallery, label| {
         app.nodes()
             .into_iter()
@@ -84,6 +73,9 @@ fn drawing_pick_pan_and_palette_commit_cancel_reach_the_real_panel() {
     let ember = "#C55D3DFF";
     let mist = "#96C9FF80";
     assert_eq!(color(&mut app, "Saved"), ember);
+    assert_eq!(color(&mut app, "Draft"), "#FFCD81FF"); // Lantern source, not the checkerboard.
+    app.click(Role::Button, "Cancel");
+    assert_eq!(color(&mut app, "Draft"), ember);
     app.click(Role::Button, "Mist");
     assert_eq!(color(&mut app, "Draft"), mist);
     assert_eq!(color(&mut app, "Saved"), ember);
@@ -95,6 +87,24 @@ fn drawing_pick_pan_and_palette_commit_cancel_reach_the_real_panel() {
     app.click(Role::Button, "Cancel");
     assert_eq!(color(&mut app, "Draft"), mist);
     assert_eq!(color(&mut app, "Saved"), mist);
+    let palette = app.bounds("Mist");
+    app.send(Input::PointerMoved {
+        position: PointPx {
+            x: ((palette.x0 + palette.x1) / 2.) as i32,
+            y: ((palette.y0 + palette.y1) / 2.) as i32,
+        },
+    });
+    app.send(Input::Scroll {
+        delta_x_px: 0,
+        delta_y_px: 600,
+    });
+    assert!(
+        app.nodes()
+            .iter()
+            .any(|node| node.scroll_y().is_some_and(|y| y > 0.)),
+        "wheel must scroll the color pane"
+    );
+    app.capture("drawing-rgba-after-scroll");
     for (channel, expected) in [
         ("Red", 150.),
         ("Green", 201.),
@@ -108,6 +118,50 @@ fn drawing_pick_pan_and_palette_commit_cancel_reach_the_real_panel() {
             .and_then(|n| n.numeric_value());
         assert_eq!(value, Some(expected), "{channel}");
     }
+}
+
+#[test]
+fn studio_plane_and_keyboard_keep_alpha_and_synchronize_the_hex_draft() {
+    use pixelui::input::Key;
+    let mut app = Gallery::observing(|event| {
+        assert!(
+            !matches!(event, DesktopEvent::Widget(WidgetMessage::Custom { .. })),
+            "private plane event leaked"
+        );
+    });
+    app.frame
+        .resize(
+            ExtentPx {
+                width: 920,
+                height: 680,
+            },
+            1.,
+        )
+        .unwrap();
+    app.click(Role::Tab, "Drawing");
+    app.click(Role::Button, "Mist");
+    let plane = app.bounds("Saturation and value plane");
+    app.click_at(PointPx {
+        x: plane.x0 as i32,
+        y: plane.y0 as i32,
+    });
+    let value = |app: &mut Gallery, role, label: &str| {
+        app.nodes()
+            .into_iter()
+            .find(|node| node.role() == role && node.label() == Some(label))
+            .and_then(|node| node.value().map(str::to_owned))
+            .unwrap()
+    };
+    assert_eq!(value(&mut app, Role::TextInput, "Hex"), "#FFFFFF80");
+    assert_eq!(value(&mut app, Role::ColorWell, "Draft"), "#FFFFFF80");
+    assert_eq!(value(&mut app, Role::ColorWell, "Saved"), "#C55D3DFF");
+    app.press(Key::Right);
+    let next = value(&mut app, Role::ColorWell, "Draft");
+    assert_ne!(next, "#FFFFFF80");
+    assert!(next.ends_with("80"));
+    assert_eq!(value(&mut app, Role::TextInput, "Hex"), next);
+    app.click(Role::Button, "Apply");
+    assert_eq!(value(&mut app, Role::ColorWell, "Saved"), next);
 }
 
 #[test]
