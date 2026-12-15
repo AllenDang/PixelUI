@@ -1577,7 +1577,6 @@ dependencies = [
  "arboard",
  "bytemuck",
  "cosmic-text",
- "pixelui-pango-text",
  "raw-window-handle",
  "rfd",
  "rustix 1.1.6",
@@ -1603,10 +1602,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
 ]
-
-[[package]]
-name = "pixelui-pango-text"
-version = "0.1.0"
 
 [[package]]
 name = "pkg-config"

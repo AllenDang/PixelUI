@@ -1573,7 +1573,6 @@ dependencies = [
  "objc2 0.5.3",
  "objc2-app-kit 0.2.2",
  "objc2-foundation 0.2.2",
- "pixelui-core-text",
  "pixelui-font-zh-hans",
  "raw-window-handle",
  "rfd",
@@ -1585,10 +1584,6 @@ dependencies = [
  "wayland-client",
  "winit",
 ]
-
-[[package]]
-name = "pixelui-core-text"
-version = "0.1.0"
 
 [[package]]
 name = "pixelui-example-probes"

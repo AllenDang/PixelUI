@@ -80,7 +80,7 @@ Development coverage and size attribution are tracked in the [C01 component mani
 
 ## GATES
 
-Sequential. Each status is `NOT_RUN | PASS | FAIL | BLOCKED`; a later stage may be prototyped but not accepted before prerequisites pass. Tests must distinguish current evidence from targets. Before marking a stage `PASS`, place a reproducible record in `docs/evidence/<stage>.md`: build SHA/hash, commands/flags, test IDs/results, matrix/configs, artifacts or links, and outstanding limitations. For each stage rerun automated tests from earlier stages; rerun affected real-platform rows and performance measurements, and rerun **all** required rows and budgets for S6. Keep runtime source, tests, and docs changes reviewable separately. No release inference from CI for a desktop-service path CI did not exercise.
+Sequential. Each status is `NOT_RUN | PASS | FAIL | BLOCKED`; a later stage may be prototyped but not accepted before prerequisites pass. Tests must distinguish current evidence from targets. Before marking a stage `PASS`, attach a reproducible report to the relevant CI run or release candidate: build SHA/hash, commands/flags, test IDs/results, matrix/configs, artifacts or links, and outstanding limitations. For each stage rerun automated tests from earlier stages; rerun affected real-platform rows and performance measurements, and rerun **all** required rows and budgets for S6. Keep runtime source, tests, and docs changes reviewable separately. No release inference from CI for a desktop-service path CI did not exercise.
 
 | Stage | Ship in the stage | Pass / stop condition |
 |---|---|---|

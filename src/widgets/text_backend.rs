@@ -1,31 +1,6 @@
 //! Private CPU text boundary. The widgets keep UTF-8 projection and interaction state.
 
-#[cfg(not(all(
-    not(feature = "pixel-font-zh-hans"),
-    any(
-        all(target_os = "macos", feature = "macos-native-text-experiment"),
-        all(
-            target_os = "linux",
-            target_env = "gnu",
-            feature = "linux-native-text-experiment"
-        )
-    )
-)))]
 #[path = "text_backend/cosmic.rs"]
-mod engine;
-
-#[cfg(all(
-    not(feature = "pixel-font-zh-hans"),
-    any(
-        all(target_os = "macos", feature = "macos-native-text-experiment"),
-        all(
-            target_os = "linux",
-            target_env = "gnu",
-            feature = "linux-native-text-experiment"
-        )
-    )
-))]
-#[path = "text_backend/native.rs"]
 mod engine;
 
 #[cfg(feature = "text-widgets")]

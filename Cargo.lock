@@ -1573,9 +1573,7 @@ dependencies = [
  "objc2 0.5.3",
  "objc2-app-kit 0.2.2",
  "objc2-foundation 0.2.2",
- "pixelui-core-text",
  "pixelui-font-zh-hans",
- "pixelui-pango-text",
  "raw-window-handle",
  "rfd",
  "rustix 1.1.6",
@@ -1588,15 +1586,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pixelui-core-text"
-version = "0.1.0"
-
-[[package]]
 name = "pixelui-font-zh-hans"
-version = "0.1.0"
-
-[[package]]
-name = "pixelui-pango-text"
 version = "0.1.0"
 
 [[package]]

@@ -18,7 +18,7 @@ class ExampleProbeTests(unittest.TestCase):
             "gallery": "examples/gallery.rs",
             "quick_notes": "examples/quick_notes.rs",
         })
-        self.assertIn("/tools/example-probes/", root["package"]["exclude"])
+        self.assertTrue({"/.github/", "/crates/", "/tests/", "/tools/"} <= set(root["package"]["exclude"]))
         self.assertEqual({p.name for p in (ROOT / "examples").glob("*.rs")}, {
             "minimal.rs", "gallery.rs", "quick_notes.rs",
         })

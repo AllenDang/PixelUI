@@ -6,20 +6,7 @@ use bytemuck::{Pod, TransparentWrapper, Zeroable, cast_slice, cast_slice_mut};
 
 use crate::scene::{RectPx, Rgba};
 
-#[cfg(all(
-    feature = "widgets",
-    not(all(
-        not(feature = "pixel-font-zh-hans"),
-        any(
-            all(target_os = "macos", feature = "macos-native-text-experiment"),
-            all(
-                target_os = "linux",
-                target_env = "gnu",
-                feature = "linux-native-text-experiment"
-            )
-        )
-    ))
-))]
+#[cfg(feature = "widgets")]
 pub(crate) mod glyphs;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -388,57 +375,6 @@ impl<'a> Canvas<'a> {
                         *dest = pixel.over(*dest);
                     }
                 }
-            }
-        }
-    }
-
-    #[cfg(all(
-        not(feature = "pixel-font-zh-hans"),
-        any(
-            all(target_os = "macos", feature = "macos-native-text-experiment"),
-            all(
-                target_os = "linux",
-                target_env = "gnu",
-                feature = "linux-native-text-experiment"
-            )
-        )
-    ))]
-    pub(crate) fn composite_text_tile(
-        &mut self,
-        tile: RectPx,
-        bytes: &[u8],
-        stride: usize,
-        [r, g, b, a]: [usize; 4],
-    ) {
-        let Some(area) = self.layout.bounds.intersect(tile) else {
-            return;
-        };
-        let width = tile.right.abs_diff(tile.left) as usize;
-        let rows = tile.bottom.abs_diff(tile.top) as usize;
-        if width.checked_mul(4).is_none_or(|bytes| bytes > stride)
-            || rows
-                .checked_mul(stride)
-                .is_none_or(|length| length > bytes.len())
-        {
-            return;
-        }
-        let left = area.left.abs_diff(tile.left) as usize * 4;
-        let drawn = area.right.abs_diff(area.left) as usize * 4;
-        for y in area.top..area.bottom {
-            let start = y.abs_diff(tile.top) as usize * stride + left;
-            let source = bytes[start..start + drawn].chunks_exact(4);
-            for (dest, pixel) in self.pixels[self.layout.span(y, area)]
-                .iter_mut()
-                .zip(source)
-            {
-                let alpha = pixel[a];
-                *dest = Pixel::premultiplied([
-                    pixel[r].min(alpha),
-                    pixel[g].min(alpha),
-                    pixel[b].min(alpha),
-                    alpha,
-                ])
-                .over(*dest);
             }
         }
     }

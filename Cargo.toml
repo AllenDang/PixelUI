@@ -3,8 +3,12 @@ name = "pixelui"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
+description = "A CPU-rendered Rust desktop UI toolkit for pixel art tools and AI-generated interfaces"
+license = "MIT"
+readme = "README.md"
 autoexamples = false
-exclude = ["/crates/pixelui-font-zh-hans/", "/tools/example-probes/"]
+# Keep CI, fixtures, and private tooling in the repository, not the published crate.
+exclude = ["/.github/", "/crates/", "/tests/", "/tools/"]
 
 [workspace]
 # Keep the resource out of ordinary workspace builds as well as the core .crate archive.
@@ -21,12 +25,9 @@ desktop-services = ["widgets", "text-edit", "dep:arboard", "dep:raw-window-handl
 accessibility = ["widgets", "dep:accesskit", "dep:accesskit_winit"]
 pixel-font-zh-hans = ["widgets", "dep:pixelui-font-zh-hans", "dep:unicode-script"]
 perf-tools = ["text-widgets", "desktop-services", "accessibility"]
-# Compile-time comparison only; the normal Gallery still uses cosmic-text.
-macos-native-text-experiment = ["widgets", "dep:pixelui-core-text"]
-linux-native-text-experiment = ["widgets", "dep:pixelui-pango-text"]
-# Internal adapter comparison; it does not select a window backend for the normal Gallery.
-linux-native-shell-experiment = ["text-widgets", "linux-native-text-experiment"]
-macos-native-shell-experiment = ["macos-native-text-experiment", "text-widgets", "appkit-client", "desktop-services", "accessibility", "dep:accesskit_macos", "dep:block2", "objc2-app-kit/NSGraphicsContext", "objc2-app-kit/NSTrackingArea", "objc2-app-kit/NSDragging", "objc2-app-kit/NSPasteboard", "objc2-app-kit/NSPasteboardItem", "objc2-app-kit/NSOpenPanel", "objc2-app-kit/NSSavePanel", "objc2-app-kit/NSPanel", "objc2-app-kit/block2", "objc2-foundation/NSDate", "objc2-foundation/NSRunLoop", "objc2-foundation/NSURL"]
+# Internal shell comparisons do not select a different shaping engine.
+linux-native-shell-experiment = ["text-widgets"]
+macos-native-shell-experiment = ["text-widgets", "appkit-client", "desktop-services", "accessibility", "dep:accesskit_macos", "dep:block2", "objc2-app-kit/NSGraphicsContext", "objc2-app-kit/NSTrackingArea", "objc2-app-kit/NSDragging", "objc2-app-kit/NSPasteboard", "objc2-app-kit/NSPasteboardItem", "objc2-app-kit/NSOpenPanel", "objc2-app-kit/NSSavePanel", "objc2-app-kit/NSPanel", "objc2-app-kit/block2", "objc2-foundation/NSDate", "objc2-foundation/NSRunLoop", "objc2-foundation/NSURL"]
 
 [dependencies]
 bytemuck = { version = "1.25.2", features = ["derive"] }
@@ -53,11 +54,7 @@ wayland-client = { version = "0.31.15", optional = true, features = ["system", "
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 rustix = { version = "1.1.6", features = ["net"] }
 
-[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
-pixelui-pango-text = { version = "0.1.0", path = "crates/pixelui-pango-text", optional = true, features = ["enabled"] }
-
 [target.'cfg(target_os = "macos")'.dependencies]
-pixelui-core-text = { version = "0.1.0", path = "crates/pixelui-core-text", optional = true }
 accesskit_macos = { version = "0.27.3", optional = true }
 block2 = { version = "0.5.1", optional = true }
 objc2 = { version = "0.5.3", optional = true }

@@ -32,7 +32,7 @@ for backend in x11 wayland; do
 done
 ```
 
-A successful run compares the entire edit sequence, including one whole Unicode commit and one undo per field, an in-place Escape that makes no edit, and no duplicate insertion. The Wayland capture separately provides actual preedit/commit packets and the surface-local cursor rectangles. See [S4 evidence](../../docs/evidence/S4.md) for the observed package versions and limits. An engine listing, changed global engine, or successful launch is not a tested commit.
+A successful run compares the entire edit sequence, including one whole Unicode commit and one undo per field, an in-place Escape that makes no edit, and no duplicate insertion. The Wayland capture separately provides actual preedit/commit packets and the surface-local cursor rectangles. An engine listing, changed global engine, or successful launch is not a tested commit.
 
 ### Mozc in the same native sessions
 

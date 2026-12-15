@@ -47,7 +47,7 @@ dbus-run-session -- /usr/bin/python3 tools/linux_native_xim_smoke.py "$gallery" 
   --log-dir target/gallery-size/xim-private-keys
 ```
 
-The control Search field must exercise both XIM key entry points. Password must update its mask without either call, then restore it on Backspace and remain absent from external AT-SPI text. See [X11 XIM evidence](../../docs/evidence/S4.md#native-x11-xim-on-the-actual-gallery).
+The control Search field must exercise both XIM key entry points. Password must update its mask without either call, then restore it on Backspace and remain absent from external AT-SPI text.
 
 To test Ctrl+A/V/C/X in the real Search editor, add `--clipboard-shortcuts` to the XIM Gallery run (`xclip` required) or to the real-Fcitx5 Wayland Gallery run below (`wl-copy`/`wl-paste` required). Independent clipboard owners seed and read exact Unicode; one undo must restore the cut. The service-button smoke alone does not cover these key routes.
 The Wayland variant queues Cut with both a following keystroke and a following Paste. It checks the clipboard contents, final document, and that the Cut press serial is used rather than a later key's serial. It also queues two Search submissions in the same display batch and checks that both callbacks ran. X11 holds Return, then presses it again; only the fresh presses submit. Both native variants verify that Escape clears an idle query.
@@ -64,7 +64,7 @@ dbus-run-session -- python3 tools/linux_native_wayland_ime_smoke.py "$probe" \
 
 This verifies real preedit and commit batches, focus switch and Escape cancellation, one undo per commit, and compositor-issued close. The surrounding-text deletion checks are deterministic unit tests, not a positive real-engine deletion case. The fixture exposes no text field layout or candidate anchoring guarantee.
 
-`widget-probe` adds `x11-widget` and `wayland-widget`, which use the production `TextField`, caret geometry and CPU painter through the experimental frame adapter. Install the distro Pango/Cairo libraries and CJK fallback fonts in addition to the smoke dependencies above.
+`widget-probe` adds `x11-widget` and `wayland-widget`, which use the production `TextField`, caret geometry and CPU painter through the experimental frame adapter. Install CJK fallback fonts in addition to the smoke dependencies above.
 
 ```sh
 cargo build --locked --release --manifest-path "$manifest" --features widget-probe
@@ -92,7 +92,7 @@ dbus-run-session -- python3 tools/linux_native_wayland_ime_smoke.py "$probe" \
 
 To test the actual Gallery, pass its GIO binary in place of `$probe` and add `--gallery`. That variant reads the committed search document via external AT-SPI, including after the deliberately invalid delete and undo. It also verifies Wayland deactivates and exports no context on password focus. Run these tests as a non-root user. The peer verifies the protocol against real retained fields, not shipping-engine reconversion or sensitive-input IME support.
 
-To probe a late submission from the input method's previous activation, add `--probe-ime-restart` alongside `--replacement-peer`. It compares Search → Password → Search with a fresh Unicode commit. On Sway 1.7 this reports the known retagged old composition and exits nonzero; on Sway 1.10.1 the late text is suppressed and the fresh control succeeds. Run separately without `--replacement-peer` to drive Fcitx5 Pinyin and verify ordinary restart behavior. See [S4 attribution and limits](../../docs/evidence/S4.md#late-wayland-composition-after-re-enabling-search).
+To probe a late submission from the input method's previous activation, add `--probe-ime-restart` alongside `--replacement-peer`. It compares Search → Password → Search with a fresh Unicode commit. Run separately without `--replacement-peer` to drive Fcitx5 Pinyin and verify ordinary restart behavior.
 
 ## Real Gallery factories (diagnostic)
 
@@ -162,11 +162,11 @@ The separately compiled consumer is driven by external AT-SPI under Xvfb X11 and
 
 ### GIO file chooser comparison
 
-Add `gallery-gio-chooser-probe` to the two features above for a same-factory Gallery using the system GIO portal transport instead of `rfd`. Keep `libglib2.0-dev`, a working portal/backend, and `zenity` for the fallback. Run `dbus-run-session -- /usr/bin/python3 tools/linux_gio_chooser_smoke.py --native-zenity` from the repo root for the isolated transport and Xvfb fallback checks; the `gallery_portal_{x11,wayland}_smoke.py` scripts use actual GTK portals. See [desktop-service evidence](../../docs/evidence/S5.md) for coverage. This is not a default backend or qualification.
+Add `gallery-gio-chooser-probe` to the two features above for a same-factory Gallery using the system GIO portal transport instead of `rfd`. Keep `libglib2.0-dev`, a working portal/backend, and `zenity` for the fallback. Run `dbus-run-session -- /usr/bin/python3 tools/linux_gio_chooser_smoke.py --native-zenity` from the repo root for the isolated transport and Xvfb fallback checks; the `gallery_portal_{x11,wayland}_smoke.py` scripts use actual GTK portals. This is not a default backend or qualification.
 
 ### Native fractional-scale comparison
 
-Add `gallery-fractional-probe` to the fixture-free Gallery build to enable `wp_fractional_scale_v1` with `wp_viewporter`. Without both globals the private shell keeps its integer buffer path. On a non-root nested Sway with those protocols and Fcitx5 Pinyin installed, run `dbus-run-session -- /usr/bin/python3 tools/linux_native_wayland_ime_smoke.py BINARY --gallery --resize-fractional --native-fractional --log-dir LOGS`. The smoke correlates the exact Text forms surface, preferred scale, viewport, committed SHM size and candidate rectangle. Omit `--native-fractional` when checking the integer fallback on an older compositor. See [text and scale evidence](../../docs/evidence/S4.md).
+Add `gallery-fractional-probe` to the fixture-free Gallery build to enable `wp_fractional_scale_v1` with `wp_viewporter`. Without both globals the private shell keeps its integer buffer path. On a non-root nested Sway with those protocols and Fcitx5 Pinyin installed, run `dbus-run-session -- /usr/bin/python3 tools/linux_native_wayland_ime_smoke.py BINARY --gallery --resize-fractional --native-fractional --log-dir LOGS`. The smoke correlates the exact Text forms surface, preferred scale, viewport, committed SHM size and candidate rectangle. Omit `--native-fractional` when checking the integer fallback on an older compositor.
 
 ### Wayland registry, window and transfer traces
 

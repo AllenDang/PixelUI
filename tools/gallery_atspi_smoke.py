@@ -97,14 +97,12 @@ def exercise(
     calendar_reopens=1,
     check_table=False,
     check_outline=False,
-    trace_alloc=None,
     check_x11_wheel=False,
     wheel_retires_path=False,
     check_x11_move=False,
     check_table_keyboard=False,
 ):
-    app_env = env if trace_alloc is None else dict(env, LD_PRELOAD=str(trace_alloc))
-    with subprocess.Popen([binary], env=app_env) as gallery:
+    with subprocess.Popen([binary], env=env) as gallery:
         try:
             original = wait_window(gallery, "PixelUI — Gallery", env)
 
@@ -796,11 +794,6 @@ def main():
         action="store_true",
         help="Exercise native outline keys and external AX visibility",
     )
-    parser.add_argument(
-        "--trace-alloc",
-        type=Path,
-        help="preload the local glibc allocation counter in the Gallery only",
-    )
     args = parser.parse_args()
     if not 1 <= args.calendar_reopens <= 64:
         parser.error("--calendar-reopens must be in 1..64")
@@ -839,7 +832,6 @@ def main():
                 args.calendar_reopens,
                 args.table,
                 args.outline,
-                args.trace_alloc.resolve(strict=True) if args.trace_alloc else None,
                 check_x11_wheel=args.x11_wheel,
                 wheel_retires_path=args.wheel_retires_path,
                 check_x11_move=args.x11_move,

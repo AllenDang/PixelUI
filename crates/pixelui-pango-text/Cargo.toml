@@ -1,9 +1,0 @@
-[package]
-name = "pixelui-pango-text"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.95"
-description = "Static Rust boundary for experimental Linux Pango/Cairo CPU text"
-
-[features]
-enabled = []

@@ -23,9 +23,6 @@ jobs:
             xvfb xauth x11-utils xdotool weston libxkbcommon0 libxkbcommon-x11-0 \
             libwayland-client0 libx11-6 libx11-xcb1 libxcb-shm0 libxcb-render0 \
             libxcursor1 libxi6 libxrandr2 libxfixes3
-      - name: Install native text experiment build dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get install -y --no-install-recommends pkg-config libpango1.0-dev
       - name: Verify native build and tests
         run: |
           rustc -Vv
@@ -47,15 +44,15 @@ jobs:
           cargo fmt --all --check --manifest-path tools/example-probes/Cargo.toml
           cargo clippy --locked --manifest-path tools/example-probes/Cargo.toml --target-dir target --all-targets --all-features -- -D warnings
           cargo test --locked --manifest-path tools/example-probes/Cargo.toml --target-dir target --all-features --bins
-      # --all-features enables the optional pixel font, which selects cosmic-text.
-      - name: Lint Core Text without the optional pixel font
+      # Also test the opt-in shell without the separately packaged font.
+      - name: Check the AppKit shell without the optional pixel font
         if: runner.os == 'macOS'
         run: |
           cargo clippy --workspace --all-targets --locked --features text-widgets,desktop-services,accessibility,macos-native-shell-experiment -- -D warnings
           cargo clippy --locked --manifest-path tools/example-probes/Cargo.toml --target-dir target --features macos-native-shell-experiment --bin gallery_appkit_experiment -- -D warnings
           cargo test --locked --features macos-native-shell-experiment --test gallery_tabs
           cargo test --locked --features accessibility,macos-native-shell-experiment --test custom_primitive_offscreen
-      - name: Lint Pango without the optional pixel font
+      - name: Check the Linux shell without the optional pixel font
         if: runner.os == 'Linux'
         run: |
           cargo clippy --workspace --all-targets --locked --features text-widgets,desktop-services,accessibility,linux-native-shell-experiment -- -D warnings

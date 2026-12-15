@@ -1,9 +1,0 @@
-[package]
-name = "pixelui-core-text"
-version = "0.1.0"
-edition = "2024"
-rust-version = "1.95"
-description = "Statically linked macOS CPU typesetting boundary for pixelui"
-
-[lib]
-path = "src/lib.rs"

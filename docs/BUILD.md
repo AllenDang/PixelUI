@@ -2,6 +2,8 @@
 
 The public examples are the **minimal native window**, a small **Quick Notes** app, and the **complete Gallery**. See the [implementation contract](IMPLEMENTATION_SPEC.md) for the v1 gates; local staging is not a release.
 
+These instructions assume a repository checkout. The crates.io package includes the public examples and GBNF, but not the repository's CI, integration tests, or development tools.
+
 The [AI-first API design review](AI_API_DESIGN.md) tracks whether ordinary Rust consumers can implement the intended behavior, separately from the grammar's generation checks.
 
 ## Policy
@@ -21,7 +23,7 @@ cargo build --release --locked
 cargo run --locked --release --example minimal
 ```
 
-The [strict warnings matrix](evidence/Warnings.md) also covers the full Gallery, all features, font-off native text, and standalone platform probes. Run the applicable cells when changing feature-gated code; `--all-features` alone does not select every backend.
+The [CI workflow](../.github/workflows/verification.yml) also checks the full Gallery, all features, and standalone platform probes. Run the applicable checks when changing feature-gated code.
 
 The minimal example opens a 640×400 logical-pixel window and runs until it is closed. There is no in-app test mode. The external package runner observes the default binary for up to 20 s and terminates its own child process. It checks native window visibility on macOS/Win32/X11 and actual top-level buffer submission in the Wayland trace. Visibility is not a pixel-correctness assertion.
 
@@ -108,11 +110,11 @@ python3 tools/gbnf_public_api.py merge target/api-{macos,linux,windows}.json --o
 python3 tools/pixelui_grammar.py --reference target/api-reference.txt --write
 ```
 
-For starter, composition rule or recipe edits without API changes, run `python3 tools/pixelui_grammar.py --write`. The 96 KiB guard applies to the whole file. See [A06 verification](evidence/A06.md) for the separate model trial and runtime scope. Neither the grammar nor any of its tools is a runtime dependency.
+For starter, composition rule or recipe edits without API changes, run `python3 tools/pixelui_grammar.py --write`. The 96 KiB guard applies to the whole file. Neither the grammar nor any of its tools is a runtime dependency.
 
 ## Internal probes and legacy fixtures
 
-Stage-specific consumers (such as `native_ime_probe`, `retained_scene`, the standalone panel launchers, and the private AppKit comparison) live in the unpublished [`tools/example-probes`](../tools/example-probes/README.md) package. Its README gives their `--bin` commands and explains how to reproduce older evidence. The default `cargo run` still opens the native seed; with `--features widgets` it still opens the Cinder Desk workbench.
+Stage-specific consumers (such as `native_ime_probe`, `retained_scene`, the standalone panel launchers, and the private AppKit comparison) live in the unpublished [`tools/example-probes`](../tools/example-probes/README.md) package. Its README gives their `--bin` commands. The default `cargo run` still opens the native seed; with `--features widgets` it still opens the Cinder Desk workbench.
 
 Run `python3 tools/check_headless_probes.py` to check the standalone panel sources and run the window-free Rust probes. These check runtime/model behavior independently of the grammar; they do not launch any of the native panel apps.
 
@@ -128,9 +130,21 @@ Without `pixel-font-zh-hans`, the built-in 5×7 glyphs cover Latin UI lettering 
 
 `pixel-font-zh-hans` implies `widgets`; neither `widgets` nor the default build implies it. With the feature on, pixel-themed labels containing Latin or Han characters, including ASCII-only English and numbers, prefer the same Fusion Pixel 12px proportional `zh-Hans` face. Missing glyphs can use system faces. This setting is intended for Simplified Chinese UI; a Han character alone does not identify its language. It does not change editable text, native IME, or OS chrome.
 
-The dependency-free [resource crate](../crates/pixelui-font-zh-hans/README.md) holds the only bundled face and its OFL notices. The core source archive and feature-off binaries omit the font. Include the resource crate's `OFL.txt` and `LICENSES/` in font-enabled binary distributions. For a future registry release, make the resource crate available before packaging `pixelui`; neither has been uploaded. See [size and rendered comparison](evidence/S3.md#optional-simplified-chinese-pixel-font).
+The dependency-free [resource crate](../crates/pixelui-font-zh-hans/README.md) holds the only bundled face and its OFL notices. The core source archive and feature-off binaries omit the font. Include the resource crate's `OFL.txt` and `LICENSES/` in font-enabled binary distributions. For a registry release, publish the resource crate before `pixelui`.
 
-The two opt-in native text backends also use versioned first-party crates, `pixelui-core-text` and `pixelui-pango-text`. A future source release needs all three first-party dependencies available to the normalized manifest before the root crate can be verified. Check that graph with a disposable local registry at S6; a path build or package file listing does not verify it. No remote registry upload is part of the local validation.
+### Publish the crates
+
+Use a clean checkout and verify each package before uploading. The optional font is a versioned registry dependency, so publish it first even though the default build does not enable it:
+
+```sh
+cargo publish --dry-run --manifest-path crates/pixelui-font-zh-hans/Cargo.toml
+cargo publish --manifest-path crates/pixelui-font-zh-hans/Cargo.toml
+# Wait until the font version is available in the crates.io index.
+cargo publish --dry-run --locked -p pixelui
+cargo publish --locked -p pixelui
+```
+
+To dry-run both packages before the font is on crates.io, use a disposable checkout. In its root `[workspace]`, replace `exclude = ["crates/pixelui-font-zh-hans"]` with `members = ["crates/pixelui-font-zh-hans"]`, then run `cargo publish --dry-run --workspace --all-features --locked --allow-dirty`. Do not commit that workspace change.
 
 ## Run the complete Gallery
 
@@ -142,7 +156,7 @@ Six tabs group the 12 component sections. Each page fills its available width an
 
 The **Layout** tab compares `Row`, `Column`, `Strip`, `Grid`, `Flow`, `Layer`, and `Split` using visible `Leaf` boxes. Shrink the window to see `Flow` wrap while `Grid` keeps its column count, compare the `Strip` widths, toggle the front layer, or drag the split divider. Click a tab or focus it with Tab and press Enter.
 
-The shared implementations live in [`examples/panels/`](../examples/panels/). `python3 tools/gallery_source.py` still emits the tabbed Gallery as one Rust file independently of the GBNF. Append `,pixel-font-zh-hans` for the optional face. Native IME and desktop-service limits are unchanged. [Earlier Gallery evidence](evidence/Gallery.md) used the multi-window launcher, now the private `gallery_windows` probe.
+The shared implementations live in [`examples/panels/`](../examples/panels/). `python3 tools/gallery_source.py` emits the tabbed Gallery as one Rust file independently of the GBNF. Append `,pixel-font-zh-hans` for the optional face. The multi-window launcher is the private `gallery_windows` probe.
 
 ## Reproduce `pan-v1` and the Q01 size comparison
 
@@ -161,7 +175,7 @@ python3 tools/runtime_sizes.py
 
 `oracle` is an offscreen correctness diagnostic. A native `measure` or `idle` run first verifies all 120 states inside the real window. Keep it focused, fully visible, and on a suitable display; the runner does not shrink the client area or continue timing if the diagnostic window loses focus. Use `4k` for an exact 3840×2160 native client when that display mode is available. `pan_v1.py` currently samples macOS/Linux processes; the Rust probe emits raw native timing on all backends. Repeat timed runs three times for each qualifying session and size; this does not establish the hardware/session requirement by itself.
 
-See [the fixture pin, measurements, and unpassed gates](evidence/Performance.md). `runtime_sizes.py` builds the complete Gallery by default and writes local comparison ZIPs and separate feature/import reports under `target/q01/gallery/`. Add `--example text_editing` to repeat the older editor-preview comparison, or `--offline` to require a populated Cargo cache. Neither set is a distributed v1 package; check the import report for required runtimes outside the archive.
+`runtime_sizes.py` builds the complete Gallery by default and writes local comparison ZIPs and separate feature/import reports under `target/q01/gallery/`. Add `--example text_editing` to measure the editor preview, or `--offline` to require a populated Cargo cache. These are local fixtures, not distributed packages; check the import report for required runtimes outside the archive.
 
 ## External AppKit desktop checks
 
@@ -176,7 +190,7 @@ target/appkit-t4/appkit_t4 "$PWD/target/release-z/desktop_services" \
   "$PWD/target/release-z/text_editing"
 ```
 
-Requires permitted external AX and event posting in the current native session; it does not request permissions. Use a test clipboard the tool can snapshot and avoid other clipboard activity during the test. The probe covers exact Unicode round-trip and native Cancel. Positive Open/Save and file dragging require separate cases; see [S5 evidence](evidence/S5.md#appkit-external-t4-follow-up).
+Requires permitted external AX and event posting in the current native session; it does not request permissions. Use a test clipboard the tool can snapshot and avoid other clipboard activity during the test. The probe covers exact Unicode round-trip and native Cancel. Positive Open/Save and file dragging require separate cases.
 
 ### Opt-in AppKit startup comparison
 
@@ -184,4 +198,4 @@ Build `gallery_appkit_experiment` from the [private probe manifest](../tools/exa
 
 The separate [AppKit runner harness](../tools/macos_appkit_runner/README.md) checks two mapped top-levels from outside the process. This does not certify input, accessibility, IME, file services, or interactive performance.
 
-For the same-source comparison, run `bash tools/macos_appkit_runner/build.sh target/appkit-runner-arm64`. It builds the unchanged Gallery as an independent consumer through the same public runner signature, with winit/Core Text and with AppKit. Separate fixtures check preflight, native close, and stale in-process AX on a retained view. See [the probe documentation](../tools/macos_appkit_runner/README.md). The probe does not change or certify the shipped runner.
+For the same-source comparison, run `bash tools/macos_appkit_runner/build.sh target/appkit-runner-arm64`. It builds the unchanged Gallery as an independent consumer through the same public runner signature on winit and AppKit. Both use the same text renderer. Separate fixtures check preflight, native close, and stale in-process AX on a retained view. See the [probe documentation](../tools/macos_appkit_runner/README.md).
