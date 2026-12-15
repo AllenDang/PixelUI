@@ -13,7 +13,7 @@ Use Rust 1.95 or later. Add [pixelui](https://crates.io/crates/pixelui) to your 
 
 ```toml
 [dependencies]
-pixelui = "0.1"
+pixelui = "0.2"
 ```
 
 Put this in `src/main.rs` and run `cargo run` on your desktop:
@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-This opens a native window without extra features. For widgets, enable `widgets`; for editable text and IME, use `pixelui = { version = "0.1", features = ["text-widgets"] }` instead. [Quick Notes](examples/quick_notes.rs) shows a complete app with editable text.
+This opens a native window without extra features. For widgets, enable `widgets`; for editable text and IME, use `pixelui = { version = "0.2", features = ["text-widgets"] }` instead. [Quick Notes](examples/quick_notes.rs) shows a complete app with editable text.
 
 ## Find the grammar in a Cargo project
 
