@@ -214,6 +214,9 @@ impl Widgets {
                     if let ControlFlow::Break(message) =
                         list.input(scene, context, &mut self.key_press, &mut self.list_press)
                     {
+                        #[cfg(feature = "text-widgets")]
+                        return self.select_list_message(scene, message);
+                        #[cfg(not(feature = "text-widgets"))]
                         return Ok(message);
                     }
                 }

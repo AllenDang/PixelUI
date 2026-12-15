@@ -86,6 +86,10 @@ mod text_field;
 pub use text_field::TextField;
 #[cfg(feature = "text-widgets")]
 pub(crate) use text_field::TextMotion;
+#[cfg(feature = "text-widgets")]
+mod select;
+#[cfg(feature = "text-widgets")]
+pub use select::{SelectOption, SelectSpec};
 mod toolbar;
 pub use toolbar::{ToolbarItem, ToolbarSpec};
 mod tooltip;
@@ -150,6 +154,10 @@ pub struct Widgets {
     disclosures: Metadata<ControlId, NodeId>,
     #[cfg(feature = "text-widgets")]
     text_action_guards: Metadata<NodeId, Vec<ControlId>>,
+    #[cfg(feature = "text-widgets")]
+    selects: Metadata<NodeId, select::Select>,
+    #[cfg(feature = "text-widgets")]
+    select_parts: Metadata<NodeId, (NodeId, select::Part)>,
     overlay: Option<NodeId>,
     overlay_layouts: Metadata<NodeId, overlay::OverlayLayout>,
     dialog_buttons: Metadata<NodeId, (NodeId, DialogOutcome)>,
@@ -202,6 +210,10 @@ impl Widgets {
             disclosures: Metadata::new(),
             #[cfg(feature = "text-widgets")]
             text_action_guards: Metadata::new(),
+            #[cfg(feature = "text-widgets")]
+            selects: Metadata::new(),
+            #[cfg(feature = "text-widgets")]
+            select_parts: Metadata::new(),
             overlay: None,
             overlay_layouts: Metadata::new(),
             dialog_buttons: Metadata::new(),

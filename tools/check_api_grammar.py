@@ -23,6 +23,7 @@ COMPOSITIONS = {
     "compose_custom": ("widgets",),
     "compose_palette": ("widgets",),
     "compose_pickers": ("widgets",),
+    "compose_select": TEXT_FEATURES,
     "compose_surface": (),
     "compose_ui_sender": ("widgets",),
 }

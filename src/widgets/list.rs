@@ -142,6 +142,11 @@ impl List {
         self.multiple.is_some()
     }
 
+    #[cfg(feature = "text-widgets")]
+    pub(super) fn item_count(&self) -> usize {
+        self.labels.len()
+    }
+
     pub(super) fn is_selected(&self, row: RowIndex) -> bool {
         self.multiple
             .as_ref()

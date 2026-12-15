@@ -327,6 +327,15 @@ impl WidgetPanel {
         key: Key,
         repeat: bool,
     ) -> bool {
+        if matches!(key, Key::Enter | Key::Escape)
+            && !repeat
+            && let Some(message) = self.widgets.select_query_key(scene, node, key)
+        {
+            if message.is_some() {
+                self.pending = message;
+            }
+            return true;
+        }
         let Some(field) = self
             .widgets
             .text_field_mut(node)
@@ -425,10 +434,11 @@ impl WidgetPanel {
         if let Some(editor) = self.widgets.text_editor(node)
             && editor.last_document_edit() != before
         {
-            self.pending = Some(WidgetMessage::TextChanged {
-                node,
-                revision: editor.revision(),
-            });
+            let revision = editor.revision();
+            if self.widgets.refresh_select_query(scene, node) {
+                return;
+            }
+            self.pending = Some(WidgetMessage::TextChanged { node, revision });
         }
     }
 
