@@ -99,6 +99,8 @@ pub enum ControlAction {
     SetValue(i32),
     Step(StepDirection),
     SetEnabled(bool),
+    SetChecked(bool),
+    SetExpanded(bool),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,6 +193,19 @@ impl Controls {
         Some(self.states[slot].1)
     }
 
+    #[cfg(feature = "widgets")]
+    pub(crate) fn button_style(
+        &mut self,
+        id: ControlId,
+        style: ButtonStyle,
+    ) -> Result<bool, ControlError> {
+        let slot = self.slot(id).ok_or(ControlError::Unknown { control: id })?;
+        let ControlKind::Button(current) = &mut self.states[slot].1.kind else {
+            return Err(ControlError::UnsupportedAction { control: id });
+        };
+        Ok(std::mem::replace(current, style) != style)
+    }
+
     /// The selected control in this registry-local group, if any.
     pub fn choice(&self, group: RadioGroup) -> Option<ControlId> {
         self.selected
@@ -249,6 +264,23 @@ impl Controls {
             ) => {
                 *checked = !*checked;
                 ControlChange::Checked(*checked)
+            }
+            (
+                ControlKind::Check { checked } | ControlKind::Toggle { checked },
+                ControlAction::SetChecked(value),
+            ) => {
+                if std::mem::replace(checked, value) == value {
+                    ControlChange::Unchanged
+                } else {
+                    ControlChange::Checked(value)
+                }
+            }
+            (ControlKind::Disclosure { expanded }, ControlAction::SetExpanded(value)) => {
+                if std::mem::replace(expanded, value) == value {
+                    ControlChange::Unchanged
+                } else {
+                    ControlChange::Expanded(value)
+                }
             }
             (ControlKind::Disclosure { expanded }, ControlAction::Activate) => {
                 *expanded = !*expanded;

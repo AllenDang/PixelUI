@@ -127,3 +127,39 @@ fn fractional_scale_does_not_turn_fitted_rounding_into_an_overflow_bar() {
     );
     assert!(tracks.bars.iter().all(Option::is_none));
 }
+
+#[test]
+fn programmatic_offset_clamps_and_moves_the_real_children() {
+    let (mut scene, pane, area, nodes) = fixture();
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    widgets
+        .bind(
+            &scene,
+            pane,
+            Widget::ScrollArea(Box::new(area.with_width_reflow(64))),
+        )
+        .unwrap();
+    assert_eq!(widgets.scroll_area_offset(&scene, pane), None);
+    let request = crate::widgets::ScrollOffsetPx {
+        x: u64::MAX,
+        y: u64::MAX,
+    };
+    assert!(
+        widgets
+            .set_scroll_area_offset(&mut scene, pane, request)
+            .unwrap()
+    );
+    assert_eq!(
+        widgets.scroll_area_offset(&scene, pane),
+        Some(crate::widgets::ScrollOffsetPx { x: 0, y: 5 })
+    );
+    widgets.reflow_scroll_areas(&mut scene, 1.).unwrap();
+    assert_eq!(scene.widget_bounds(nodes[2]).unwrap().top, 17);
+    let _ = scene.take_damage();
+    assert!(
+        !widgets
+            .set_scroll_area_offset(&mut scene, pane, request)
+            .unwrap()
+    );
+    assert!(!scene.has_damage());
+}

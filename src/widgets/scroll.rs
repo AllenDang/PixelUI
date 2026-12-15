@@ -71,6 +71,13 @@ impl ScrollPort {
             y: self.y.offset(size.content_height, size.viewport.height),
         }
     }
+    pub(super) fn set_offset(&mut self, size: ScrollSizePx, offset: ScrollOffsetPx) -> bool {
+        self.x
+            .set_offset(offset.x, size.content_width, size.viewport.width)
+            | self
+                .y
+                .set_offset(offset.y, size.content_height, size.viewport.height)
+    }
 
     /// Positive deltas move the viewport right/down. Both axes are always clamped.
     pub fn scroll(&mut self, size: ScrollSizePx, delta_x: i64, delta_y: i64) -> bool {

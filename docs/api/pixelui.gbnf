@@ -25,842 +25,843 @@
 # Run one loop on the main thread; use DesktopAccess::open_window for child windows.
 # Do not use diagnostic backends or test-only switches in ordinary applications.
 root ::= (
-    seed-window
-  | guided-app
-  | notes-app
-  | chooser-app
-  | compose-app
+seed-window
+| guided-app
+| notes-app
+| chooser-app
+| compose-app
 )
 
 seed-window ::= (
-    "fn main() -> Result<(), Box<dyn std::error::Error>> {\n    pixelui::run_blank_window(pixelui::WindowOptions {\n        title: " window-title ".into(),\n        width: " logical-size ",\n        height: " logical-size ",\n    })\n}\n"
+"fn main() -> Result<(), Box<dyn std::error::Error>> {\n    pixelui::run_blank_window(pixelui::WindowOptions {\n        title: " window-title ".into(),\n        width: " logical-size ",\n        height: " logical-size ",\n    })\n}\n"
 )
 
 retained-setup ::= (
-    "use std::error::Error;\nuse pixelui::{WindowOptions, desktop::{SceneWindow, WidgetWindow},\n    layout::{LayoutNode, LogicalSize, MeasuredLayout},\n    scene::{NodeId, NodeSpec, RectPx, Rgba, Scene},\n    widgets::{Theme, Widget, WidgetError, Widgets}};\n\nfn setup(options: &WindowOptions) -> Result<(Scene, Widgets, Theme), Box<dyn Error>> {\n    let theme = Theme::default();\n    let scene = Scene::new(RectPx { left: 0, top: 0, right: options.width as i32, bottom: options.height as i32 })?;\n    Ok((scene, Widgets::new(theme)?, theme))\n}\n\nfn mount(scene: &mut Scene, widgets: &mut Widgets, widget: Widget) -> Result<NodeId, WidgetError> {\n    let interactive = !matches!(&widget, Widget::Label { .. });\n    let node = scene.insert(NodeSpec {\n        parent: None, visible: true, hit_testable: interactive, focusable: interactive,\n        bounds: RectPx { left: 0, top: 0, right: 0, bottom: 0 },\n        fill: Rgba { red: 0, green: 0, blue: 0, alpha: 0 },\n    })?;\n    widgets.bind_managed(scene, node, widget)?;\n    Ok(node)\n}\n\nfn label(text: &str) -> Widget { Widget::Label { text: text.into() } }\n\nfn leaf(node: NodeId, height: u32) -> LayoutNode<'static> {\n    LayoutNode::Leaf { node, preferred: LogicalSize { width: 224, height } }\n}\n\nfn window(options: WindowOptions, scene: Scene, widgets: Widgets, theme: Theme, layout: &LayoutNode<'_>) -> Result<WidgetWindow, Box<dyn Error>> {\n    let layout = MeasuredLayout::measure(layout)?;\n    Ok(WidgetWindow { view: SceneWindow { options, scene, layout: Some(layout), background: theme.workspace }, widgets })\n}\n\n"
+"use std::error::Error;\nuse pixelui::{WindowOptions, desktop::{SceneWindow, WidgetWindow},\n    layout::{LayoutNode, LogicalSize, MeasuredLayout},\n    scene::{NodeId, NodeSpec, RectPx, Rgba, Scene},\n    widgets::{Theme, Widget, WidgetError, Widgets}};\n\nfn setup(options: &WindowOptions) -> Result<(Scene, Widgets, Theme), Box<dyn Error>> {\n    let theme = Theme::default();\n    let scene = Scene::new(RectPx { left: 0, top: 0, right: options.width as i32, bottom: options.height as i32 })?;\n    Ok((scene, Widgets::new(theme)?, theme))\n}\n\nfn mount(scene: &mut Scene, widgets: &mut Widgets, widget: Widget) -> Result<NodeId, WidgetError> {\n    let interactive = !matches!(&widget, Widget::Label { .. });\n    let node = scene.insert(NodeSpec {\n        parent: None, visible: true, hit_testable: interactive, focusable: interactive,\n        bounds: RectPx { left: 0, top: 0, right: 0, bottom: 0 },\n        fill: Rgba { red: 0, green: 0, blue: 0, alpha: 0 },\n    })?;\n    widgets.bind_managed(scene, node, widget)?;\n    Ok(node)\n}\n\nfn label(text: &str) -> Widget { Widget::Label { text: text.into() } }\n\nfn leaf(node: NodeId, height: u32) -> LayoutNode<'static> {\n    LayoutNode::Leaf { node, preferred: LogicalSize { width: 224, height } }\n}\n\nfn window(options: WindowOptions, scene: Scene, widgets: Widgets, theme: Theme, layout: &LayoutNode<'_>) -> Result<WidgetWindow, Box<dyn Error>> {\n    let layout = MeasuredLayout::measure(layout)?;\n    Ok(WidgetWindow { view: SceneWindow { options, scene, layout: Some(layout), background: theme.workspace }, widgets })\n}\n\n"
 )
 
 window-options ::= (
-    "    let options = WindowOptions { title: " window-title ".into(), width: " logical-size ", height: " logical-size " };\n    let (mut scene, mut widgets, theme) = setup(&options)?;\n"
+"    let options = WindowOptions { title: " window-title ".into(), width: " logical-size ", height: " logical-size " };\n    let (mut scene, mut widgets, theme) = setup(&options)?;\n"
 )
 
 guided-app ::= (
-    retained-setup "use pixelui::{controls::{ControlChange, ControlId}, desktop::run_interactive_windows, widgets::WidgetMessage};\n\nfn main() -> Result<(), Box<dyn Error>> {\n" window-options "    let status = mount(&mut scene, &mut widgets, label(\"Ready\"))?;\n    let mut children = vec![leaf(status, 28)];\n    let mut add = |mut widget: Widget, name: Option<&str>, height| -> Result<(), WidgetError> {\n        if let Widget::Control { id, .. } = &mut widget { *id = ControlId(children.len() as u32); }\n        let node = mount(&mut scene, &mut widgets, widget)?;\n        if let Some(name) = name {\n            let caption = mount(&mut scene, &mut widgets, label(name))?;\n            widgets.label_field(&mut scene, node, Some(caption))?;\n            children.push(leaf(caption, 24));\n        }\n        children.push(leaf(node, height));\n        Ok(())\n    };\n" guided-parts "    let layout = " guided-layout ";\n    let window = window(options, scene, widgets, theme, &layout)?;\n    run_interactive_windows(vec![window], move |event, scene, widgets| {\n        let text = match event {\n            WidgetMessage::Control(event) => match event.change {\n                ControlChange::Activated => \"Activated\".into(),\n                ControlChange::Checked(value) => format!(\"Checked: {value}\"),\n                ControlChange::Value(value) => format!(\"Value: {value}\"),\n                _ => return Ok(()),\n            },\n            WidgetMessage::TextChanged { .. } => \"Text edited\".into(),\n            WidgetMessage::SearchSubmitted { .. } => \"Search submitted\".into(),\n            _ => return Ok(()),\n        };\n        widgets.set_label(scene, status, text)\n    })?;\n    Ok(())\n}\n"
+retained-setup "use pixelui::{controls::{ControlChange, ControlId}, desktop::run_interactive_windows, widgets::WidgetMessage};\n\nfn main() -> Result<(), Box<dyn Error>> {\n" window-options "    let status = mount(&mut scene, &mut widgets, label(\"Ready\"))?;\n    let mut children = vec![leaf(status, 28)];\n    let mut add = |mut widget: Widget, name: Option<&str>, height| -> Result<(), WidgetError> {\n        if let Widget::Control { id, .. } = &mut widget { *id = ControlId(children.len() as u32); }\n        let node = mount(&mut scene, &mut widgets, widget)?;\n        if let Some(name) = name {\n            let caption = mount(&mut scene, &mut widgets, label(name))?;\n            widgets.label_field(&mut scene, node, Some(caption))?;\n            children.push(leaf(caption, 24));\n        }\n        children.push(leaf(node, height));\n        Ok(())\n    };\n" guided-parts "    let layout = " guided-layout ";\n    let window = window(options, scene, widgets, theme, &layout)?;\n    run_interactive_windows(vec![window], move |event, scene, widgets| {\n        let text = match event {\n            WidgetMessage::Control(event) => match event.change {\n                ControlChange::Activated => \"Activated\".into(),\n                ControlChange::Checked(value) => format!(\"Checked: {value}\"),\n                ControlChange::Value(value) => format!(\"Value: {value}\"),\n                _ => return Ok(()),\n            },\n            WidgetMessage::TextChanged { .. } => \"Text edited\".into(),\n            WidgetMessage::SearchSubmitted { .. } => \"Search submitted\".into(),\n            _ => return Ok(()),\n        };\n        widgets.set_label(scene, status, text)\n    })?;\n    Ok(())\n}\n"
 )
 
 notes-app ::= (
-    retained-setup "use pixelui::{controls::{ButtonStyle, ControlChange, ControlId, ControlKind, ControlSpec},\n    desktop::run_interactive_windows, input::Shortcut, layout::StripAxis, text::{Edit, TextOptions},\n    widgets::{List, ListRow, RowKey, TextField, WidgetMessage, MAX_LABEL_BYTES}};\n\nconst ADD: ControlId = ControlId(1);\n\nfn main() -> Result<(), Box<dyn Error>> {\n" window-options "    let caption = mount(&mut scene, &mut widgets, label(" draft-label "))?;\n    let draft = mount(&mut scene, &mut widgets, Widget::TextField(Box::new(TextField::new(\n        TextOptions { max_document_bytes: MAX_LABEL_BYTES, ..TextOptions::default() }, String::new(),\n    )?)))?;\n    let add = mount(&mut scene, &mut widgets, Widget::Control {\n        id: ADD, label: " add-label ".into(), skin: None,\n        spec: ControlSpec { kind: ControlKind::Button(ButtonStyle::Primary), enabled: true },\n    })?;\n    let list = mount(&mut scene, &mut widgets, Widget::List(List::from_rows(24, vec![])?))?;\n    widgets.label_field(&mut scene, draft, Some(caption))?;\n    widgets.bind_text_submit(&mut scene, draft, Some(ADD))?;\n    if let Some(save) = Shortcut::new('s', false) { widgets.bind_shortcut(ADD, save)?; }\n    let children = [leaf(caption, 24), leaf(draft, 34), leaf(add, 32), leaf(list, 48)];\n    let layout = LayoutNode::Strip { children: &children, axis: StripAxis::Vertical, gap: 6, stretch_child: 3 };\n    let window = window(options, scene, widgets, theme, &layout)?;\n    let mut notes = Vec::new();\n    run_interactive_windows(vec![window], move |event, scene, widgets| {\n        if !matches!(event, WidgetMessage::Control(e) if e.control == ADD && e.change == ControlChange::Activated) { return Ok(()); }\n        let editor = widgets.text_editor(draft).ok_or(WidgetError::NotTextField { node: draft })?;\n        let text = editor.text().trim();\n        if editor.is_composing() || text.is_empty() { return Ok(()); }\n        notes.push(ListRow::item(RowKey(notes.len() as u64), text));\n        if let Err(error) = widgets.replace_list_rows(scene, list, notes.clone()) {\n            notes.pop();\n            return Err(error);\n        }\n        widgets.edit_text(scene, draft, Edit::ReplaceAll(\"\"))?;\n        match widgets.focus_widget(scene, Some(draft)) {\n            Ok(()) | Err(WidgetError::Scene(pixelui::scene::SceneError::NotFocusable { .. })) => Ok(()),\n            Err(error) => Err(error),\n        }\n    })?;\n    Ok(())\n}\n"
+retained-setup "use pixelui::{controls::{ButtonStyle, ControlChange, ControlId, ControlKind, ControlSpec},\n    desktop::run_interactive_windows, input::Shortcut, layout::StripAxis, text::{Edit, TextOptions},\n    widgets::{List, ListRow, RowKey, TextField, WidgetMessage, MAX_LABEL_BYTES}};\n\nconst ADD: ControlId = ControlId(1);\n\nfn main() -> Result<(), Box<dyn Error>> {\n" window-options "    let caption = mount(&mut scene, &mut widgets, label(" draft-label "))?;\n    let draft = mount(&mut scene, &mut widgets, Widget::TextField(Box::new(TextField::new(\n        TextOptions { max_document_bytes: MAX_LABEL_BYTES, ..TextOptions::default() }, String::new(),\n    )?)))?;\n    let add = mount(&mut scene, &mut widgets, Widget::Control {\n        id: ADD, label: " add-label ".into(), skin: None,\n        spec: ControlSpec { kind: ControlKind::Button(ButtonStyle::Primary), enabled: true },\n    })?;\n    let list = mount(&mut scene, &mut widgets, Widget::List(List::from_rows(24, vec![])?))?;\n    widgets.label_field(&mut scene, draft, Some(caption))?;\n    widgets.bind_text_submit(&mut scene, draft, Some(ADD))?;\n    if let Some(save) = Shortcut::new('s', false) { widgets.bind_shortcut(ADD, save)?; }\n    let children = [leaf(caption, 24), leaf(draft, 34), leaf(add, 32), leaf(list, 48)];\n    let layout = LayoutNode::Strip { children: &children, axis: StripAxis::Vertical, gap: 6, stretch_child: 3 };\n    let window = window(options, scene, widgets, theme, &layout)?;\n    let mut notes = Vec::new();\n    run_interactive_windows(vec![window], move |event, scene, widgets| {\n        if !matches!(event, WidgetMessage::Control(e) if e.control == ADD && e.change == ControlChange::Activated) { return Ok(()); }\n        let editor = widgets.text_editor(draft).ok_or(WidgetError::NotTextField { node: draft })?;\n        let text = editor.text().trim();\n        if editor.is_composing() || text.is_empty() { return Ok(()); }\n        notes.push(ListRow::item(RowKey(notes.len() as u64), text));\n        if let Err(error) = widgets.replace_list_rows(scene, list, notes.clone()) {\n            notes.pop();\n            return Err(error);\n        }\n        widgets.edit_text(scene, draft, Edit::ReplaceAll(\"\"))?;\n        match widgets.focus_widget(scene, Some(draft)) {\n            Ok(()) | Err(WidgetError::Scene(pixelui::scene::SceneError::NotFocusable { .. })) => Ok(()),\n            Err(error) => Err(error),\n        }\n    })?;\n    Ok(())\n}\n"
 )
 
 chooser-app ::= (
-    retained-setup "use pixelui::desktop::{run_desktop_windows, DesktopEvent, DialogId, FileChoice, FileDialog};\nuse pixelui::{controls::{ButtonStyle, ControlChange, ControlId, ControlKind, ControlSpec}, widgets::WidgetMessage};\n\nfn main() -> Result<(), Box<dyn Error>> {\n" window-options "    let status = mount(&mut scene, &mut widgets, label(\"Ready\"))?;\n    let choose = mount(&mut scene, &mut widgets, Widget::Control {\n        id: ControlId(1), label: " chooser-label ".into(), skin: None,\n        spec: ControlSpec { kind: ControlKind::Button(ButtonStyle::Primary), enabled: true },\n    })?;\n    let children = [leaf(status, 28), leaf(choose, 32)];\n    let layout = LayoutNode::Column { children: &children, gap: 6 };\n    let window = window(options, scene, widgets, theme, &layout)?;\n    let dialog = DialogId(1);\n    run_desktop_windows(vec![window], move |event, scene, widgets, access| {\n        let status_text = match event {\n            DesktopEvent::Widget(WidgetMessage::Control(e)) if e.control == ControlId(1) && e.change == ControlChange::Activated => {\n                let request = " chooser-kind ";\n                if access.request_file(dialog, request).is_ok() { \"Choosing path…\" } else { \"Chooser unavailable\" }\n            }\n            DesktopEvent::DialogComplete { id, choice } if id == dialog => match choice {\n                FileChoice::NoSelection => \"No path selected\",\n                FileChoice::Selected(_) => \"Path selected\", // The app has not opened or written the file.\n            },\n            _ => return Ok(()),\n        };\n        widgets.set_label(scene, status, status_text.into())?;\n        Ok(())\n    })?;\n    Ok(())\n}\n"
+retained-setup "use pixelui::desktop::{run_desktop_windows, DesktopEvent, DialogId, FileChoice, FileDialog};\nuse pixelui::{controls::{ButtonStyle, ControlChange, ControlId, ControlKind, ControlSpec}, widgets::WidgetMessage};\n\nfn main() -> Result<(), Box<dyn Error>> {\n" window-options "    let status = mount(&mut scene, &mut widgets, label(\"Ready\"))?;\n    let choose = mount(&mut scene, &mut widgets, Widget::Control {\n        id: ControlId(1), label: " chooser-label ".into(), skin: None,\n        spec: ControlSpec { kind: ControlKind::Button(ButtonStyle::Primary), enabled: true },\n    })?;\n    let children = [leaf(status, 28), leaf(choose, 32)];\n    let layout = LayoutNode::Column { children: &children, gap: 6 };\n    let window = window(options, scene, widgets, theme, &layout)?;\n    let dialog = DialogId(1);\n    run_desktop_windows(vec![window], move |event, scene, widgets, access| {\n        let status_text = match event {\n            DesktopEvent::Widget(WidgetMessage::Control(e)) if e.control == ControlId(1) && e.change == ControlChange::Activated => {\n                let request = " chooser-kind ";\n                if access.request_file(dialog, request).is_ok() { \"Choosing path…\" } else { \"Chooser unavailable\" }\n            }\n            DesktopEvent::DialogComplete { id, choice } if id == dialog => match choice {\n                FileChoice::NoSelection => \"No path selected\",\n                FileChoice::Selected(_) => \"Path selected\", // The app has not opened or written the file.\n            },\n            _ => return Ok(()),\n        };\n        widgets.set_label(scene, status, status_text.into())?;\n        Ok(())\n    })?;\n    Ok(())\n}\n"
 )
 
 guided-parts ::= (
-    guided-part{1,24}
+guided-part{1,24}
 )
 
 guided-part ::= (
-    part-label
-  | part-button
-  | part-check
-  | part-toggle
-  | part-slider
-  | part-stepper
-  | part-editor
-  | part-search
-  | part-password
+part-label
+| part-button
+| part-check
+| part-toggle
+| part-slider
+| part-stepper
+| part-editor
+| part-search
+| part-password
 )
 
 part-label ::= (
-    "    add(label(" widget-label "), None, 28)?;\n"
+"    add(label(" widget-label "), None, 28)?;\n"
 )
 
 control-start ::= (
-    "    add(Widget::Control { id: ControlId(0), label: " widget-label ".into(), skin: None, spec: pixelui::controls::ControlSpec { kind: pixelui::controls::ControlKind::"
+"    add(Widget::Control { id: ControlId(0), label: " widget-label ".into(), skin: None, spec: pixelui::controls::ControlSpec { kind: pixelui::controls::ControlKind::"
 )
 
 part-editor ::= (
-    "    {\n        let mode = pixelui::text::TextMode::" text-mode ";\n        let height = if mode == pixelui::text::TextMode::MultiLine { 84 } else { 35 };\n        add(Widget::TextField(Box::new(pixelui::widgets::TextField::new(\n            pixelui::text::TextOptions { mode, ..Default::default() }, " initial-text ".into(),\n        )?)), Some(" widget-label "), height)?;\n    }\n"
+"    {\n        let mode = pixelui::text::TextMode::" text-mode ";\n        let height = if mode == pixelui::text::TextMode::MultiLine { 84 } else { 35 };\n        add(Widget::TextField(Box::new(pixelui::widgets::TextField::new(\n            pixelui::text::TextOptions { mode, ..Default::default() }, " initial-text ".into(),\n        )?)), Some(" widget-label "), height)?;\n    }\n"
 )
 
 part-button ::= (
-    control-start "Button(pixelui::controls::ButtonStyle::" button-style "), enabled: " enabled-or-checked " } }, None, 32)?;\n"
+control-start "Button(pixelui::controls::ButtonStyle::" button-style "), enabled: " enabled-or-checked " } }, None, 32)?;\n"
 )
 
 part-check ::= (
-    control-start "Check { checked: " enabled-or-checked " }, enabled: true } }, None, 32)?;\n"
+control-start "Check { checked: " enabled-or-checked " }, enabled: true } }, None, 32)?;\n"
 )
 
 part-toggle ::= (
-    control-start "Toggle { checked: " enabled-or-checked " }, enabled: true } }, None, 32)?;\n"
+control-start "Toggle { checked: " enabled-or-checked " }, enabled: true } }, None, 32)?;\n"
 )
 
 part-slider ::= (
-    control-start "Slider(pixelui::controls::SteppedValue { min: 0, max: 100, step: 1, value: " percent " }), enabled: true } }, None, 32)?;\n"
+control-start "Slider(pixelui::controls::SteppedValue { min: 0, max: 100, step: 1, value: " percent " }), enabled: true } }, None, 32)?;\n"
 )
 
 part-stepper ::= (
-    control-start "Stepper(pixelui::controls::SteppedValue { min: 0, max: 100, step: 1, value: " percent " }), enabled: true } }, None, 32)?;\n"
+control-start "Stepper(pixelui::controls::SteppedValue { min: 0, max: 100, step: 1, value: " percent " }), enabled: true } }, None, 32)?;\n"
 )
 
 part-search ::= (
-    "    add(Widget::TextField(Box::new(pixelui::widgets::TextField::search(512, " initial-text ".into())?)), Some(" widget-label "), 35)?;\n"
+"    add(Widget::TextField(Box::new(pixelui::widgets::TextField::search(512, " initial-text ".into())?)), Some(" widget-label "), 35)?;\n"
 )
 
 part-password ::= (
-    "    add(Widget::TextField(Box::new(pixelui::widgets::TextField::password(128, String::new())?)), Some(" widget-label "), 35)?;\n"
+"    add(Widget::TextField(Box::new(pixelui::widgets::TextField::password(128, String::new())?)), Some(" widget-label "), 35)?;\n"
 )
 
 guided-layout ::= (
-    column-layout
-  | row-layout
-  | flow-layout
+column-layout
+| row-layout
+| flow-layout
 )
 
 column-layout ::= (
-    "LayoutNode::Column { children: &children, gap: 6 }"
+"LayoutNode::Column { children: &children, gap: 6 }"
 )
 
 row-layout ::= (
-    "LayoutNode::Row { children: &children, gap: 6 }"
+"LayoutNode::Row { children: &children, gap: 6 }"
 )
 
 flow-layout ::= (
-    "LayoutNode::Flow { children: &children, column_gap: 6, row_gap: 6 }"
+"LayoutNode::Flow { children: &children, column_gap: 6, row_gap: 6 }"
 )
 
 enabled-or-checked ::= (
-    "true"
-  | "false"
+"true"
+| "false"
 )
 
 button-style ::= (
-    "Primary"
-  | "Secondary"
-  | "Destructive"
+"Primary"
+| "Secondary"
+| "Destructive"
 )
 
 text-mode ::= (
-    single-line
-  | multi-line
+single-line
+| multi-line
 )
 
 single-line ::= (
-    "SingleLine"
+"SingleLine"
 )
 
 multi-line ::= (
-    "MultiLine"
+"MultiLine"
 )
 
 chooser-kind ::= (
-    open-path
-  | save-path
+open-path
+| save-path
 )
 
 open-path ::= (
-    "FileDialog::Open { title: " chooser-title ".into() }"
+"FileDialog::Open { title: " chooser-title ".into() }"
 )
 
 save-path ::= (
-    "FileDialog::Save { title: " chooser-title ".into(), suggested_name: " save-name ".into() }"
+"FileDialog::Save { title: " chooser-title ".into(), suggested_name: " save-name ".into() }"
 )
 
 save-name ::= (
-    "\"" [A-Za-z0-9_\-\u4E00-\u9FFF]{1,60} ".txt\""
+"\"" [A-Za-z0-9_\-\u4E00-\u9FFF]{1,60} ".txt\""
 )
 
 window-title ::= (
-    short-string
+short-string
 )
 
 widget-label ::= (
-    short-string
+short-string
 )
 
 draft-label ::= (
-    short-string
+short-string
 )
 
 add-label ::= (
-    short-string
+short-string
 )
 
 chooser-label ::= (
-    short-string
+short-string
 )
 
 chooser-title ::= (
-    short-string
+short-string
 )
 
 short-string ::= (
-    "\"" text-char{1,80} "\""
+"\"" text-char{1,80} "\""
 )
 
 initial-text ::= (
-    "\"" text-char{0,128} "\""
+"\"" text-char{0,128} "\""
 )
 
 text-char ::= (
-    [^"\\\x00-\x1F\x7F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069\uFEFF]
-  | "\\" ["\\]
+[^"\\\x00-\x1F\x7F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069\uFEFF]
+| "\\" ["\\]
 )
 
 logical-size ::= (
-    [2-9] [0-9] [0-9]
-  | "1" [0-5] [0-9] [0-9]
+[2-9] [0-9] [0-9]
+| "1" [0-5] [0-9] [0-9]
 )
 
 percent ::= (
-    "0"
-  | [1-9] [0-9]?
-  | "100"
+"0"
+| [1-9] [0-9]?
+| "100"
 )
 
 compose-app ::= (
-    "use pixelui::" pixelui space ";" rust-items "pub "? "fn main()" rust-header rust-block rust-items
+"use pixelui::" pixelui space ";" rust-items "pub "? "fn main()" rust-header rust-block rust-items
 )
 
 pixelui ::= (
-    pixelui-import-item
-  | "{" space pixelui-import-item space pixelui-import-tail
+pixelui-i
+| "{" space pixelui-i space pixelui-t
 )
 
-pixelui-import-tail ::= (
-    "}"
-  | "," space pixelui-import-more
+pixelui-t ::= (
+"}"
+| "," space pixelui-m
 )
 
-pixelui-import-more ::= (
-    "}"
-  | pixelui-import-item space pixelui-import-tail
+pixelui-m ::= (
+"}"
+| pixelui-i space pixelui-t
 )
 
-pixelui-import-item ::= (
-    pixelui-export import-alias?
-  | "*"
-  | "controls::" pixelui-controls
-  | "damage::" pixelui-damage
-  | "desktop::" pixelui-desktop
-  | "input::" pixelui-input
-  | "layout::" pixelui-layout
-  | "raster::" pixelui-raster
-  | "scene::" pixelui-scene
-  | "text::" pixelui-text
-  | "widgets::" pixelui-widgets
+pixelui-i ::= (
+pixelui-e import-alias?
+| "*"
+| "controls::" pixelui-controls
+| "damage::" pixelui-damage
+| "desktop::" pixelui-desktop
+| "input::" pixelui-input
+| "layout::" pixelui-layout
+| "raster::" pixelui-raster
+| "scene::" pixelui-scene
+| "text::" pixelui-text
+| "widgets::" pixelui-widgets
 )
 
-pixelui-export ::= (
-    "WindowOptions"
-  | "controls"
-  | "damage"
-  | "desktop"
-  | "input"
-  | "layout"
-  | "raster"
-  | "run_blank_window"
-  | "scene"
-  | "text"
-  | "widgets"
+pixelui-e ::= (
+"WindowOptions"
+| "controls"
+| "damage"
+| "desktop"
+| "input"
+| "layout"
+| "raster"
+| "run_blank_window"
+| "scene"
+| "text"
+| "widgets"
 )
 
 pixelui-controls ::= (
-    pixelui-controls-import-item
-  | "{" space pixelui-controls-import-item space pixelui-controls-import-tail
+pixelui-controls-i
+| "{" space pixelui-controls-i space pixelui-controls-t
 )
 
-pixelui-controls-import-tail ::= (
-    "}"
-  | "," space pixelui-controls-import-more
+pixelui-controls-t ::= (
+"}"
+| "," space pixelui-controls-m
 )
 
-pixelui-controls-import-more ::= (
-    "}"
-  | pixelui-controls-import-item space pixelui-controls-import-tail
+pixelui-controls-m ::= (
+"}"
+| pixelui-controls-i space pixelui-controls-t
 )
 
-pixelui-controls-import-item ::= (
-    pixelui-controls-export import-alias?
-  | "*"
+pixelui-controls-i ::= (
+pixelui-controls-e import-alias?
+| "*"
 )
 
-pixelui-controls-export ::= (
-    "ButtonStyle"
-  | "ControlAction"
-  | "ControlChange"
-  | "ControlError"
-  | "ControlId"
-  | "ControlKind"
-  | "ControlSpec"
-  | "Controls"
-  | "RadioGroup"
-  | "StepDirection"
-  | "SteppedValue"
-  | "self"
+pixelui-controls-e ::= (
+"ButtonStyle"
+| "ControlAction"
+| "ControlChange"
+| "ControlError"
+| "ControlId"
+| "ControlKind"
+| "ControlSpec"
+| "Controls"
+| "RadioGroup"
+| "StepDirection"
+| "SteppedValue"
+| "self"
 )
 
 pixelui-damage ::= (
-    pixelui-damage-import-item
-  | "{" space pixelui-damage-import-item space pixelui-damage-import-tail
+pixelui-damage-i
+| "{" space pixelui-damage-i space pixelui-damage-t
 )
 
-pixelui-damage-import-tail ::= (
-    "}"
-  | "," space pixelui-damage-import-more
+pixelui-damage-t ::= (
+"}"
+| "," space pixelui-damage-m
 )
 
-pixelui-damage-import-more ::= (
-    "}"
-  | pixelui-damage-import-item space pixelui-damage-import-tail
+pixelui-damage-m ::= (
+"}"
+| pixelui-damage-i space pixelui-damage-t
 )
 
-pixelui-damage-import-item ::= (
-    pixelui-damage-export import-alias?
-  | "*"
+pixelui-damage-i ::= (
+pixelui-damage-e import-alias?
+| "*"
 )
 
-pixelui-damage-export ::= (
-    "DamageJournal"
-  | "FramePlan"
-  | "self"
+pixelui-damage-e ::= (
+"DamageJournal"
+| "FramePlan"
+| "self"
 )
 
 pixelui-desktop ::= (
-    pixelui-desktop-import-item
-  | "{" space pixelui-desktop-import-item space pixelui-desktop-import-tail
+pixelui-desktop-i
+| "{" space pixelui-desktop-i space pixelui-desktop-t
 )
 
-pixelui-desktop-import-tail ::= (
-    "}"
-  | "," space pixelui-desktop-import-more
+pixelui-desktop-t ::= (
+"}"
+| "," space pixelui-desktop-m
 )
 
-pixelui-desktop-import-more ::= (
-    "}"
-  | pixelui-desktop-import-item space pixelui-desktop-import-tail
+pixelui-desktop-m ::= (
+"}"
+| pixelui-desktop-i space pixelui-desktop-t
 )
 
-pixelui-desktop-import-item ::= (
-    pixelui-desktop-export import-alias?
-  | "*"
-  | "pan_v1::" pixelui-desktop-pan-v1
-  | "wayland_queue::" pixelui-desktop-wayland-queue
+pixelui-desktop-i ::= (
+pixelui-desktop-e import-alias?
+| "*"
+| "pan_v1::" pixelui-desktop-pan-v1
+| "wayland_queue::" pixelui-desktop-wayland-queue
 )
 
-pixelui-desktop-export ::= (
-    "Capabilities"
-  | "DesktopAccess"
-  | "DesktopError"
-  | "DesktopEvent"
-  | "DialogId"
-  | "FileChoice"
-  | "FileDialog"
-  | "FileEvent"
-  | "NativeDesktopHost"
-  | "NativeInitialFrames"
-  | "NativeWaylandSurface"
-  | "NativeWaylandTransfer"
-  | "NativeWidgetFrame"
-  | "NativeX11SystemClipboard"
-  | "SceneAppError"
-  | "SceneWindow"
-  | "WidgetWindow"
-  | "native_portal_file_uri"
-  | "native_x11_drop_paths"
-  | "pan_v1"
-  | "run_desktop_windows"
-  | "run_interactive_windows"
-  | "run_scene_windows"
-  | "run_widget_windows"
-  | "self"
-  | "wayland_queue"
+pixelui-desktop-e ::= (
+"Capabilities"
+| "DesktopAccess"
+| "DesktopError"
+| "DesktopEvent"
+| "DialogId"
+| "FileChoice"
+| "FileDialog"
+| "FileEvent"
+| "NativeDesktopHost"
+| "NativeInitialFrames"
+| "NativeWaylandSurface"
+| "NativeWaylandTransfer"
+| "NativeWidgetFrame"
+| "NativeX11SystemClipboard"
+| "SceneAppError"
+| "SceneWindow"
+| "WidgetWindow"
+| "native_portal_file_uri"
+| "native_x11_drop_paths"
+| "pan_v1"
+| "run_desktop_windows"
+| "run_interactive_windows"
+| "run_scene_windows"
+| "run_widget_windows"
+| "self"
+| "wayland_queue"
 )
 
 pixelui-desktop-pan-v1 ::= (
-    pixelui-desktop-pan-v1-import-item
-  | "{" space pixelui-desktop-pan-v1-import-item space pixelui-desktop-pan-v1-import-tail
+pixelui-desktop-pan-v1-i
+| "{" space pixelui-desktop-pan-v1-i space pixelui-desktop-pan-v1-t
 )
 
-pixelui-desktop-pan-v1-import-tail ::= (
-    "}"
-  | "," space pixelui-desktop-pan-v1-import-more
+pixelui-desktop-pan-v1-t ::= (
+"}"
+| "," space pixelui-desktop-pan-v1-m
 )
 
-pixelui-desktop-pan-v1-import-more ::= (
-    "}"
-  | pixelui-desktop-pan-v1-import-item space pixelui-desktop-pan-v1-import-tail
+pixelui-desktop-pan-v1-m ::= (
+"}"
+| pixelui-desktop-pan-v1-i space pixelui-desktop-pan-v1-t
 )
 
-pixelui-desktop-pan-v1-import-item ::= (
-    pixelui-desktop-pan-v1-export import-alias?
-  | "*"
+pixelui-desktop-pan-v1-i ::= (
+pixelui-desktop-pan-v1-e import-alias?
+| "*"
 )
 
-pixelui-desktop-pan-v1-export ::= (
-    "Size"
-  | "Work"
-  | "run"
-  | "self"
-  | "verify_offscreen"
-  | "write_fixture"
+pixelui-desktop-pan-v1-e ::= (
+"Size"
+| "Work"
+| "run"
+| "self"
+| "verify_offscreen"
+| "write_fixture"
 )
 
 pixelui-desktop-wayland-queue ::= (
-    pixelui-desktop-wayland-queue-import-item
-  | "{" space pixelui-desktop-wayland-queue-import-item space pixelui-desktop-wayland-queue-import-tail
+pixelui-desktop-wayland-queue-i
+| "{" space pixelui-desktop-wayland-queue-i space pixelui-desktop-wayland-queue-t
 )
 
-pixelui-desktop-wayland-queue-import-tail ::= (
-    "}"
-  | "," space pixelui-desktop-wayland-queue-import-more
+pixelui-desktop-wayland-queue-t ::= (
+"}"
+| "," space pixelui-desktop-wayland-queue-m
 )
 
-pixelui-desktop-wayland-queue-import-more ::= (
-    "}"
-  | pixelui-desktop-wayland-queue-import-item space pixelui-desktop-wayland-queue-import-tail
+pixelui-desktop-wayland-queue-m ::= (
+"}"
+| pixelui-desktop-wayland-queue-i space pixelui-desktop-wayland-queue-t
 )
 
-pixelui-desktop-wayland-queue-import-item ::= (
-    pixelui-desktop-wayland-queue-export import-alias?
-  | "*"
+pixelui-desktop-wayland-queue-i ::= (
+pixelui-desktop-wayland-queue-e import-alias?
+| "*"
 )
 
-pixelui-desktop-wayland-queue-export ::= (
-    "DataSourceData"
-  | "GlobalData"
-  | "OfferData"
-  | "TransferHost"
-  | "self"
+pixelui-desktop-wayland-queue-e ::= (
+"DataSourceData"
+| "GlobalData"
+| "OfferData"
+| "TransferHost"
+| "self"
 )
 
 pixelui-input ::= (
-    pixelui-input-import-item
-  | "{" space pixelui-input-import-item space pixelui-input-import-tail
+pixelui-input-i
+| "{" space pixelui-input-i space pixelui-input-t
 )
 
-pixelui-input-import-tail ::= (
-    "}"
-  | "," space pixelui-input-import-more
+pixelui-input-t ::= (
+"}"
+| "," space pixelui-input-m
 )
 
-pixelui-input-import-more ::= (
-    "}"
-  | pixelui-input-import-item space pixelui-input-import-tail
+pixelui-input-m ::= (
+"}"
+| pixelui-input-i space pixelui-input-t
 )
 
-pixelui-input-import-item ::= (
-    pixelui-input-export import-alias?
-  | "*"
+pixelui-input-i ::= (
+pixelui-input-e import-alias?
+| "*"
 )
 
-pixelui-input-export ::= (
-    "Input"
-  | "InputState"
-  | "Key"
-  | "Phase"
-  | "PointerButton"
-  | "Routing"
-  | "Shortcut"
-  | "self"
+pixelui-input-e ::= (
+"Input"
+| "InputState"
+| "Key"
+| "Phase"
+| "PointerButton"
+| "Routing"
+| "Shortcut"
+| "self"
 )
 
 pixelui-layout ::= (
-    pixelui-layout-import-item
-  | "{" space pixelui-layout-import-item space pixelui-layout-import-tail
+pixelui-layout-i
+| "{" space pixelui-layout-i space pixelui-layout-t
 )
 
-pixelui-layout-import-tail ::= (
-    "}"
-  | "," space pixelui-layout-import-more
+pixelui-layout-t ::= (
+"}"
+| "," space pixelui-layout-m
 )
 
-pixelui-layout-import-more ::= (
-    "}"
-  | pixelui-layout-import-item space pixelui-layout-import-tail
+pixelui-layout-m ::= (
+"}"
+| pixelui-layout-i space pixelui-layout-t
 )
 
-pixelui-layout-import-item ::= (
-    pixelui-layout-export import-alias?
-  | "*"
+pixelui-layout-i ::= (
+pixelui-layout-e import-alias?
+| "*"
 )
 
-pixelui-layout-export ::= (
-    "LayoutError"
-  | "LayoutNode"
-  | "LogicalRect"
-  | "LogicalSize"
-  | "MeasuredLayout"
-  | "Placement"
-  | "Scale"
-  | "SplitPosition"
-  | "StripAxis"
-  | "self"
+pixelui-layout-e ::= (
+"LayoutError"
+| "LayoutNode"
+| "LogicalRect"
+| "LogicalSize"
+| "MeasuredLayout"
+| "Placement"
+| "Scale"
+| "SplitPosition"
+| "StripAxis"
+| "self"
 )
 
 pixelui-raster ::= (
-    pixelui-raster-import-item
-  | "{" space pixelui-raster-import-item space pixelui-raster-import-tail
+pixelui-raster-i
+| "{" space pixelui-raster-i space pixelui-raster-t
 )
 
-pixelui-raster-import-tail ::= (
-    "}"
-  | "," space pixelui-raster-import-more
+pixelui-raster-t ::= (
+"}"
+| "," space pixelui-raster-m
 )
 
-pixelui-raster-import-more ::= (
-    "}"
-  | pixelui-raster-import-item space pixelui-raster-import-tail
+pixelui-raster-m ::= (
+"}"
+| pixelui-raster-i space pixelui-raster-t
 )
 
-pixelui-raster-import-item ::= (
-    pixelui-raster-export import-alias?
-  | "*"
+pixelui-raster-i ::= (
+pixelui-raster-e import-alias?
+| "*"
 )
 
-pixelui-raster-export ::= (
-    "Canvas"
-  | "ExtentPx"
-  | "Pixel"
-  | "Pixmap"
-  | "RasterError"
-  | "Rgb"
-  | "SliceInsetsPx"
-  | "self"
+pixelui-raster-e ::= (
+"Canvas"
+| "ExtentPx"
+| "Pixel"
+| "Pixmap"
+| "RasterError"
+| "Rgb"
+| "SliceInsetsPx"
+| "self"
 )
 
 pixelui-scene ::= (
-    pixelui-scene-import-item
-  | "{" space pixelui-scene-import-item space pixelui-scene-import-tail
+pixelui-scene-i
+| "{" space pixelui-scene-i space pixelui-scene-t
 )
 
-pixelui-scene-import-tail ::= (
-    "}"
-  | "," space pixelui-scene-import-more
+pixelui-scene-t ::= (
+"}"
+| "," space pixelui-scene-m
 )
 
-pixelui-scene-import-more ::= (
-    "}"
-  | pixelui-scene-import-item space pixelui-scene-import-tail
+pixelui-scene-m ::= (
+"}"
+| pixelui-scene-i space pixelui-scene-t
 )
 
-pixelui-scene-import-item ::= (
-    pixelui-scene-export import-alias?
-  | "*"
+pixelui-scene-i ::= (
+pixelui-scene-e import-alias?
+| "*"
 )
 
-pixelui-scene-export ::= (
-    "FillRect"
-  | "FocusDirection"
-  | "NodeId"
-  | "NodeSpec"
-  | "PointPx"
-  | "RectPx"
-  | "Rgba"
-  | "Scene"
-  | "SceneError"
-  | "self"
+pixelui-scene-e ::= (
+"FillRect"
+| "FocusDirection"
+| "NodeId"
+| "NodeSpec"
+| "PointPx"
+| "RectPx"
+| "Rgba"
+| "Scene"
+| "SceneError"
+| "self"
 )
 
 pixelui-text ::= (
-    pixelui-text-import-item
-  | "{" space pixelui-text-import-item space pixelui-text-import-tail
+pixelui-text-i
+| "{" space pixelui-text-i space pixelui-text-t
 )
 
-pixelui-text-import-tail ::= (
-    "}"
-  | "," space pixelui-text-import-more
+pixelui-text-t ::= (
+"}"
+| "," space pixelui-text-m
 )
 
-pixelui-text-import-more ::= (
-    "}"
-  | pixelui-text-import-item space pixelui-text-import-tail
+pixelui-text-m ::= (
+"}"
+| pixelui-text-i space pixelui-text-t
 )
 
-pixelui-text-import-item ::= (
-    pixelui-text-export import-alias?
-  | "*"
-  | "appkit::" pixelui-text-appkit
+pixelui-text-i ::= (
+pixelui-text-e import-alias?
+| "*"
+| "appkit::" pixelui-text-appkit
 )
 
-pixelui-text-export ::= (
-    "ByteRange"
-  | "ClipboardAction"
-  | "ClipboardError"
-  | "Direction"
-  | "Edit"
-  | "ImeSession"
-  | "Revision"
-  | "Selection"
-  | "SurroundingText"
-  | "TextClipboard"
-  | "TextDisplay"
-  | "TextEditor"
-  | "TextError"
-  | "TextMode"
-  | "TextOptions"
-  | "Utf16Range"
-  | "VersionedRange"
-  | "appkit"
-  | "bytes_to_utf16"
-  | "self"
-  | "utf16_to_bytes"
+pixelui-text-e ::= (
+"ByteRange"
+| "ClipboardAction"
+| "ClipboardError"
+| "Direction"
+| "Edit"
+| "ImeSession"
+| "Revision"
+| "Selection"
+| "SurroundingText"
+| "TextClipboard"
+| "TextDisplay"
+| "TextEditor"
+| "TextError"
+| "TextMode"
+| "TextOptions"
+| "Utf16Range"
+| "VersionedRange"
+| "appkit"
+| "bytes_to_utf16"
+| "self"
+| "utf16_to_bytes"
 )
 
 pixelui-text-appkit ::= (
-    pixelui-text-appkit-import-item
-  | "{" space pixelui-text-appkit-import-item space pixelui-text-appkit-import-tail
+pixelui-text-appkit-i
+| "{" space pixelui-text-appkit-i space pixelui-text-appkit-t
 )
 
-pixelui-text-appkit-import-tail ::= (
-    "}"
-  | "," space pixelui-text-appkit-import-more
+pixelui-text-appkit-t ::= (
+"}"
+| "," space pixelui-text-appkit-m
 )
 
-pixelui-text-appkit-import-more ::= (
-    "}"
-  | pixelui-text-appkit-import-item space pixelui-text-appkit-import-tail
+pixelui-text-appkit-m ::= (
+"}"
+| pixelui-text-appkit-i space pixelui-text-appkit-t
 )
 
-pixelui-text-appkit-import-item ::= (
-    pixelui-text-appkit-export import-alias?
-  | "*"
+pixelui-text-appkit-i ::= (
+pixelui-text-appkit-e import-alias?
+| "*"
 )
 
-pixelui-text-appkit-export ::= (
-    "Client"
-  | "Snapshot"
-  | "self"
+pixelui-text-appkit-e ::= (
+"Client"
+| "Snapshot"
+| "self"
 )
 
 pixelui-widgets ::= (
-    pixelui-widgets-import-item
-  | "{" space pixelui-widgets-import-item space pixelui-widgets-import-tail
+pixelui-widgets-i
+| "{" space pixelui-widgets-i space pixelui-widgets-t
 )
 
-pixelui-widgets-import-tail ::= (
-    "}"
-  | "," space pixelui-widgets-import-more
+pixelui-widgets-t ::= (
+"}"
+| "," space pixelui-widgets-m
 )
 
-pixelui-widgets-import-more ::= (
-    "}"
-  | pixelui-widgets-import-item space pixelui-widgets-import-tail
+pixelui-widgets-m ::= (
+"}"
+| pixelui-widgets-i space pixelui-widgets-t
 )
 
-pixelui-widgets-import-item ::= (
-    pixelui-widgets-export import-alias?
-  | "*"
+pixelui-widgets-i ::= (
+pixelui-widgets-e import-alias?
+| "*"
 )
 
-pixelui-widgets-export ::= (
-    "CivilDate"
-  | "CivilError"
-  | "CivilMonth"
-  | "CivilTime"
-  | "ColorChange"
-  | "ColorChannel"
-  | "ColorDraft"
-  | "ColorEdit"
-  | "ColumnKey"
-  | "ControlHandle"
-  | "CustomAccessibility"
-  | "CustomAction"
-  | "CustomEvent"
-  | "CustomInput"
-  | "CustomPaint"
-  | "CustomResponse"
-  | "CustomRole"
-  | "CustomWidget"
-  | "DialogOutcome"
-  | "DropdownSpec"
-  | "GridItem"
-  | "GroupKind"
-  | "Image"
-  | "LabelAlign"
-  | "LabelFormat"
-  | "LabelIcon"
-  | "LabelLayout"
-  | "LabelOverflow"
-  | "List"
-  | "ListRow"
-  | "ListRowKind"
-  | "ListSelectionMode"
-  | "MAX_LABEL_BYTES"
-  | "OutlineAction"
-  | "OutlineChange"
-  | "OutlineError"
-  | "OutlineItem"
-  | "OutlineModel"
-  | "OutlineRow"
-  | "OutlineUpdateError"
-  | "OutlineView"
-  | "OverlayKind"
-  | "OverlayPlacement"
-  | "PageAction"
-  | "PageChange"
-  | "PageDeck"
-  | "PageId"
-  | "PageMode"
-  | "PageSpec"
-  | "PixelCanvas"
-  | "Progress"
-  | "RowIndex"
-  | "RowKey"
-  | "ScrollArea"
-  | "ScrollAxis"
-  | "ScrollOffsetPx"
-  | "ScrollPort"
-  | "ScrollSizePx"
-  | "ScrollThumbPx"
-  | "ScrollView"
-  | "Skin"
-  | "SortDirection"
-  | "Splitter"
-  | "StatusKind"
-  | "TableColumn"
-  | "TableError"
-  | "TableModel"
-  | "TableOrdering"
-  | "TableRow"
-  | "TableSort"
-  | "TableUpdateError"
-  | "TableView"
-  | "Texel"
-  | "TextField"
-  | "TextRole"
-  | "Theme"
-  | "ToolbarItem"
-  | "ToolbarSpec"
-  | "VirtualGrid"
-  | "Weekday"
-  | "Widget"
-  | "WidgetError"
-  | "WidgetEvent"
-  | "WidgetMessage"
-  | "Widgets"
-  | "self"
+pixelui-widgets-e ::= (
+"CanvasView"
+| "CivilDate"
+| "CivilError"
+| "CivilMonth"
+| "CivilTime"
+| "ColorChange"
+| "ColorChannel"
+| "ColorDraft"
+| "ColorEdit"
+| "ColumnKey"
+| "ControlHandle"
+| "CustomAccessibility"
+| "CustomAction"
+| "CustomEvent"
+| "CustomInput"
+| "CustomPaint"
+| "CustomResponse"
+| "CustomRole"
+| "CustomWidget"
+| "DialogOutcome"
+| "DropdownSpec"
+| "GridItem"
+| "GroupKind"
+| "Image"
+| "LabelAlign"
+| "LabelFormat"
+| "LabelIcon"
+| "LabelLayout"
+| "LabelOverflow"
+| "List"
+| "ListRow"
+| "ListRowKind"
+| "ListSelectionMode"
+| "MAX_LABEL_BYTES"
+| "OutlineAction"
+| "OutlineChange"
+| "OutlineError"
+| "OutlineItem"
+| "OutlineModel"
+| "OutlineRow"
+| "OutlineUpdateError"
+| "OutlineView"
+| "OverlayKind"
+| "OverlayPlacement"
+| "PageAction"
+| "PageChange"
+| "PageDeck"
+| "PageId"
+| "PageMode"
+| "PageSpec"
+| "PixelCanvas"
+| "Progress"
+| "RowIndex"
+| "RowKey"
+| "ScrollArea"
+| "ScrollAxis"
+| "ScrollOffsetPx"
+| "ScrollPort"
+| "ScrollSizePx"
+| "ScrollThumbPx"
+| "ScrollView"
+| "Skin"
+| "SortDirection"
+| "Splitter"
+| "StatusKind"
+| "TableColumn"
+| "TableError"
+| "TableModel"
+| "TableOrdering"
+| "TableRow"
+| "TableSort"
+| "TableUpdateError"
+| "TableView"
+| "Texel"
+| "TextField"
+| "TextRole"
+| "Theme"
+| "ToolbarItem"
+| "ToolbarSpec"
+| "VirtualGrid"
+| "Weekday"
+| "Widget"
+| "WidgetError"
+| "WidgetEvent"
+| "WidgetMessage"
+| "Widgets"
+| "self"
 )
 
 import-alias ::= (
-    " as " rust-name
+" as " rust-name
 )
 
 space ::= (
 
-  | [ \t\n\r] space
+| [ \t\n\r] space
 )
 
 rust-items ::= (
-    space
-  | space rust-item rust-items
+space
+| space rust-item rust-items
 )
 
 rust-item ::= (
-    "use " rust-import space ";"
-  | "fn " rust-header rust-block
-  | "const " rust-statement ";"
-  | "static " rust-statement ";"
-  | "type " rust-statement ";"
-  | "struct " rust-header rust-block
-  | "struct " rust-statement ";"
-  | "enum " rust-header rust-block
-  | "impl " rust-header rust-block
-  | "trait " rust-header rust-block
-  | "mod " rust-header rust-block
-  | "pub " rust-item
-  | rust-comment
-  | "#[" rust-body "]" space rust-item
+"use " rust-import space ";"
+| "fn " rust-header rust-block
+| "const " rust-statement ";"
+| "static " rust-statement ";"
+| "type " rust-statement ";"
+| "struct " rust-header rust-block
+| "struct " rust-statement ";"
+| "enum " rust-header rust-block
+| "impl " rust-header rust-block
+| "trait " rust-header rust-block
+| "mod " rust-header rust-block
+| "pub " rust-item
+| rust-comment
+| "#[" rust-body "]" space rust-item
 )
 
 rust-import ::= (
-    rust-name
-  | rust-name "::" rust-import
-  | rust-name " as " rust-name
-  | "*" space
-  | "{" space rust-import-list "}"
+rust-name
+| rust-name "::" rust-import
+| rust-name " as " rust-name
+| "*" space
+| "{" space rust-import-list "}"
 )
 
 rust-import-list ::= (
-    rust-import space
-  | rust-import space "," space
-  | rust-import space "," space rust-import-list
+rust-import space
+| rust-import space "," space
+| rust-import space "," space rust-import-list
 )
 
 rust-name ::= (
-    [A-Za-z_] rust-name-tail
+[A-Za-z_] rust-name-tail
 )
 
 rust-name-tail ::= (
 
-  | [A-Za-z0-9_] rust-name-tail
+| [A-Za-z0-9_] rust-name-tail
 )
 
 rust-header ::= (
 
-  | rust-head-token rust-header
+| rust-head-token rust-header
 )
 
 rust-statement ::= (
 
-  | rust-head-token rust-statement
-  | rust-block rust-statement
+| rust-head-token rust-statement
+| rust-block rust-statement
 )
 
 rust-body ::= (
 
-  | rust-head-token rust-body
-  | rust-block rust-body
-  | ";" rust-body
+| rust-head-token rust-body
+| rust-block rust-body
+| ";" rust-body
 )
 
 rust-block ::= (
-    "{" rust-body "}"
+"{" rust-body "}"
 )
 
 rust-head-token ::= (
-    [A-Za-z0-9_ \t\n\r.,:=<>!?&|+*/%@#$^~\-]
-  | "(" rust-body ")"
-  | "[" rust-body "]"
-  | rust-string
-  | rust-character
-  | "'" rust-name
-  | rust-comment
+[A-Za-z0-9_ \t\n\r.,:=<>!?&|+*/%@#$^~\-]
+| "(" rust-body ")"
+| "[" rust-body "]"
+| rust-string
+| rust-character
+| "'" rust-name
+| rust-comment
 )
 
 rust-comment ::= (
-    "//" rust-comment-data "\n"
+"//" rust-comment-data "\n"
 )
 
 rust-comment-data ::= (
 
-  | [^\n] rust-comment-data
+| [^\n] rust-comment-data
 )
 
 rust-string ::= (
-    "\"" rust-string-data "\""
+"\"" rust-string-data "\""
 )
 
 rust-string-data ::= (
 
-  | [^"\\\x00-\x1F\x7F] rust-string-data
-  | rust-escape rust-string-data
+| [^"\\\x00-\x1F\x7F] rust-string-data
+| rust-escape rust-string-data
 )
 
 rust-character ::= (
-    "'" [^'\\\x00-\x1F\x7F] "'"
-  | "'" rust-escape "'"
+"'" [^'\\\x00-\x1F\x7F] "'"
+| "'" rust-escape "'"
 )
 
 rust-escape ::= (
-    "\\" ["'\\nrt0]
-  | "\\x" [0-7] hex
-  | "\\u{" hex{1,6} "}"
+"\\" ["'\\nrt0]
+| "\\x" [0-7] hex
+| "\\u{" hex{1,6} "}"
 )
 
 hex ::= (
-    [0-9a-fA-F]
+[0-9a-fA-F]
 )
 
 # === BEGIN GENERATED PUBLIC API ===
@@ -903,7 +904,9 @@ hex ::= (
 # impl Clone, Copy, Debug, Default, Eq, PartialEq
 # @ pixelui::controls::ControlAction|all|-
 # Activate
+# SetChecked(bool)
 # SetEnabled(bool)
+# SetExpanded(bool)
 # SetValue(i32)
 # Step(StepDirection)
 # impl Clone, Copy, Debug, Eq, PartialEq
@@ -1464,7 +1467,7 @@ hex ::= (
 # enum ColorEdit
 # enum CustomAction {Activate,Increment,Decrement}
 # enum CustomEvent
-# enum CustomResponse {Ignored,Handled,Changed}
+# enum CustomResponse
 # enum CustomRole
 # enum DialogOutcome {Accepted,Cancelled,Dismissed}
 # enum GroupKind {Form,Section,TabStrip,TabPage,Toolbar} — A retained group panel; child geometry and interaction come from ordinary scene nodes.
@@ -1492,6 +1495,7 @@ hex ::= (
 # enum Widget
 # enum WidgetError
 # enum WidgetMessage
+# struct CanvasView{zoom:u8,offset:PointPx,centered:bool} — Physical zoom and pan; the offset is from the viewport center if centered, otherwise its top-left.
 # struct CivilDate{private fields}
 # struct CivilMonth{private fields} — A Gregorian month independent of time zone. Years 1 through 9999 inclusive.
 # struct CivilTime{private fields} — A 24-hour clock value with minute precision. No leap seconds or DST rules.
@@ -1541,6 +1545,8 @@ hex ::= (
 # struct WidgetEvent{node:NodeId,control:ControlId,change:ControlChange}
 # struct Widgets{private fields}
 # trait CustomWidget:Any+Send+Sync
+# @ pixelui::widgets::CanvasView|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
 # @ pixelui::widgets::CivilDate|all|widgets
 # const fn day(self)->u8
 # const fn month(self)->CivilMonth
@@ -1606,6 +1612,10 @@ hex ::= (
 # fn blit_nine_slice(&mut self,source:&Pixmap<'_>,destination:RectPx,insets:SliceInsetsPx)->Result<(),RasterError>
 # fn fill(&mut self,area:RectPx,color:Rgba)
 # @ pixelui::widgets::CustomResponse|all|widgets
+# Changed — Handled; invalidate this node for pixels and accessibility.
+# Emit{code:u32,changed:bool}
+# Handled
+# Ignored — An unhandled wheel event can bubble to a containing scroll area.
 # impl Clone, Copy, Debug, Eq, PartialEq
 # @ pixelui::widgets::CustomRole|all|widgets
 # Button
@@ -1626,7 +1636,9 @@ hex ::= (
 # @ pixelui::widgets::GroupKind|all|widgets
 # impl Clone, Copy, Debug, Eq, PartialEq
 # @ pixelui::widgets::Image|all|widgets
+# const fn extent(&self)->ExtentPx
 # fn new(extent:ExtentPx,pixels:Vec<Pixel>)->Result<Self,WidgetError>
+# fn pixels(&self)->&[Pixel]
 # @ pixelui::widgets::LabelAlign|all|widgets
 # Center
 # Left
@@ -1643,7 +1655,10 @@ hex ::= (
 # impl Clone, Copy, Debug, Default, Eq, PartialEq
 # @ pixelui::widgets::List|all|widgets
 # fn from_rows(row_height_logical:u16,rows:Vec<ListRow>)->Result<Self,WidgetError> — Creates a sectioned list with declared stable keys and an initial display order.
+# fn is_section(&self,row:RowIndex)->bool
+# fn label(&self,row:RowIndex)->Option<&str> — Label by the stable source index carried in list messages, not display position.
 # fn new(row_height_logical:u16,labels:Vec<String>)->Result<Self,WidgetError>
+# fn source_at(&self,display:usize)->Option<RowIndex>
 # fn with_ax_click_activation(self)->Self
 # fn with_selection_mode(self,mode:ListSelectionMode)->Self
 # @ pixelui::widgets::ListRow|all|widgets
@@ -1723,10 +1738,12 @@ hex ::= (
 # @ pixelui::widgets::PageSpec|all|widgets
 # impl Clone, Copy, Debug, Eq, PartialEq
 # @ pixelui::widgets::PixelCanvas|all|widgets
+# const fn image(&self)->&Image
 # fn centered(image:Image,zoom:u8)->Result<Self,WidgetError>
 # fn hit_texel(&self,viewport:RectPx,pointer:PointPx)->Option<Texel>
 # fn hit_texel_at_scale(&self,viewport:RectPx,pointer:PointPx,scale:f64)->Option<Texel> — Use the display scale when hit testing an opted-in initial view.
 # fn new(image:Image,zoom:u8,origin:PointPx)->Result<Self,WidgetError> — The image origin is relative to the viewport. Zoom is physical pixels per texel.
+# fn view(&self,scale:f64)->Option<CanvasView>
 # fn with_scaled_initial_zoom(self)->Self
 # @ pixelui::widgets::Progress|all|widgets
 # impl Clone, Copy, Debug, Eq, PartialEq
@@ -1761,6 +1778,8 @@ hex ::= (
 # fn scroll(&mut self,delta_px:i64,content:u64,viewport:u32)->bool
 # impl Default
 # @ pixelui::widgets::Skin|all|widgets
+# const fn image(&self)->&Image
+# const fn insets(&self)->SliceInsetsPx
 # fn new(image:Image,insets:SliceInsetsPx)->Result<Self,WidgetError>
 # @ pixelui::widgets::SortDirection|all|widgets
 # impl Clone, Copy, Debug, Eq, PartialEq
@@ -1831,6 +1850,7 @@ hex ::= (
 # @ pixelui::widgets::ToolbarItem|all|widgets
 # impl Clone, Copy, Debug
 # @ pixelui::widgets::VirtualGrid|all|widgets
+# fn items(&self)->&[GridItem]
 # fn new(tile:LogicalSize,gap:u16,items:Vec<GridItem>)->Result<Self,WidgetError>
 # fn selected(&self)->Option<RowKey>
 # @ pixelui::widgets::Weekday|all|widgets
@@ -1865,6 +1885,7 @@ hex ::= (
 # Control(ControlError)
 # DuplicateNode{node:NodeId} — A node was bound twice or is claimed by two measured geometry writers.
 # FullPageHistory
+# IncompatibleProperty{node:NodeId}
 # InvalidCommand{id:ControlId}
 # InvalidDropdown{trigger:ControlId}
 # InvalidGrid
@@ -1901,7 +1922,9 @@ hex ::= (
 # TextChanged{node:NodeId,revision:Revision}
 # @ pixelui::widgets::WidgetMessage|all|widgets
 # CanvasPicked{node:NodeId,texel:Texel}
+# CanvasViewChanged{node:NodeId}
 # Control(WidgetEvent)
+# Custom{node:NodeId,code:u32}
 # DialogResolved{node:NodeId,outcome:DialogOutcome}
 # GridSelected{node:NodeId,key:RowKey}
 # ListActivated{node:NodeId,row:RowIndex}
@@ -1911,6 +1934,7 @@ hex ::= (
 # OutlineChanged{node:NodeId,change:OutlineChange}
 # OverlayDismissed{node:NodeId,kind:OverlayKind}
 # SplitChanged{node:NodeId,leading_basis_points:u16}
+# TableColumnResized{node:NodeId,column:ColumnKey,width:u16}
 # TableSelected{node:NodeId,row:RowKey}
 # TableSorted{node:NodeId,sort:TableSort}
 # impl Clone, Copy, Debug, Eq, PartialEq
@@ -1945,6 +1969,7 @@ hex ::= (
 # fn focus_widget(&self,scene:&mut Scene,target:Option<NodeId>)->Result<(),WidgetError>
 # fn format_label(&mut self,scene:&mut Scene,node:NodeId,format:LabelFormat)->Result<(),WidgetError> — Sets presentation on a bound Widget::Label. Pass the default to reset it.
 # fn grid_selection(&self,node:NodeId)->Option<RowKey>
+# fn label_format(&self,scene:&Scene,node:NodeId)->Option<&LabelFormat>
 # fn layout_overlay(&mut self,scene:&Scene,root:NodeId,placement:OverlayPlacement,layout:MeasuredLayout)->Result<(),WidgetError>
 # fn list_row_key(&self,node:NodeId,row:RowIndex)->Option<RowKey>
 # fn list_selected_keys(&self,node:NodeId)->Option<Vec<RowKey>>
@@ -1960,18 +1985,27 @@ hex ::= (
 # fn replace_list_rows(&mut self,scene:&mut Scene,node:NodeId,rows:Vec<ListRow>)->Result<bool,WidgetError>
 # fn replace_outline_items(&mut self,scene:&mut Scene,node:NodeId,items:Vec<OutlineItem>)->Result<bool,OutlineUpdateError>
 # fn replace_table_rows(&mut self,scene:&mut Scene,node:NodeId,rows:Vec<TableRow>)->Result<bool,TableUpdateError>
+# fn scroll_area_offset(&self,scene:&Scene,node:NodeId)->Option<ScrollOffsetPx> — Read the pane's effective physical-pixel offset after layout has arranged it.
+# fn set_button_style(&mut self,scene:&mut Scene,id:ControlId,style:ButtonStyle)->Result<bool,WidgetError> — Change button presentation without activating the command or changing its enabled state.
 # fn set_grid_selection(&mut self,scene:&mut Scene,node:NodeId,key:Option<RowKey>)->Result<bool,WidgetError>
+# fn set_image(&mut self,scene:&mut Scene,node:NodeId,image:Image)->Result<(),WidgetError> — Replace an image or canvas source, preserving the binding and canvas view policy.
 # fn set_label(&mut self,scene:&mut Scene,node:NodeId,label:String)->Result<(),WidgetError> — Replaces the displayed label, including its default accessibility name.
 # fn set_list_selection_keys(&mut self,scene:&mut Scene,node:NodeId,keys:&[RowKey])->Result<bool,WidgetError>
 # fn set_progress(&mut self,scene:&mut Scene,node:NodeId,value:Progress)->Result<(),WidgetError> — Updates a passive progress node and repaints it only if its value changed.
+# fn set_scroll_area_offset(&mut self,scene:&mut Scene,node:NodeId,offset:ScrollOffsetPx)->Result<bool,WidgetError>
+# fn set_skin(&mut self,scene:&mut Scene,node:NodeId,skin:Option<Skin>)->Result<(),WidgetError>
 # fn set_split_share(&mut self,scene:&mut Scene,node:NodeId,basis_points:u16)->Result<Option<WidgetMessage>,WidgetError>
+# fn set_status(&mut self,scene:&mut Scene,node:NodeId,kind:StatusKind)->Result<bool,WidgetError>
 # fn set_swatch(&mut self,scene:&mut Scene,node:NodeId,color:Rgba)->Result<(),WidgetError> — Changes the preview color of a passive swatch.
 # fn set_table_cell(&mut self,scene:&mut Scene,node:NodeId,row:RowKey,column:ColumnKey,text:impl Into<String>)->Result<bool,TableUpdateError>
+# fn set_table_column_width(&mut self,scene:&mut Scene,node:NodeId,column:ColumnKey,width:u16)->Result<bool,TableUpdateError>
 # fn set_table_selection(&mut self,scene:&mut Scene,node:NodeId,key:Option<RowKey>)->Result<bool,TableUpdateError>
 # fn set_table_sort(&mut self,scene:&mut Scene,node:NodeId,sort:Option<TableSort>)->Result<bool,TableUpdateError> — Change the bound table's sort with the same policy as its header.
 # fn set_text_role(&mut self,scene:&mut Scene,node:NodeId,role:TextRole)->Result<(),WidgetError>
 # fn state(&self,id:ControlId)->Option<ControlSpec>
 # fn table_model(&self,node:NodeId)->Option<&TableModel> — Read the bound model, including current selection, widths and sort.
+# fn text_role(&self,scene:&Scene,node:NodeId)->Option<TextRole>
+# fn widget(&self,scene:&Scene,node:NodeId)->Option<&Widget>
 # === END GENERATED PUBLIC API ===
 #
 # COMPOSE for other tasks: start with a `use pixelui::...;` import, then write
@@ -2001,6 +2035,9 @@ hex ::= (
 # with a measured split. MeasuredLayout::arrange emits physical leaf placements.
 # Scene focus/capture are retained logical state; InputState routes normalized
 # events. Don't synthesize OS input for app actions; call Widgets::perform.
+# Read live built-ins with widget(scene,node). Setters update retained state
+# without replaying user messages; handle perform's immediate return yourself.
+# User table resize reports a clamped logical width in TableColumnResized.
 # Custom non-text primitive: implement CustomWidget for an owned Send+Sync
 # type, insert NodeSpec, then bind_custom(&mut scene,node,value). Use the
 # regular measured leaf and runner. CustomPaint clips to scene and damage;
@@ -2008,6 +2045,8 @@ hex ::= (
 # hit_test to pass through holes; captured drags can leave the shape. Handle
 # CaptureLost/FocusLost, let unused wheel events bubble via Ignored, and return
 # Changed to invalidate. edit_custom::<T,_> updates typed state from the app.
+# Emit{code,changed} from input or AX sends WidgetMessage::Custom{node,code}
+# to the full runner; read richer state via custom_widget::<T> in the callback.
 # For native AX add accessibility; a Slider role uses the same state and
 # Increment/Decrement actions. One semantic node only; use TextField for IME.
 # For a custom host: normalize Input, call InputState::apply on the Scene, read

@@ -89,7 +89,8 @@ impl List {
         self
     }
 
-    pub(super) fn label(&self, row: RowIndex) -> Option<&str> {
+    /// Label by the stable source index carried in list messages, not display position.
+    pub fn label(&self, row: RowIndex) -> Option<&str> {
         let slot = match &self.directory {
             Some(order) => order.slot_of(row)?,
             None => row.0,
@@ -97,7 +98,7 @@ impl List {
         self.labels.get(slot).map(String::as_str)
     }
 
-    pub(super) fn source_at(&self, display: usize) -> Option<RowIndex> {
+    pub fn source_at(&self, display: usize) -> Option<RowIndex> {
         match &self.directory {
             Some(order) => order.source_at(display),
             None => (display < self.labels.len()).then_some(RowIndex(display)),
@@ -111,7 +112,7 @@ impl List {
         }
     }
 
-    pub(super) fn is_section(&self, row: RowIndex) -> bool {
+    pub fn is_section(&self, row: RowIndex) -> bool {
         self.directory.as_ref().and_then(|order| order.kind(row))
             == Some(super::ListRowKind::Section)
     }

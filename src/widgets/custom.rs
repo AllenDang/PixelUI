@@ -1,12 +1,14 @@
 //! Extension boundary for app-owned, non-text primitives. The retained scene
 //! remains the authority for geometry, clipping, input, and damage.
 
+use super::WidgetMessage;
 use super::{WidgetError, Widgets};
 use crate::input::{Input, Key, Phase, PointerButton, Routing};
 use crate::raster::{Canvas, Pixmap, RasterError, SliceInsetsPx};
 use crate::scene::{NodeId, PointPx, RectPx, Rgba, Scene};
 use std::any::Any;
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 
 /// One app-defined primitive bound to a retained node by `Widgets::bind_custom`.
 /// Paint must reproduce the same pixels for the same state, even on partial
@@ -116,6 +118,21 @@ pub enum CustomResponse {
     Handled,
     /// Handled; invalidate this node for pixels and accessibility.
     Changed,
+    /// Handle one Input or Accessibility event and emit WidgetMessage::Custom.
+    /// During lifecycle notifications only the changed flag is used.
+    Emit {
+        code: u32,
+        changed: bool,
+    },
+}
+
+impl CustomResponse {
+    fn message(self, node: NodeId) -> Option<WidgetMessage> {
+        match self {
+            Self::Emit { code, .. } => Some(WidgetMessage::Custom { node, code }),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -159,7 +176,10 @@ struct Entry {
 impl Entry {
     fn event(&mut self, scene: &mut Scene, node: NodeId, event: CustomEvent) -> CustomResponse {
         let response = self.widget.event(event);
-        if response == CustomResponse::Changed {
+        if matches!(
+            response,
+            CustomResponse::Changed | CustomResponse::Emit { changed: true, .. }
+        ) {
             scene.invalidate_content(node);
         }
         response
@@ -268,7 +288,6 @@ impl CustomWidgets {
         }
     }
 
-    /// True means no built-in control should process this event.
     pub(super) fn input(
         &mut self,
         scene: &mut Scene,
@@ -276,13 +295,10 @@ impl CustomWidgets {
         route: Routing,
         pointer: Option<PointPx>,
         scale: f64,
-    ) -> bool {
-        let Some(node) = route.target else {
-            return false;
+    ) -> ControlFlow<Option<WidgetMessage>> {
+        let Some(node) = route.target.filter(|node| self.0.contains_key(node)) else {
+            return ControlFlow::Continue(());
         };
-        if !self.0.contains_key(&node) {
-            return false;
-        }
         if !scene.is_input_visible(node)
             || matches!(
                 input,
@@ -293,11 +309,11 @@ impl CustomWidgets {
                     }
             )
         {
-            return true;
+            return ControlFlow::Break(None);
         }
         let (Some(bounds), Some(clip)) = (scene.widget_bounds(node), scene.widget_clip(node))
         else {
-            return true;
+            return ControlFlow::Break(None);
         };
         let hit = pointer.and_then(|point| self.hit_at(scene, point, scale)) == Some(node);
         let entry = self.0.get_mut(&node).unwrap();
@@ -307,7 +323,7 @@ impl CustomWidgets {
                 phase: Phase::Pressed,
             } => {
                 if !hit || scene.capture_owner() != Some(node) || entry.capture.is_some() {
-                    return true;
+                    return ControlFlow::Break(None);
                 }
                 entry.capture = Some(scene.capture_version());
                 true
@@ -319,7 +335,7 @@ impl CustomWidgets {
                 // The input router may already have cleared capture on this
                 // exact release. Never deliver an unarmed or stale release.
                 if entry.capture.take().is_none() {
-                    return true;
+                    return ControlFlow::Break(None);
                 }
                 true
             }
@@ -339,7 +355,11 @@ impl CustomWidgets {
                 focused: scene.focus() == Some(node),
             }),
         );
-        response != CustomResponse::Ignored || !matches!(input, Input::Scroll { .. })
+        if response == CustomResponse::Ignored && matches!(input, Input::Scroll { .. }) {
+            ControlFlow::Continue(())
+        } else {
+            ControlFlow::Break(response.message(node))
+        }
     }
 }
 

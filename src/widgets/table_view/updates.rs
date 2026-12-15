@@ -64,6 +64,26 @@ impl Widgets {
         self.update_table(scene, node, |view| view.model.set_sort(sort))
     }
 
+    /// Set the logical width, clamped to the column limits. Fixes a stretched
+    /// column to that width. Does not queue a user resize event.
+    pub fn set_table_column_width(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        column: ColumnKey,
+        width: u16,
+    ) -> Result<bool, TableUpdateError> {
+        self.update_table(scene, node, |view| {
+            let changed = view.model.resize_column(column, width)?;
+            if view.stretch == Some(column) {
+                view.stretch = None;
+                Ok(true)
+            } else {
+                Ok(changed)
+            }
+        })
+    }
+
     /// Set or clear the interactive table's single selection without replaying
     /// `TableSelected`. The standalone model separately supports multiple flags.
     pub fn set_table_selection(

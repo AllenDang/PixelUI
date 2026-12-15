@@ -139,6 +139,9 @@ pub enum WidgetError {
         node: NodeId,
     },
     OverlayBusy,
+    IncompatibleProperty {
+        node: NodeId,
+    },
     InvalidOverlayLayout {
         node: NodeId,
     },

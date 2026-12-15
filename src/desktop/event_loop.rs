@@ -242,10 +242,13 @@ impl ApplicationHandler<NativeEvent> for App {
             }
             accesskit_winit::WindowEvent::ActionRequested(request) => {
                 let state = panel.widgets.as_mut().expect("accessible widget panel");
-                state.pending =
+                if let Some(event) =
                     state
                         .widgets
-                        .ax_action(&mut panel.model.scene, request, window.scale_factor());
+                        .ax_action(&mut panel.model.scene, request, window.scale_factor())
+                {
+                    state.pending = Some(event);
+                }
                 if panel.model.scene.has_damage() {
                     window.request_redraw();
                 }

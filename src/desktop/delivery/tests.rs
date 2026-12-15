@@ -62,6 +62,73 @@ fn panel(title: &str) -> (Panel, NodeId) {
     (panel, node)
 }
 
+#[test]
+fn custom_business_event_reaches_the_owning_window_without_forcing_damage() {
+    use crate::widgets::{CustomEvent, CustomInput, CustomPaint, CustomResponse, CustomWidget};
+
+    struct Endpoint(u8);
+    impl CustomWidget for Endpoint {
+        fn paint(&self, _: &mut CustomPaint<'_, '_>) {}
+        fn event(&mut self, event: CustomEvent) -> CustomResponse {
+            if matches!(
+                event,
+                CustomEvent::Input(CustomInput {
+                    input: Input::Key {
+                        key: Key::Enter,
+                        phase: Phase::Pressed
+                    },
+                    ..
+                })
+            ) {
+                self.0 += 1;
+                CustomResponse::Emit {
+                    code: 42,
+                    changed: false,
+                }
+            } else {
+                CustomResponse::Ignored
+            }
+        }
+    }
+    let (mut panel, anchor) = panel("Custom event");
+    let scene = &mut panel.model.scene;
+    let custom = scene.insert(scene.widget_spec(anchor).unwrap()).unwrap();
+    panel
+        .widgets
+        .as_mut()
+        .unwrap()
+        .widgets
+        .bind_custom(scene, custom, Endpoint(0))
+        .unwrap();
+    let send = |panel: &mut Panel, input| panel.apply_input(input).unwrap();
+    send(&mut panel, Input::WindowFocused { focused: true });
+    panel.model.scene.set_focus(Some(custom)).unwrap();
+    let _ = panel.model.scene.take_damage();
+    let press = |phase| Input::Key {
+        key: Key::Enter,
+        phase,
+    };
+    send(&mut panel, press(Phase::Pressed));
+    send(&mut panel, press(Phase::Released));
+    assert!(!panel.model.scene.has_damage());
+    let mut callback = move |event, scene: &mut Scene, widgets: &mut Widgets| {
+        assert_eq!(
+            event,
+            WidgetMessage::Custom {
+                node: custom,
+                code: 42
+            }
+        );
+        assert_eq!(
+            widgets.custom_widget::<Endpoint>(scene, custom).unwrap().0,
+            1
+        );
+        Ok(())
+    };
+    assert!(panel.dispatch_widget(&mut callback).unwrap());
+    assert!(!panel.dispatch_widget(&mut callback).unwrap());
+}
+
 fn control(node: NodeId) -> WidgetMessage {
     WidgetMessage::Control(WidgetEvent {
         node,
@@ -312,6 +379,30 @@ fn pointer_keyboard_and_accessible_canvas_picks_share_one_callback() {
         *seen.borrow(),
         vec![expected; 2 + usize::from(cfg!(feature = "accessibility"))]
     );
+    let mut view_changed = move |event, scene: &mut Scene, widgets: &mut Widgets| {
+        assert_eq!(event, WidgetMessage::CanvasViewChanged { node });
+        let Some(Widget::PixelCanvas(canvas)) = widgets.widget(scene, node) else {
+            panic!("missing canvas");
+        };
+        assert_eq!(canvas.view(1.25).unwrap().offset.x, 8);
+        Ok(())
+    };
+    send(
+        &mut panel,
+        Input::Key {
+            key: Key::Right,
+            phase: Phase::Pressed,
+        },
+    );
+    assert!(panel.dispatch_widget(&mut view_changed).unwrap());
+    send(
+        &mut panel,
+        Input::Key {
+            key: Key::Right,
+            phase: Phase::Released,
+        },
+    );
+    assert!(!panel.dispatch_widget(&mut view_changed).unwrap());
 }
 
 #[cfg(feature = "desktop-services")]

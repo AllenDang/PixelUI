@@ -216,9 +216,7 @@ def sections(text, slots=None):
 
 def rule(name, *alternatives):
     branches = [" ".join(alternative) for alternative in alternatives]
-    body = "\n".join((("    " if i == 0 else "  | ") + branch).rstrip()
-                     for i, branch in enumerate(branches))
-    return f"{name} ::= (\n{body}\n)\n"
+    return f"{name} ::= (\n" + "\n| ".join(branches) + "\n)\n"
 
 
 def grammar(reference=None):

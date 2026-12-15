@@ -170,6 +170,33 @@ impl TableView {
         }
     }
 
+    fn user_resize(
+        &mut self,
+        node: NodeId,
+        column: ColumnKey,
+        from: u16,
+        requested: u16,
+    ) -> (bool, Option<WidgetMessage>) {
+        if !self.resize(column, from, requested) {
+            return (false, None);
+        }
+        let width = self
+            .model
+            .columns()
+            .iter()
+            .find(|col| col.key == column)
+            .expect("resized column")
+            .width;
+        (
+            true,
+            Some(WidgetMessage::TableColumnResized {
+                node,
+                column,
+                width,
+            }),
+        )
+    }
+
     pub(super) fn consume_wheel(
         &mut self,
         bounds: RectPx,
@@ -248,7 +275,7 @@ impl TableView {
                 {
                     let logical =
                         ((f64::from(point.x) - f64::from(x)) / scale).round() + f64::from(width);
-                    return (self.resize(column, width, logical as u16), None);
+                    return self.user_resize(node, column, width, logical as u16);
                 }
                 (false, None)
             }
@@ -349,11 +376,11 @@ impl TableView {
                 } else {
                     from.saturating_sub(8)
                 };
-                let changed = self.resize(column.key, from, width);
-                if changed {
+                let result = self.user_resize(node, column.key, from, width);
+                if result.0 {
                     self.focus_header(&self.geometry(bounds, scale), index);
                 }
-                (changed, None)
+                result
             }
             (Key::Down, Phase::Pressed) => {
                 self.keyboard_sort = None;

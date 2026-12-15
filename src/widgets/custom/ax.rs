@@ -72,15 +72,15 @@ impl CustomWidgets {
         id: NodeId,
         action: Action,
         interactive: bool,
-    ) -> bool {
-        let Some(entry) = self.0.get_mut(&id) else {
-            return false;
-        };
+    ) -> Option<WidgetMessage> {
+        let entry = self.0.get_mut(&id)?;
         if interactive
             && let Some(action) = descriptor(entry).and_then(|spec| supported(spec.role, action))
         {
-            entry.event(scene, id, CustomEvent::Accessibility(action));
+            return entry
+                .event(scene, id, CustomEvent::Accessibility(action))
+                .message(id);
         }
-        true
+        None
     }
 }

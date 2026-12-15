@@ -304,6 +304,49 @@ fn scaled_extent(logical: u32, scale: f64) -> u64 {
 }
 
 impl Widgets {
+    /// Read the pane's effective physical-pixel offset after layout has arranged it.
+    pub fn scroll_area_offset(&self, scene: &Scene, node: NodeId) -> Option<super::ScrollOffsetPx> {
+        let Widget::ScrollArea(area) = self.widget(scene, node)? else {
+            return None;
+        };
+        let bounds = scene.widget_bounds(node)?;
+        scene.contains_node(area.clip).then_some(())?;
+        let layout = area.arranged.filter(|layout| {
+            layout.bounds == bounds && Scale::new(self.dropdown_scale).ok() == Some(layout.scale)
+        })?;
+        Some(area.offset.offset(layout.tracks.size))
+    }
+
+    /// Request a physical-pixel offset, clamped to the arranged content. The
+    /// runner applies the child placements during its next layout pass.
+    pub fn set_scroll_area_offset(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        offset: super::ScrollOffsetPx,
+    ) -> Result<bool, WidgetError> {
+        if !scene.contains_node(node) {
+            return Err(WidgetError::UnknownNode { node });
+        }
+        let Some(Widget::ScrollArea(area)) = self.by_node.get_mut(&node) else {
+            return Err(WidgetError::IncompatibleProperty { node });
+        };
+        if !scene.contains_node(area.clip) {
+            return Err(WidgetError::InvalidScrollArea { node });
+        }
+        area.arrange(scene, node, self.dropdown_scale)?;
+        let tracks = area
+            .arranged
+            .ok_or(WidgetError::InvalidScrollArea { node })?
+            .tracks;
+        let changed = area.offset.set_offset(tracks.size, offset);
+        if changed {
+            area.drag = None;
+            scene.invalidate_content(node);
+        }
+        Ok(changed)
+    }
+
     pub(crate) fn reflow_scroll_areas(
         &mut self,
         scene: &mut Scene,

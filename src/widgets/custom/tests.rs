@@ -432,7 +432,10 @@ fn ax_revalidates_live_scope_and_semantics_before_dispatch() {
         fn event(&mut self, event: CustomEvent) -> CustomResponse {
             if event == CustomEvent::Accessibility(CustomAction::Activate) {
                 self.calls += 1;
-                return CustomResponse::Changed;
+                return CustomResponse::Emit {
+                    code: 71,
+                    changed: true,
+                };
             }
             CustomResponse::Ignored
         }
@@ -469,7 +472,7 @@ fn ax_revalidates_live_scope_and_semantics_before_dispatch() {
                 data: None,
             },
             1.,
-        );
+        )
     };
     let ax = |widgets: &Widgets, scene: &mut Scene| {
         widgets
@@ -484,10 +487,16 @@ fn ax_revalidates_live_scope_and_semantics_before_dispatch() {
             .unwrap()
             .supports_action(Action::Click)
     );
-    click(&mut widgets, &mut scene);
+    assert_eq!(
+        click(&mut widgets, &mut scene),
+        Some(WidgetMessage::Custom {
+            node: button,
+            code: 71
+        })
+    );
     scene.set_modal(Some(modal)).unwrap();
     assert!(ax(&widgets, &mut scene).is_none());
-    click(&mut widgets, &mut scene);
+    assert_eq!(click(&mut widgets, &mut scene), None);
     scene.set_modal(None).unwrap();
     scene.set_visible(button, false).unwrap();
     click(&mut widgets, &mut scene);

@@ -235,10 +235,27 @@ fn stretched_column_fills_the_scroll_body_and_resizes_from_its_displayed_edge() 
             Input::PointerMoved { position: moved },
             pointer(moved)
         ),
-        (true, None)
+        (
+            true,
+            Some(WidgetMessage::TableColumnResized {
+                node,
+                column: ColumnKey(0),
+                width: 218
+            })
+        )
     );
     assert_eq!(view.stretch, None);
     assert_eq!(view.geometry(bounds, scale).edges[1], geom.edges[1] - 15);
+    assert_eq!(
+        view.input(
+            node,
+            bounds,
+            scale,
+            Input::PointerMoved { position: moved },
+            pointer(moved)
+        ),
+        (false, None)
+    );
 }
 
 #[test]
@@ -547,9 +564,19 @@ fn keyboard_can_sort_and_resize_a_revealed_column_without_losing_the_selected_ro
         })
     ));
     assert_eq!(table.model.display_index(RowKey(0)), Some(1));
-    assert!(press(&mut table, Key::ZoomIn).0);
+    assert_eq!(
+        press(&mut table, Key::ZoomIn),
+        (
+            true,
+            Some(WidgetMessage::TableColumnResized {
+                node,
+                column: ColumnKey(3),
+                width: 44
+            })
+        )
+    );
     assert_eq!(table.model.columns()[2].width, 44);
-    assert!(!press(&mut table, Key::ZoomIn).0);
+    assert_eq!(press(&mut table, Key::ZoomIn), (false, None));
     assert!(press(&mut table, Key::ZoomOut).0);
     assert_eq!(table.model.columns()[2].width, 36);
     assert!(table.model.is_source_selected(0));

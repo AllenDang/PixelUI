@@ -52,6 +52,10 @@ impl VirtualGrid {
         })
     }
 
+    pub fn items(&self) -> &[GridItem] {
+        &self.items
+    }
+
     pub fn selected(&self) -> Option<RowKey> {
         self.selected.map(|index| self.items[index].key)
     }

@@ -6,7 +6,7 @@ use pixelui::{
     scene::{NodeSpec, PointPx, RectPx, Rgba, Scene},
     widgets::{
         CustomAccessibility, CustomAction, CustomEvent, CustomPaint, CustomResponse, CustomRole,
-        CustomWidget, Theme, Widgets,
+        CustomWidget, Theme, WidgetMessage, Widgets,
     },
 };
 use std::error::Error;
@@ -121,7 +121,10 @@ impl CustomWidget for WaveScrubber {
             return CustomResponse::Handled;
         }
         self.0 = value;
-        CustomResponse::Changed
+        CustomResponse::Emit {
+            code: SEEK,
+            changed: true,
+        }
     }
 
     fn accessibility(&self) -> Option<CustomAccessibility<'_>> {
@@ -134,6 +137,14 @@ impl CustomWidget for WaveScrubber {
             },
         })
     }
+}
+
+const SEEK: u32 = 1;
+fn seek_request(message: WidgetMessage, scene: &Scene, widgets: &Widgets) -> Option<u8> {
+    let WidgetMessage::Custom { node, code: SEEK } = message else {
+        return None;
+    };
+    Some(widgets.custom_widget::<WaveScrubber>(scene, node)?.0)
 }
 
 const TRACK_BRIGHT: Rgba = Rgba {
@@ -181,7 +192,12 @@ pub fn build() -> Result<WidgetWindow, Box<dyn Error>> {
 }
 
 pub fn main() -> Result<(), Box<dyn Error>> {
-    pixelui::desktop::run_interactive_windows(vec![build()?], |_, _, _| Ok(()))?;
+    pixelui::desktop::run_interactive_windows(vec![build()?], |message, scene, widgets| {
+        if let Some(position) = seek_request(message, scene, widgets) {
+            println!("Seek to {position}%");
+        }
+        Ok(())
+    })?;
     Ok(())
 }
 

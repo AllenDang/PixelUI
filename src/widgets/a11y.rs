@@ -447,13 +447,13 @@ impl Widgets {
             let _ = scene.set_focus(Some(node));
             return None;
         }
-        if self.custom.ax_event(
-            scene,
-            node,
-            request.action,
-            spec.hit_testable || spec.focusable,
-        ) {
-            return None;
+        if self.custom.contains_key(&node) {
+            return self.custom.ax_event(
+                scene,
+                node,
+                request.action,
+                spec.hit_testable || spec.focusable,
+            );
         }
         let widget = self.by_node.get_mut(&node);
         #[cfg(any(

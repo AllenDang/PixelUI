@@ -33,13 +33,13 @@ def import_rules(rule, q, reference):
         if module != "pixelui":
             names.add("self")
         name = rulename(module)
-        part = name + "-import-item"
-        tail = name + "-import-tail"
-        more = name + "-import-more"
+        part = name + "-i"
+        tail = name + "-t"
+        more = name + "-m"
         yield rule(name, [part], [q("{"), "space", part, "space", tail])
         yield rule(tail, [q("}")], [q(","), "space", more])
         yield rule(more, [q("}")], [part, "space", tail])
-        leaf = name + "-export"
+        leaf = name + "-e"
         yield rule(part, [leaf, "import-alias?"], [q("*")], *submodules)
         yield rule(leaf, *([q(value)] for value in sorted(names)))
 
@@ -123,6 +123,9 @@ RECIPES = """\
 # with a measured split. MeasuredLayout::arrange emits physical leaf placements.
 # Scene focus/capture are retained logical state; InputState routes normalized
 # events. Don't synthesize OS input for app actions; call Widgets::perform.
+# Read live built-ins with widget(scene,node). Setters update retained state
+# without replaying user messages; handle perform's immediate return yourself.
+# User table resize reports a clamped logical width in TableColumnResized.
 # Custom non-text primitive: implement CustomWidget for an owned Send+Sync
 # type, insert NodeSpec, then bind_custom(&mut scene,node,value). Use the
 # regular measured leaf and runner. CustomPaint clips to scene and damage;
@@ -130,6 +133,8 @@ RECIPES = """\
 # hit_test to pass through holes; captured drags can leave the shape. Handle
 # CaptureLost/FocusLost, let unused wheel events bubble via Ignored, and return
 # Changed to invalidate. edit_custom::<T,_> updates typed state from the app.
+# Emit{code,changed} from input or AX sends WidgetMessage::Custom{node,code}
+# to the full runner; read richer state via custom_widget::<T> in the callback.
 # For native AX add accessibility; a Slider role uses the same state and
 # Increment/Decrement actions. One semantic node only; use TextField for IME.
 # For a custom host: normalize Input, call InputState::apply on the Scene, read

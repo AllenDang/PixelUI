@@ -278,6 +278,29 @@ fn managed_disclosure_changes_content_with_the_same_action() {
         .perform(&mut scene, id, ControlAction::Activate)
         .unwrap();
     assert!(scene.widget_clip(body).is_none());
+    assert_eq!(
+        widgets
+            .perform(&mut scene, id, ControlAction::SetExpanded(true))
+            .unwrap()
+            .change,
+        ControlChange::Expanded(true)
+    );
+    assert!(scene.widget_clip(body).is_some());
+    assert_eq!(
+        widgets
+            .perform(&mut scene, id, ControlAction::SetExpanded(true))
+            .unwrap()
+            .change,
+        ControlChange::Unchanged
+    );
+    assert_eq!(
+        widgets
+            .perform(&mut scene, id, ControlAction::SetExpanded(false))
+            .unwrap()
+            .change,
+        ControlChange::Expanded(false)
+    );
+    assert!(scene.widget_clip(body).is_none());
     scene.remove(body).unwrap();
     assert_eq!(
         send(
@@ -302,6 +325,11 @@ fn managed_disclosure_changes_content_with_the_same_action() {
     assert!(
         widgets
             .perform(&mut scene, id, ControlAction::Activate)
+            .is_err()
+    );
+    assert!(
+        widgets
+            .perform(&mut scene, id, ControlAction::SetExpanded(true))
             .is_err()
     );
     assert_eq!(

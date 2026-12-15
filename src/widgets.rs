@@ -32,7 +32,7 @@ pub use message::WidgetMessage;
 mod overlay_lifecycle;
 pub use overlay_lifecycle::OverlayKind;
 mod pixel_canvas;
-pub use pixel_canvas::{PixelCanvas, Texel};
+pub use pixel_canvas::{CanvasView, PixelCanvas, Texel};
 pub use scroll::ScrollView;
 mod dropdown;
 pub use dropdown::DropdownSpec;
@@ -101,6 +101,7 @@ pub use custom::{
 mod managed;
 mod model;
 mod page_bindings;
+mod properties;
 pub use managed::ControlHandle;
 pub use model::{GroupKind, Progress, StatusKind, Widget, WidgetError, WidgetEvent};
 
@@ -432,6 +433,9 @@ impl Widgets {
         }
         self.apply_bound_visibility(scene, id, action)?;
         let change = self.controls.apply(id, action)?;
+        if change != ControlChange::Unchanged {
+            self.sync_control_spec(node, id);
+        }
         if matches!(action, ControlAction::SetEnabled(_)) {
             self.refresh_modal_restore(scene);
         }
@@ -477,6 +481,7 @@ impl Widgets {
             && let Some(previous_node) = self.control_node(previous)
         {
             scene.invalidate_content(previous_node);
+            self.sync_control_spec(previous_node, previous);
             self.invalidate_command_items(scene, previous);
         }
         let change = if action == ControlAction::Activate
@@ -510,6 +515,7 @@ impl Widgets {
             .control_node(id)
             .filter(|&node| scene.contains_node(node))?;
         self.controls.clear_choice(group);
+        self.sync_control_spec(node, id);
         scene.invalidate_content(node);
         self.invalidate_command_items(scene, id);
         Some(id)

@@ -132,10 +132,7 @@ impl Widgets {
         id: ControlId,
         action: ControlAction,
     ) -> Result<(), WidgetError> {
-        let Some(state) = self
-            .state(id)
-            .filter(|state| state.enabled && action == ControlAction::Activate)
-        else {
+        let Some(state) = self.state(id).filter(|state| state.enabled) else {
             return Ok(());
         };
         // Validate and change visibility before the matching control action.
@@ -143,13 +140,19 @@ impl Widgets {
         match state.kind {
             ControlKind::Disclosure { expanded } => {
                 if let Some(&body) = self.disclosures.get(&id) {
-                    scene.set_visible(body, !expanded)?;
+                    match action {
+                        ControlAction::Activate => scene.set_visible(body, !expanded)?,
+                        ControlAction::SetExpanded(value) if expanded != value => {
+                            scene.set_visible(body, value)?
+                        }
+                        _ => {}
+                    }
                 }
             }
             ControlKind::Tab {
                 group,
                 selected: false,
-            } => {
+            } if action == ControlAction::Activate => {
                 if let Some(mut deck) = self.tab_pages.remove(&group) {
                     let result = deck.apply_filtered(
                         scene,

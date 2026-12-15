@@ -23,7 +23,31 @@ pub struct PixelCanvas {
     drag: Option<(PointPx, bool)>,
 }
 
+/// Physical zoom and pan; the offset is from the viewport center if centered, otherwise its top-left.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CanvasView {
+    pub zoom: u8,
+    pub offset: PointPx,
+    pub centered: bool,
+}
+
 impl PixelCanvas {
+    pub const fn image(&self) -> &Image {
+        &self.image
+    }
+
+    pub fn view(&self, scale: f64) -> Option<CanvasView> {
+        (scale.is_finite() && scale > 0.).then(|| CanvasView {
+            zoom: self.zoom_for_scale(scale),
+            offset: self.origin,
+            centered: self.centered,
+        })
+    }
+
+    pub(super) fn replace_image(&mut self, image: Image) {
+        self.image = image;
+    }
+
     /// The image origin is relative to the viewport. Zoom is physical pixels per texel.
     pub fn new(image: Image, zoom: u8, origin: PointPx) -> Result<Self, WidgetError> {
         if !(1..=64).contains(&zoom) {
@@ -304,7 +328,9 @@ impl Widgets {
                     delta_x_px,
                     if zoom { 0 } else { delta_y_px },
                 );
-                return ControlFlow::Break(None);
+                return ControlFlow::Break(
+                    zoom.then_some(WidgetMessage::CanvasViewChanged { node }),
+                );
             }
             Input::Key {
                 key,
@@ -337,6 +363,7 @@ impl Widgets {
         };
         if changed {
             scene.invalidate_content(node);
+            return ControlFlow::Break(Some(WidgetMessage::CanvasViewChanged { node }));
         }
         ControlFlow::Continue(())
     }

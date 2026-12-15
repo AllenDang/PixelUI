@@ -157,8 +157,9 @@ impl Widgets {
         {
             return Ok(None);
         }
-        if self.custom.input(scene, event, route, pointer, scale) {
-            return Ok(None);
+        if let ControlFlow::Break(message) = self.custom.input(scene, event, route, pointer, scale)
+        {
+            return Ok(message);
         }
         if let Some(node) = route.target
             && let Some(bounds) = scene.widget_bounds(node)

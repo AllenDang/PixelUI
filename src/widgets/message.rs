@@ -31,6 +31,11 @@ pub enum WidgetMessage {
         node: NodeId,
         sort: super::TableSort,
     },
+    TableColumnResized {
+        node: NodeId,
+        column: super::ColumnKey,
+        width: u16,
+    },
     GridSelected {
         node: NodeId,
         key: super::RowKey,
@@ -46,6 +51,13 @@ pub enum WidgetMessage {
     CanvasPicked {
         node: NodeId,
         texel: Texel,
+    },
+    CanvasViewChanged {
+        node: NodeId,
+    },
+    Custom {
+        node: NodeId,
+        code: u32,
     },
     OverlayDismissed {
         node: NodeId,

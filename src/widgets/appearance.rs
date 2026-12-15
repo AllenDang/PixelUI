@@ -68,6 +68,14 @@ impl Image {
         Ok(Self { extent, pixels })
     }
 
+    pub const fn extent(&self) -> ExtentPx {
+        self.extent
+    }
+
+    pub fn pixels(&self) -> &[Pixel] {
+        &self.pixels
+    }
+
     pub(super) fn pixmap(&self) -> Result<Pixmap<'_>, RasterError> {
         Pixmap::new(&self.pixels, self.extent, self.extent.width as usize)
     }
@@ -87,5 +95,15 @@ impl Skin {
             return Err(RasterError::InvalidInsets { extent, insets }.into());
         }
         Ok(Self { image, insets })
+    }
+}
+
+impl Skin {
+    pub const fn image(&self) -> &Image {
+        &self.image
+    }
+
+    pub const fn insets(&self) -> SliceInsetsPx {
+        self.insets
     }
 }
