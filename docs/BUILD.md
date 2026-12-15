@@ -34,12 +34,42 @@ The minimal example opens a 640×400 logical-pixel window and runs until it is c
 | Blank native window | None | `run_blank_window` ([minimal](../examples/minimal.rs)) |
 | Present a retained scene without a callback | None | `desktop::run_scene_windows` ([two scenes](../tools/example-probes/apps/native_scene.rs)) |
 | Typed buttons, lists, dialogs inside the scene, canvas and other widgets | `widgets` | `desktop::run_interactive_windows` |
+| Background results from Tokio or threads | `widgets` | `desktop::run_interactive_windows_with_messages` |
 | Editable text and IME | `text-widgets` | `desktop::run_interactive_windows` |
 | Native picker, file drops or system clipboard | `desktop-services` (also `text-widgets` for retained editors) | `desktop::run_desktop_windows` |
-| Native accessibility projection | add `accessibility` | Either interactive runner; use `Widgets::set_accessible_name` for a custom spoken name |
+| Native accessibility projection | add `accessibility` | Use `Widgets::set_accessible_name` for a custom spoken name |
 | Standalone document editing with no widgets or window | `text-edit` | No runner; use `text::TextEditor` ([Unicode edit and undo](../tools/example-probes/apps/text_editor.rs)) |
 
 `run_widget_windows` is a compatibility runner that delivers **only** `WidgetEvent` control changes. Use `run_interactive_windows` for the full `WidgetMessage` stream. Programmatic calls such as `perform` and `edit_text` return synchronously; they do not replay a user event to the callback.
+
+### Send a background result to the UI
+
+Keep the native runner on the main thread. Clone its window-local `UiSender<T>` into a task. `try_send` wakes the UI even when idle; the callback receives `UiEvent::Message(T)` with that window's scene and widgets. `Ready` is sent when the window opens or resumes, and carries a sender for that lifetime. `UiEvent::Widget` carries ordinary widget messages.
+
+For example, given one `WidgetWindow` and its `status_node`, enable Tokio's `rt-multi-thread` and `time` features in your app:
+
+```rust,ignore
+use pixelui::desktop::{UiEvent, run_interactive_windows_with_messages};
+
+let runtime = tokio::runtime::Builder::new_multi_thread().enable_time().build()?;
+let handle = runtime.handle().clone();
+run_interactive_windows_with_messages(vec![window], move |event, sender, scene, widgets| {
+    match event {
+        UiEvent::Ready => {
+            let sender = sender.clone();
+            handle.spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                let _ = sender.try_send(String::from("Loaded"));
+            });
+        }
+        UiEvent::Message(text) => widgets.set_label(scene, status_node, text)?,
+        UiEvent::Widget(_) => {}
+    }
+    Ok(())
+})?;
+```
+
+The example discards missed updates. For results you need to keep, handle `UiSendError::Full(T)` (64 pending messages per window) and `Closed(T)` explicitly. Accepted messages can still be discarded if the window closes first. Do not borrow `Scene` or `Widgets` into the task, or block the UI thread waiting for it. See the [two-window thread example](../tools/fixtures/gbnf/compose_ui_sender.rs) for a version without Tokio. This runner does not expose native file dialogs, drops, or managed clipboard callbacks.
 
 For an existing AppKit host that needs UTF-16 conversion without a PixelUI runner, enable `appkit-client` and use [`text::appkit::Client`](../tools/api-consumers/appkit_client.rs). It translates marked/committed ranges and owns the editor; it does not install an `NSTextInputClient` or a native IME. `allow_context: false` denies `substring` requests but does not redact owner-side `snapshot` or `committed` reads. Ordinary editable widgets only need `text-widgets`; the native comparison features are not required to enable input or accessibility.
 

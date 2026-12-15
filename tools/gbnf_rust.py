@@ -96,23 +96,16 @@ def rust_rules(rule, literal, reference):
 
 
 RECIPES = """\
-# COMPOSE for other tasks: start with a `use pixelui::...;` import, then write
-# ordinary Rust helpers and fn main(). The first import draws from the public
-# export list. The grammar balances delimiters; Cargo checks names in bodies,
-# types and ownership. Use the union of Cargo features needed by the chosen APIs.
-# No features for scene/input/layout/raster; widgets adds controls on the scene;
-# text-edit adds the standalone editor; text-widgets adds mounted text fields.
-# desktop-services includes widgets + text-edit, not text-widgets. Add both to
-# run editable controls with native services; add accessibility for the bridge.
-# The API headings give the public owner path. Read bare type names by searching
-# for their declarations. Parentheses/braces show tuple/field construction; use
-# the constructor or Default for private fields, and handle Result or Option.
+# Compose: start with a public use pixelui::...; import, then ordinary Rust.
+# GBNF balances bodies; Cargo checks names, types and ownership. Combine features
+# as needed: scene/input/layout/raster need none; widgets adds controls; text-edit
+# adds a standalone editor; text-widgets adds editors to widgets. desktop-services
+# doesn't imply text-widgets. Add accessibility for the bridge. Search API headings
+# for owners and declarations; use constructors/Default for private fields.
 #
-# Windows: WindowOptions -> SceneWindow { options, scene, layout, background };
-# a WidgetWindow adds its Widgets. Validate before running. run_widget_windows
-# only delivers Control events. run_interactive_windows delivers WidgetMessage.
-# run_desktop_windows adds DesktopEvent and DesktopAccess; callbacks operate on
-# the scene passed to that callback, not the globally focused window.
+# WindowOptions -> SceneWindow; WidgetWindow adds Widgets. run_widget_windows
+# only delivers Control. run_interactive_windows delivers WidgetMessage;
+# run_desktop_windows delivers DesktopEvent and DesktopAccess. Use the passed scene.
 #
 # Scene/layout: insert NodeSpec with a real parent; never forge NodeId. Bind
 # widgets after insertion. Keep decorative nodes out of hit testing and focus.
@@ -181,4 +174,7 @@ RECIPES = """\
 # Headless tasks need no runner. Table order: set_column_ordering -> set_sort ->
 # set_selected -> replace_rows; check is_selected and display_index.
 # Surface: plan -> repaint/write_xrgb -> confirm on success; drop abandoned plans.
+# Async: run_interactive_windows_with_messages stays on the main thread. Clone
+# UiSender from Ready or Widget; try_send wakes that window. Update its model on
+# Message. Full/Closed return the payload. No async runtime or desktop services.
 """
