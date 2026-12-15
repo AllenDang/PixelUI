@@ -93,7 +93,10 @@ impl TableView {
         if let Some(area) = g.body.intersect(clip) {
             self.body_rows(&g, area)
                 .for_each(|(visual, index, row, bounds)| {
-                    let Some(source) = u32::try_from(index).ok().filter(|&source| source < HEADER)
+                    let Some(source) = self
+                        .model
+                        .ax_row_id(index)
+                        .filter(|&source| source < HEADER)
                     else {
                         return;
                     };
@@ -149,7 +152,9 @@ impl TableView {
             let area = g.body.intersect(clip)?;
             let display = self
                 .body_rows(&g, area)
-                .find_map(|(visual, source, _, _)| (source == row as usize).then_some(visual))?;
+                .find_map(|(visual, source, _, _)| {
+                    (self.model.ax_row_id(source) == Some(row)).then_some(visual)
+                })?;
             Some(self.select(node, &g, display))
         } else {
             None

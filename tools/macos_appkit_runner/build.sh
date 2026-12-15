@@ -52,7 +52,7 @@ for route in control appkit; do
 import os
 import sys
 from pathlib import Path
-from s0_window_probe import observe
+from seed_window_probe import observe
 out = Path(sys.argv[1])
 print(observe(out / "gallery", os.environ.copy()), flush=True)
 print(observe(out / "windows/window_set", os.environ.copy(), macos_windows=2), flush=True)

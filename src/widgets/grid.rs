@@ -13,6 +13,9 @@ use crate::{
     scene::{NodeId, PointPx, RectPx, Rgba},
 };
 
+mod updates;
+
+#[derive(Debug, PartialEq, Eq)]
 pub struct GridItem {
     pub key: RowKey,
     pub label: String,
@@ -25,6 +28,8 @@ pub struct VirtualGrid {
     gap: u16,
     scroll: ScrollPort,
     selected: Option<usize>,
+    #[cfg(feature = "accessibility")]
+    ax_ids: Option<Box<super::virtual_ids::VirtualIds>>,
 }
 
 impl VirtualGrid {
@@ -35,19 +40,15 @@ impl VirtualGrid {
         {
             return Err(WidgetError::InvalidGrid);
         }
-        let mut keys = NumericIndex::new();
-        for item in &items {
-            super::Widgets::check_label(&item.label)?;
-            if keys.insert(item.key.0, 0).is_some() {
-                return Err(WidgetError::InvalidGrid);
-            }
-        }
+        updates::check_items(&items)?;
         Ok(Self {
             items,
             tile,
             gap,
             scroll: ScrollPort::default(),
             selected: None,
+            #[cfg(feature = "accessibility")]
+            ax_ids: None,
         })
     }
 

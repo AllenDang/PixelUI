@@ -3,8 +3,8 @@ use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout, StripAxis};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
 use pixelui::widgets::{
-    ColumnKey, RowKey, TableColumn, TableModel, TableRow, TableView, Theme, Widget, WidgetMessage,
-    Widgets,
+    ColumnKey, LabelFormat, LabelLayout, LabelOverflow, RowKey, TableColumn, TableModel, TableRow,
+    TableView, TextRole, Theme, Widget, WidgetMessage, Widgets,
 };
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -66,15 +66,21 @@ pub fn mount(
     };
     let header = make_node(false)?;
     let table = make_node(true)?;
-    let columns = [("Name", 160), ("Kind", 130), ("Group", 95)]
+    let widths = if root.is_some() {
+        [77, 52, 62]
+    } else {
+        [160, 130, 95]
+    };
+    let columns = ["Name", "Kind", "Group"]
         .into_iter()
+        .zip(widths)
         .enumerate()
         .map(|(index, (name, width))| TableColumn {
             key: ColumnKey(index as u32),
             label: name.into(),
             width,
-            min_width: 55,
-            max_width: 300,
+            min_width: 48,
+            max_width: if root.is_some() { 2048 } else { 300 },
         })
         .collect();
     let rows = (0..2048)
@@ -96,16 +102,41 @@ pub fn mount(
         scene,
         header,
         Widget::Label {
-            text: "Enter: headers | Space: sort | +/-: width".into(),
+            text: if root.is_some() {
+                "Enter: headers · Space: sort · ± resize"
+            } else {
+                "Enter: headers | Space: sort | +/-: width"
+            }
+            .into(),
         },
     )?;
-    widgets.bind(
-        scene,
-        table,
-        Widget::Table(Box::new(TableView::new(model, 23)?)),
-    )?;
+    let mut view = TableView::new(model, 23)?;
+    if root.is_some() {
+        view = view.with_stretched_column(ColumnKey(0));
+    }
+    widgets.bind(scene, table, Widget::Table(Box::new(view)))?;
+    if root.is_some() {
+        widgets.set_text_role(scene, header, TextRole::Hint)?;
+        widgets.set_text_role(scene, table, TextRole::Body)?;
+        widgets.format_label(
+            scene,
+            header,
+            LabelFormat {
+                layout: LabelLayout {
+                    overflow: LabelOverflow::Wrap,
+                    ..LabelLayout::default()
+                },
+                icon: None,
+            },
+        )?;
+    }
     let width = if root.is_some() { 402 } else { 440 };
-    let children = [(header, 29), (table, 260)].map(|(node, height)| LayoutNode::Leaf {
+    let hint_height = if root.is_some() { 34 } else { 29 };
+    let children = [
+        (header, hint_height),
+        (table, if root.is_some() { 140 } else { 260 }),
+    ]
+    .map(|(node, height)| LayoutNode::Leaf {
         node,
         preferred: LogicalSize { width, height },
     });

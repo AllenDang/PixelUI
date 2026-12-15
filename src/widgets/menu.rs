@@ -10,7 +10,7 @@ use crate::{
 #[derive(Clone, Copy)]
 pub(super) struct MenuParent {
     pub(super) root: NodeId,
-    trigger: NodeId,
+    pub(super) trigger: NodeId,
 }
 
 impl Widgets {
@@ -55,6 +55,10 @@ impl Widgets {
             .into_iter()
             .chain(self.command_items.get(&id).into_iter().flatten().copied())
             .find(|&node| visible(node));
+        let node = node.or_else(|| {
+            self.control_node(id)
+                .filter(|&source| self.toolbar_overflow_command(scene, source))
+        });
         if let Some(node) = node {
             self.activate(scene, node)
         } else {
@@ -93,6 +97,10 @@ impl Widgets {
         let Some(spec) = scene.widget_spec(button) else {
             return Err(bad());
         };
+        #[cfg(feature = "text-widgets")]
+        if self.has_submit_source(scene, button) {
+            return Err(bad());
+        }
         if !matches!(
             self.by_node.get(&menu),
             Some(Widget::Overlay(OverlayKind::Menu))
@@ -164,12 +172,13 @@ impl Widgets {
         if self.enabled(trigger).is_none() {
             return Ok(true);
         }
-        if matches!(
+        let side = matches!(
             self.overlay_layouts
                 .get(&menu)
                 .map(|layout| layout.placement),
             Some(OverlayPlacement::Side(_))
-        ) {
+        );
+        if side || (scene.modal_root().is_some() && self.is_toolbar_menu(menu)) {
             let Some(root) = scene.modal_root() else {
                 return Ok(true);
             };
@@ -179,8 +188,10 @@ impl Widgets {
                 return Ok(true);
             }
             scene.set_visible(menu, true)?;
+            self.park_toolbar_focus(scene);
             if let Err(error) = scene.set_modal(Some(menu)) {
                 scene.set_visible(menu, false)?;
+                self.restore_toolbar_menu_focus(scene);
                 return Err(error.into());
             }
             self.menu_parents.push(MenuParent { root, trigger });
@@ -218,7 +229,19 @@ impl Widgets {
         self.overlay = Some(parent.root);
         self.set_pressed(scene, None);
         self.set_key_press(scene, None);
-        let _ = scene.set_focus(Some(parent.trigger));
+        let returned = self.accepts_input_owner(scene, parent.trigger)
+            && scene.set_focus(Some(parent.trigger)).is_ok();
+        if !returned
+            && scene
+                .focus()
+                .is_none_or(|node| !self.accepts_input_owner(scene, node))
+        {
+            scene.set_focus(None)?;
+            scene.step_focus_filtered(FocusDirection::Forward, |scene, node| {
+                self.accepts_input_owner(scene, node)
+            });
+        }
+        self.restore_toolbar_menu_focus(scene);
         Ok(true)
     }
 

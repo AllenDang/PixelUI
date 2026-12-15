@@ -12,6 +12,8 @@ use crate::{
     scene::{NodeId, PointPx, RectPx},
 };
 
+mod updates;
+pub use updates::TableUpdateError;
 #[cfg(feature = "accessibility")]
 pub(super) mod ax;
 
@@ -41,6 +43,7 @@ pub struct TableView {
     keyboard_header: Option<usize>,
     keyboard_sort: Option<(ColumnKey, u64)>,
     header_press: Option<HeaderPress>,
+    stretch: Option<ColumnKey>,
 }
 
 impl TableView {
@@ -56,11 +59,36 @@ impl TableView {
             keyboard_header: None,
             keyboard_sort: None,
             header_press: None,
+            stretch: None,
         })
     }
 
     pub const fn model(&self) -> &TableModel {
         &self.model
+    }
+
+    /// Give this column spare viewport width, up to its maximum, without
+    /// changing the model. Directly resizing it switches it to a fixed width.
+    /// Unknown keys are ignored by low-level layout; use
+    /// [`Self::try_with_stretched_column`] or managed binding to diagnose them.
+    pub fn with_stretched_column(mut self, column: ColumnKey) -> Self {
+        self.stretch = Some(column);
+        self
+    }
+
+    pub fn try_with_stretched_column(self, column: ColumnKey) -> Result<Self, super::TableError> {
+        let view = self.with_stretched_column(column);
+        view.validate_stretch()?;
+        Ok(view)
+    }
+
+    pub(super) fn validate_stretch(&self) -> Result<(), super::TableError> {
+        if let Some(column) = self.stretch
+            && !self.model.columns().iter().any(|entry| entry.key == column)
+        {
+            return Err(super::TableError::UnknownColumn { column });
+        }
+        Ok(())
     }
 
     fn geometry(&self, bounds: RectPx, scale: f64) -> Geometry {
@@ -74,15 +102,32 @@ impl TableView {
             logical_width += u32::from(column.width);
             *physical = width_at(logical_width);
         }
-        let tracks = ScrollTracks::new(
-            RectPx {
-                top: split,
-                ..bounds
-            },
-            u64::from(edges[source.len()]),
-            (self.model.row_count() as u64).saturating_mul(u64::from(row)),
-            scale,
-        );
+        let height = (self.model.row_count() as u64).saturating_mul(u64::from(row));
+        let body = RectPx {
+            top: split,
+            ..bounds
+        };
+        let (tracks, edges) =
+            if let Some(index) = source.iter().position(|c| Some(c.key) == self.stretch) {
+                ScrollTracks::fit(body, scale, |viewport| {
+                    let mut fitted = edges;
+                    let width = edges[source.len()];
+                    let room = viewport.width.saturating_sub(width);
+                    let cap = width_at(u32::from(source[index].max_width))
+                        .saturating_sub(edges[index + 1] - edges[index]);
+                    let extra = room.min(cap);
+                    for edge in &mut fitted[index + 1..=source.len()] {
+                        *edge += extra;
+                    }
+                    Ok::<_, std::convert::Infallible>((fitted, [u64::from(width + extra), height]))
+                })
+                .unwrap()
+            } else {
+                (
+                    ScrollTracks::new(body, u64::from(edges[source.len()]), height, scale),
+                    edges,
+                )
+            };
         Geometry {
             header: RectPx {
                 right: tracks.body.right,
@@ -95,6 +140,33 @@ impl TableView {
             size: tracks.size,
             row,
             tracks,
+        }
+    }
+
+    fn displayed_width(&self, g: &Geometry, index: usize, scale: f64) -> u16 {
+        let col = &self.model.columns()[index];
+        if self.stretch == Some(col.key) {
+            ((f64::from(g.edges[index + 1] - g.edges[index]) / scale).round() as u16)
+                .clamp(col.min_width, col.max_width)
+        } else {
+            col.width
+        }
+    }
+
+    fn resize(&mut self, column: ColumnKey, from: u16, requested: u16) -> bool {
+        let Some(col) = self.model.columns().iter().find(|c| c.key == column) else {
+            return false;
+        };
+        let target = requested.clamp(col.min_width, col.max_width);
+        if self.stretch == Some(column) {
+            if from == target {
+                return false;
+            }
+            self.stretch = None;
+            let _ = self.model.resize_column(column, target);
+            true
+        } else {
+            self.model.resize_column(column, target).unwrap_or(false)
         }
     }
 
@@ -134,6 +206,7 @@ impl TableView {
                 phase: Phase::Pressed,
             } if captured && hit => {
                 self.keyboard_sort = None;
+                self.header_press = None;
                 if let Some(point) = pointer {
                     if let Some((grab, changed)) = g.tracks.press(&mut self.scroll, point) {
                         self.header_press = Some(HeaderPress::Scroll(grab));
@@ -141,12 +214,13 @@ impl TableView {
                     }
                     if let Some((column, divider)) = self.header_at(&g, point, scale) {
                         if divider {
-                            let width = self
+                            let index = self
                                 .model
                                 .columns()
                                 .iter()
-                                .find(|c| c.key == column)
-                                .map_or(0, |c| c.width);
+                                .position(|c| c.key == column)
+                                .expect("hit a model column");
+                            let width = self.displayed_width(&g, index, scale);
                             self.header_press = Some(HeaderPress::Resize {
                                 column,
                                 x: point.x,
@@ -156,7 +230,6 @@ impl TableView {
                             self.header_press = Some(HeaderPress::Sort(column));
                         }
                     } else if g.body.contains(point) {
-                        self.header_press = None;
                         let position = i64::from(point.y) - i64::from(g.body.top);
                         let index = (self.scroll.offset(g.size).y.saturating_add(position as u64)
                             / u64::from(g.row)) as usize;
@@ -175,12 +248,7 @@ impl TableView {
                 {
                     let logical =
                         ((f64::from(point.x) - f64::from(x)) / scale).round() + f64::from(width);
-                    return (
-                        self.model
-                            .resize_column(column, logical as u16)
-                            .unwrap_or(false),
-                        None,
-                    );
+                    return (self.resize(column, width, logical as u16), None);
                 }
                 (false, None)
             }
@@ -275,12 +343,13 @@ impl TableView {
                 (true, None)
             }
             (Key::ZoomIn | Key::ZoomOut, Phase::Pressed) => {
+                let from = self.displayed_width(g, index, scale);
                 let width = if key == Key::ZoomIn {
-                    column.width.saturating_add(8)
+                    from.saturating_add(8)
                 } else {
-                    column.width.saturating_sub(8)
+                    from.saturating_sub(8)
                 };
-                let changed = self.model.resize_column(column.key, width).unwrap_or(false);
+                let changed = self.resize(column.key, from, width);
                 if changed {
                     self.focus_header(&self.geometry(bounds, scale), index);
                 }

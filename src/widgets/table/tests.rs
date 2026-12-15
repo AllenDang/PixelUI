@@ -20,6 +20,60 @@ fn row(id: u64, name: &str) -> TableRow {
 }
 
 #[test]
+fn natural_order_is_opt_in_and_keeps_ties_selection_and_widths_through_refresh() {
+    let mut table = TableModel::new(
+        columns(),
+        vec![row(1, "10"), row(2, "2"), row(3, "100"), row(4, "002")],
+    )
+    .unwrap();
+    let order = |model: &TableModel| {
+        model
+            .visible_rows(0..u64::MAX)
+            .map(|row| row.key.0)
+            .collect::<Vec<_>>()
+    };
+    let sort = TableSort {
+        column: ColumnKey(1),
+        direction: SortDirection::Ascending,
+    };
+    table.set_sort(Some(sort)).unwrap();
+    assert_eq!(order(&table), [4, 1, 3, 2]);
+    table.set_selected(RowKey(2), true).unwrap();
+    table
+        .set_column_ordering(ColumnKey(1), TableOrdering::Natural)
+        .unwrap();
+    assert_eq!(order(&table), [2, 4, 1, 3]);
+    table
+        .set_sort(Some(TableSort {
+            direction: SortDirection::Descending,
+            ..sort
+        }))
+        .unwrap();
+    assert_eq!(order(&table), [3, 1, 2, 4]);
+    table.resize_column(ColumnKey(1), 150).unwrap();
+    assert_eq!(
+        table.replace_rows(vec![
+            row(2, "章9"),
+            row(9, "章99999999999999999999999999999999999")
+        ]),
+        Ok(true)
+    );
+    assert_eq!(order(&table), [9, 2]);
+    assert!(table.is_selected(RowKey(2)));
+    assert_eq!(table.columns()[0].width, 150);
+    assert_eq!(
+        table.replace_rows(vec![row(2, "章0"), row(2, "章1")]),
+        Err(TableError::DuplicateRow { row: RowKey(2) })
+    );
+    assert_eq!(order(&table), [9, 2]);
+    assert_eq!(table.set_cell(RowKey(9), ColumnKey(1), "章3"), Ok(true));
+    assert_eq!(order(&table), [2, 9]);
+    assert!(table.is_selected(RowKey(2)));
+    assert_eq!(table.replace_rows(vec![row(9, "章3")]), Ok(true));
+    assert!(!table.is_selected(RowKey(2)));
+}
+
+#[test]
 fn key_validation_keeps_input_error_precedence() {
     let malformed = |id| TableRow {
         key: RowKey(id),

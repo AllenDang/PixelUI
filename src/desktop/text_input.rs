@@ -9,7 +9,7 @@ use crate::{
 };
 use winit::{
     dpi::{PhysicalPosition, PhysicalSize},
-    event::{Ime, KeyEvent},
+    event::Ime,
     window::{ImePurpose, Window},
 };
 
@@ -20,7 +20,7 @@ pub(super) struct BasicIme {
     open: bool,
     draining: bool,
     anchor: Option<RectPx>,
-    drag: Option<NodeId>,
+    drag: Option<(NodeId, u64)>,
     #[cfg(feature = "desktop-services")]
     pub(super) clipboard: Option<(NodeId, crate::text::ClipboardAction)>,
 }
@@ -72,7 +72,7 @@ impl WidgetPanel {
     ) -> Option<RectPx> {
         let bounds = scene.widget_bounds(owner)?;
         let clip = scene.widget_clip(owner)?;
-        let theme = self.widgets.text_theme();
+        let theme = self.widgets.text_theme(owner);
         let field = self.widgets.text_field_mut(owner)?;
         self.text
             .get_or_insert_with(TextPainter::new)
@@ -187,7 +187,15 @@ impl Panel {
         }
     }
 
-    pub(super) fn editor_key(&mut self, event: &KeyEvent) -> bool {
+    pub(super) fn editor_key(
+        &mut self,
+        key: &NativeKey,
+        text: Option<&str>,
+        event_state: ElementState,
+        repeat: bool,
+        shortcut: Option<Shortcut>,
+        clipboard: bool,
+    ) -> bool {
         if !self.input.focused() {
             return false;
         }
@@ -208,7 +216,6 @@ impl Panel {
         if field.composing() {
             return true;
         }
-        let key = &event.logical_key;
         let modifiers = self.modifiers;
         let plain = modifiers.is_empty();
         if plain
@@ -217,38 +224,31 @@ impl Panel {
         {
             return false;
         }
+        if plain && matches!(key, NativeKey::Named(NamedKey::Enter)) && field.submit.is_some() {
+            return repeat;
+        }
         let mode = field.editor().mode();
         let before = field.editor().last_document_edit();
-        if plain && event.state == ElementState::Pressed {
+        if plain && event_state == ElementState::Pressed {
             let search_key = match key {
                 NativeKey::Named(NamedKey::Enter) => Some(Key::Enter),
                 NativeKey::Named(NamedKey::Escape) => Some(Key::Escape),
                 _ => None,
             };
-            if search_key.is_some_and(|key| state.search_key(scene, node, key, event.repeat)) {
+            if search_key.is_some_and(|key| state.search_key(scene, node, key, repeat)) {
                 return true;
             }
         }
         if matches!(key, NativeKey::Named(NamedKey::Tab | NamedKey::Escape)) {
             return false;
         }
-        if event.state != ElementState::Pressed {
+        if event_state != ElementState::Pressed {
             return true;
         }
         let extend = modifiers.shift_key();
-        let primary = if cfg!(target_os = "macos") {
-            modifiers.super_key()
-        } else {
-            modifiers.control_key() && !modifiers.alt_key()
-        };
         let modified = modifiers.super_key() || modifiers.control_key();
-        if primary
-            && let NativeKey::Character(key) = key
-            && let [letter] = key.as_bytes()
-            && let Some(command) = Shortcut::new(char::from(*letter), extend)
-            && state.editor_command(scene, node, command)
-        {
-            return true;
+        if let Some(command) = shortcut {
+            return state.editor_command(scene, node, command, clipboard);
         }
         let mut motion = None;
         let edit = match key {
@@ -286,10 +286,7 @@ impl Panel {
                         && modifiers.alt_key()
                         && !modifiers.super_key()) =>
             {
-                event
-                    .text
-                    .as_deref()
-                    .filter(|text| !text.is_empty() && text.chars().all(|ch| !ch.is_control()))
+                text.filter(|text| !text.is_empty() && text.chars().all(|ch| !ch.is_control()))
                     .map(Edit::Insert)
             }
             _ => None,
@@ -347,7 +344,10 @@ impl WidgetPanel {
         scene: &mut Scene,
         node: NodeId,
         command: Shortcut,
+        clipboard: bool,
     ) -> bool {
+        #[cfg(not(feature = "desktop-services"))]
+        let _ = clipboard;
         let Some(field) = self.widgets.text_field_mut(node) else {
             return false;
         };
@@ -361,8 +361,9 @@ impl WidgetPanel {
             }),
             (b'Z', false) => Edit::Undo,
             (b'Z', true) | (b'Y', _) => Edit::Redo,
+            (b'C' | b'X', _) if field.is_password() => return true,
             #[cfg(feature = "desktop-services")]
-            (letter @ (b'C' | b'X' | b'V'), _) => {
+            (letter @ (b'C' | b'X' | b'V'), _) if clipboard => {
                 use crate::text::ClipboardAction;
                 let action = match letter {
                     b'C' => ClipboardAction::Copy,
@@ -395,7 +396,7 @@ impl WidgetPanel {
             && let Some(caret) = self
                 .text
                 .get_or_insert_with(TextPainter::new)
-                .editor_motion(field, bounds, motion, self.widgets.text_theme(), scale)
+                .editor_motion(field, bounds, motion, self.widgets.text_theme(node), scale)
             && let Some(field) = self.widgets.text_field_mut(node)
         {
             field.select(caret, extend);
@@ -470,7 +471,7 @@ impl WidgetPanel {
         let Some(bounds) = scene.widget_bounds(node) else {
             return input;
         };
-        let theme = self.widgets.text_theme();
+        let theme = self.widgets.text_theme(node);
         let Some(wheel) = self
             .text
             .get_or_insert_with(TextPainter::new)
@@ -500,9 +501,16 @@ impl WidgetPanel {
         scale: f64,
         extend: bool,
     ) {
-        if route.released_capture.is_some()
-            || matches!(input, Input::WindowFocused { focused: false })
-        {
+        if self.ime.drag.is_some_and(|(owner, version)| {
+            scene.capture_owner() != Some(owner) || scene.capture_version() != version
+        }) || matches!(
+            input,
+            Input::WindowFocused { focused: false }
+                | Input::PointerButton {
+                    button: PointerButton::Primary,
+                    phase: Phase::Released
+                }
+        ) {
             self.ime.drag = None;
         }
         let Some(node) = route.target else { return };
@@ -512,7 +520,7 @@ impl WidgetPanel {
         let Some(bounds) = scene.widget_bounds(node) else {
             return;
         };
-        let theme = self.widgets.text_theme();
+        let theme = self.widgets.text_theme(node);
         match input {
             Input::PointerButton {
                 button: PointerButton::Primary,
@@ -522,7 +530,7 @@ impl WidgetPanel {
                 if !field.composing() && scene.focus() == Some(node) =>
             {
                 let press = matches!(input, Input::PointerButton { .. });
-                if (press || self.ime.drag == Some(node))
+                if (press || self.ime.drag == Some((node, scene.capture_version())))
                     && let Some(point) = pointer
                     && let Some(caret) = self
                         .text
@@ -534,7 +542,7 @@ impl WidgetPanel {
                         .unwrap()
                         .select(caret, extend || !press);
                     if press && scene.capture_owner() == Some(node) {
-                        self.ime.drag = Some(node);
+                        self.ime.drag = Some((node, scene.capture_version()));
                     }
                     scene.invalidate_content(node);
                 }

@@ -473,6 +473,501 @@ fn toolbar_uses_a_contiguous_overflow_suffix_and_routes_more_to_alias() {
     );
 }
 
+fn three_commands() -> (Test, NodeId, NodeId, [NodeId; 3], Shortcut) {
+    let (mut t, spec, nodes, chord) = prepare_three_commands(Test::new(), None);
+    let (bar, more) = (spec.root, spec.more);
+    t.widgets.bind_toolbar(&t.scene, spec).unwrap();
+    (t, bar, more, nodes, chord)
+}
+
+fn prepare_three_commands(
+    mut t: Test,
+    parent: Option<NodeId>,
+) -> (Test, ToolbarSpec, [NodeId; 3], Shortcut) {
+    let bar = t.add(
+        parent,
+        Widget::Group {
+            kind: GroupKind::Toolbar,
+            label: "Commands".into(),
+        },
+        true,
+    );
+    let nodes = [1, 2, 3].map(|id| t.add(Some(bar), button(id), true));
+    let more = t.add(Some(bar), button(4), true);
+    let menu = t.add(None, Widget::Overlay(OverlayKind::Menu), false);
+    let aliases =
+        [1, 2, 3].map(|id| t.add(Some(menu), Widget::CommandItem { id: ControlId(id) }, true));
+    t.place(menu, OverlayPlacement::Anchor(more), &aliases);
+    t.widgets.bind_menu_button(&t.scene, more, menu).unwrap();
+    let spec = ToolbarSpec {
+        root: bar,
+        more,
+        items: nodes
+            .into_iter()
+            .zip(aliases)
+            .map(|(button, overflow)| ToolbarItem {
+                button,
+                overflow,
+                width: 70,
+            })
+            .collect(),
+        more_width: 40,
+        menu_width: 80,
+        row_height: 24,
+    };
+    let chord = Shortcut::new('k', false).unwrap();
+    t.widgets.bind_shortcut(ControlId(2), chord).unwrap();
+    (t, spec, nodes, chord)
+}
+
+#[test]
+fn toolbar_more_opens_inside_a_dialog_and_command_returns_to_that_dialog() {
+    let mut base = Test::new();
+    let dialog = base.add(None, Widget::Overlay(OverlayKind::Dialog), false);
+    let (mut t, spec, _, _) = prepare_three_commands(base, Some(dialog));
+    let (bar, more) = (spec.root, spec.more);
+    t.widgets.bind_toolbar(&t.scene, spec).unwrap();
+    t.widgets.open_overlay(&mut t.scene, dialog).unwrap();
+    toolbar_width(&mut t, bar, 120);
+    t.scene.set_focus(Some(more)).unwrap();
+    assert_eq!(t.enter(), None);
+    let menu = t.scene.modal_root().unwrap();
+    assert_ne!(menu, dialog);
+    t.key(Key::Down);
+    assert!(
+        matches!(t.enter(), Some(WidgetMessage::Control(event)) if event.control == ControlId(3))
+    );
+    assert_eq!(t.scene.modal_root(), Some(dialog));
+    assert!(t.scene.widget_clip(menu).is_none());
+    assert_eq!(t.scene.focus(), Some(more));
+}
+
+#[test]
+fn an_overflow_alias_resolves_the_source_dialog_action() {
+    for width in [220, 120] {
+        let mut base = Test::new();
+        let dialog = base.add(None, Widget::Overlay(OverlayKind::Dialog), false);
+        let (mut t, spec, [_, _, accept], _) = prepare_three_commands(base, Some(dialog));
+        let (bar, more, alias) = (spec.root, spec.more, spec.items[2].overflow);
+        t.widgets.bind_toolbar(&t.scene, spec).unwrap();
+        t.widgets
+            .bind_dialog_button(&t.scene, dialog, accept, DialogOutcome::Accepted)
+            .unwrap();
+        t.widgets.open_overlay(&mut t.scene, dialog).unwrap();
+        toolbar_width(&mut t, bar, width);
+        if width == 120 {
+            t.scene.set_focus(Some(more)).unwrap();
+            assert_eq!(t.enter(), None);
+            t.scene.set_focus(Some(alias)).unwrap();
+        } else {
+            t.scene.set_focus(Some(accept)).unwrap();
+        }
+        assert_eq!(
+            t.enter(),
+            Some(WidgetMessage::DialogResolved {
+                node: dialog,
+                outcome: DialogOutcome::Accepted
+            })
+        );
+        assert_eq!(t.scene.modal_root(), None);
+    }
+}
+
+#[cfg(all(
+    target_os = "macos",
+    feature = "macos-native-shell-experiment",
+    feature = "accessibility"
+))]
+#[test]
+fn resize_repositions_the_dialog_and_its_open_more_before_pruning() {
+    use crate::{
+        desktop::{NativeWidgetFrame, SceneWindow, WidgetWindow},
+        raster::ExtentPx,
+    };
+    use accesskit::{Action, ActionRequest, NodeId as AxId, TreeId};
+    let mut base = Test::new();
+    let dialog = base.add(None, Widget::Overlay(OverlayKind::Dialog), false);
+    let (mut t, spec, _, _) = prepare_three_commands(base, Some(dialog));
+    let (bar, more, menu) = (
+        spec.root,
+        spec.more,
+        *t.widgets.menu_buttons.get(&spec.more).unwrap(),
+    );
+    t.place(dialog, OverlayPlacement::Center, &[bar]);
+    t.widgets.bind_toolbar(&t.scene, spec).unwrap();
+    t.widgets.open_overlay(&mut t.scene, dialog).unwrap();
+    let mut frame = NativeWidgetFrame::new(WidgetWindow {
+        view: SceneWindow {
+            options: Default::default(),
+            scene: t.scene,
+            layout: None,
+            background: Theme::default().workspace,
+        },
+        widgets: t.widgets,
+    })
+    .unwrap();
+    let size = |width| ExtentPx { width, height: 180 };
+    frame.resize(size(240), 1.).unwrap();
+    frame
+        .input(Input::WindowFocused { focused: true }, false)
+        .unwrap();
+    frame.accessibility_action(ActionRequest {
+        action: Action::Click,
+        target_node: AxId(more.a11y_number()),
+        target_tree: TreeId::ROOT,
+        data: None,
+    });
+    let bounds = |frame: &mut NativeWidgetFrame, node: NodeId| {
+        frame
+            .accessibility_tree()
+            .unwrap()
+            .nodes
+            .into_iter()
+            .find_map(|(id, n)| {
+                (id == AxId(node.a11y_number()))
+                    .then(|| n.bounds())
+                    .flatten()
+            })
+    };
+    assert!(bounds(&mut frame, menu).unwrap().x0 > 82.);
+    frame.resize(size(82), 1.).unwrap();
+    assert!(bounds(&mut frame, menu).is_some());
+    frame
+        .input(
+            Input::Key {
+                key: Key::Escape,
+                phase: Phase::Pressed,
+            },
+            false,
+        )
+        .unwrap();
+    assert!(bounds(&mut frame, dialog).is_some());
+    assert!(bounds(&mut frame, menu).is_none());
+}
+
+#[test]
+fn an_unrelated_modal_preserves_the_displaced_toolbar_opener() {
+    for (widths, final_width) in [
+        (&[120][..], 120),
+        (&[220][..], 220),
+        (&[220, 120][..], 120),
+        (&[220, 120, 190][..], 190),
+    ] {
+        let (mut t, bar, more, [_, middle, _], _) = three_commands();
+        toolbar_width(&mut t, bar, 220);
+        t.scene.set_focus(Some(middle)).unwrap();
+        toolbar_width(&mut t, bar, 120);
+        assert_eq!(t.scene.focus(), Some(more));
+        let dialog = t.add(None, Widget::Overlay(OverlayKind::Dialog), false);
+        let close = t.add(Some(dialog), button(5), true);
+        t.place(dialog, OverlayPlacement::Center, &[close]);
+        t.widgets.open_overlay(&mut t.scene, dialog).unwrap();
+        for &width in widths {
+            toolbar_width(&mut t, bar, width);
+            assert_eq!(t.scene.focus(), Some(close));
+        }
+        t.widgets.close_overlay(&mut t.scene, dialog).unwrap();
+        assert_eq!(
+            t.scene.focus(),
+            Some(if final_width == 120 { more } else { middle })
+        );
+        toolbar_width(&mut t, bar, 220);
+        assert_eq!(t.scene.focus(), Some(middle));
+    }
+}
+
+#[test]
+fn a_temporarily_disabled_toolbar_opener_returns_to_more_after_it_overflows_again() {
+    use crate::controls::ControlAction;
+    let (mut t, bar, more, [_, middle, _], _) = three_commands();
+    toolbar_width(&mut t, bar, 220);
+    t.scene.set_focus(Some(middle)).unwrap();
+    toolbar_width(&mut t, bar, 120);
+    assert_eq!(t.scene.focus(), Some(more));
+    // Open the dialog from the direct command after it returns from More.
+    toolbar_width(&mut t, bar, 190);
+    assert_eq!(t.scene.focus(), Some(middle));
+    let dialog = t.add(None, Widget::Overlay(OverlayKind::Dialog), false);
+    let close = t.add(Some(dialog), button(5), true);
+    t.place(dialog, OverlayPlacement::Center, &[close]);
+    t.widgets.open_overlay(&mut t.scene, dialog).unwrap();
+    toolbar_width(&mut t, bar, 190);
+    t.widgets
+        .perform(&mut t.scene, ControlId(2), ControlAction::SetEnabled(false))
+        .unwrap();
+    toolbar_width(&mut t, bar, 120);
+    t.widgets
+        .perform(&mut t.scene, ControlId(2), ControlAction::SetEnabled(true))
+        .unwrap();
+    assert_eq!(t.scene.focus(), Some(close));
+    t.widgets.close_overlay(&mut t.scene, dialog).unwrap();
+    assert_eq!(t.scene.focus(), Some(more));
+    toolbar_width(&mut t, bar, 190);
+    assert_eq!(t.scene.focus(), Some(middle));
+}
+
+#[test]
+fn a_disabled_or_retired_direct_opener_cannot_restore_focus_through_more() {
+    use crate::controls::ControlAction;
+    for retire in [false, true] {
+        let (mut t, bar, more, [_, middle, _], _) = three_commands();
+        toolbar_width(&mut t, bar, 190);
+        t.scene.set_focus(Some(middle)).unwrap();
+        let dialog = t.add(None, Widget::Overlay(OverlayKind::Dialog), false);
+        let close = t.add(Some(dialog), button(5), true);
+        t.place(dialog, OverlayPlacement::Center, &[close]);
+        t.widgets.open_overlay(&mut t.scene, dialog).unwrap();
+        if !retire {
+            t.widgets
+                .perform(&mut t.scene, ControlId(2), ControlAction::SetEnabled(false))
+                .unwrap();
+        }
+        toolbar_width(&mut t, bar, 120);
+        assert!(t.scene.widget_clip(more).is_some());
+        if retire {
+            t.scene.remove(middle).unwrap();
+            // The opener was still enabled when retired. Hiding the dialog
+            // also makes the scene exit implicitly, before widget reconciliation.
+            t.scene.set_visible(dialog, false).unwrap();
+        } else {
+            t.widgets.close_overlay(&mut t.scene, dialog).unwrap();
+        }
+        assert_eq!(t.scene.modal_root(), None);
+        assert_eq!(t.scene.focus(), None);
+    }
+}
+
+#[test]
+fn disclosure_and_toolbar_reject_conflicting_visibility_in_both_orders() {
+    for disclosure_first in [false, true] {
+        let (mut t, spec, [body, _, _], _) = prepare_three_commands(Test::new(), None);
+        let id = ControlId(5);
+        t.add(
+            None,
+            Widget::Control {
+                id,
+                label: "Disclosure".into(),
+                skin: None,
+                spec: ControlSpec {
+                    enabled: true,
+                    kind: ControlKind::Disclosure { expanded: false },
+                },
+            },
+            true,
+        );
+        if disclosure_first {
+            t.widgets
+                .bind_disclosure_content(&mut t.scene, id, body)
+                .unwrap();
+            assert!(t.widgets.bind_toolbar(&t.scene, spec).is_err());
+            assert!(t.scene.widget_clip(body).is_none());
+        } else {
+            t.widgets.bind_toolbar(&t.scene, spec).unwrap();
+            assert!(
+                t.widgets
+                    .bind_disclosure_content(&mut t.scene, id, body)
+                    .is_err()
+            );
+            assert!(t.scene.widget_clip(body).is_some());
+        }
+    }
+}
+
+fn toolbar_width(t: &mut Test, bar: NodeId, width: i32) {
+    t.scene
+        .set_bounds(
+            bar,
+            RectPx {
+                bottom: 30,
+                right: width,
+                ..VIEW
+            },
+        )
+        .unwrap();
+    t.widgets.reflow_overlays(&mut t.scene, 1.).unwrap();
+}
+
+#[test]
+fn closed_overflow_restores_the_displaced_command_not_the_last_item() {
+    let (mut t, bar, more, [_, middle, _], _) = three_commands();
+    toolbar_width(&mut t, bar, 220);
+    t.scene.set_focus(Some(middle)).unwrap();
+    toolbar_width(&mut t, bar, 120);
+    assert_eq!(t.scene.focus(), Some(more));
+    toolbar_width(&mut t, bar, 190);
+    assert_eq!(
+        t.scene.focus(),
+        Some(middle),
+        "restore as soon as the middle command fits, even while More remains"
+    );
+    assert!(t.scene.widget_clip(more).is_some());
+    toolbar_width(&mut t, bar, 220);
+    assert_eq!(t.scene.focus(), Some(middle));
+}
+
+#[test]
+fn toolbar_remembers_the_displaced_command_after_more_is_cancelled() {
+    let (mut t, bar, more, [_, middle, _], _) = three_commands();
+    toolbar_width(&mut t, bar, 220);
+    t.scene.set_focus(Some(middle)).unwrap();
+    toolbar_width(&mut t, bar, 120);
+    assert_eq!(t.scene.focus(), Some(more));
+    t.enter();
+    assert!(t.scene.modal_root().is_some());
+    toolbar_width(&mut t, bar, 120);
+    t.key(Key::Escape);
+    assert_eq!(t.scene.modal_root(), None);
+    assert_eq!(t.scene.focus(), Some(more));
+    toolbar_width(&mut t, bar, 220);
+    assert_eq!(t.scene.focus(), Some(middle));
+}
+
+#[test]
+fn toolbar_overflow_shortcut_preserves_the_same_modal_scope() {
+    let (mut t, bar, _, [_, middle, _], shortcut) = three_commands();
+    toolbar_width(&mut t, bar, 220);
+    t.scene.set_modal(Some(bar)).unwrap();
+    for width in [220, 120] {
+        toolbar_width(&mut t, bar, width);
+        assert!(
+            matches!(t.key(Key::Command(shortcut)), Some(WidgetMessage::Control(event)) if event.node == middle && event.control == ControlId(2))
+        );
+    }
+}
+
+#[test]
+fn managed_preflight_detects_real_overlay_and_toolbar_geometry_writers() {
+    let (mut t, bar, _, [first, _, _], _) = three_commands();
+    let dialog = t.add(None, Widget::Overlay(OverlayKind::Dialog), false);
+    let child = t.add(Some(dialog), button(6), true);
+    t.place(dialog, OverlayPlacement::Center, &[child]);
+    for node in [first, child, dialog] {
+        let outer = MeasuredLayout::measure(&LayoutNode::Leaf {
+            node,
+            preferred: LogicalSize {
+                width: 60,
+                height: 20,
+            },
+        })
+        .unwrap();
+        assert!(
+            matches!(t.widgets.validate_layout_owners(&t.scene, Some(&outer)), Err(WidgetError::DuplicateNode { node: duplicate }) if duplicate == node)
+        );
+    }
+    let valid = MeasuredLayout::measure(&LayoutNode::Leaf {
+        node: bar,
+        preferred: LogicalSize {
+            width: 220,
+            height: 28,
+        },
+    })
+    .unwrap();
+    t.widgets
+        .validate_layout_owners(&t.scene, Some(&valid))
+        .unwrap();
+}
+
+#[cfg(feature = "text-widgets")]
+#[test]
+fn submit_and_menu_bindings_reject_the_second_role_without_changing_the_first() {
+    for submit_first in [true, false] {
+        let mut t = Test::new();
+        let trigger = t.add(None, button(1), true);
+        t.scene
+            .set_bounds(trigger, RectPx { bottom: 28, ..VIEW })
+            .unwrap();
+        let field = t
+            .scene
+            .insert(NodeSpec {
+                parent: None,
+                bounds: RectPx {
+                    top: 30,
+                    bottom: 56,
+                    ..VIEW
+                },
+                fill: Rgba {
+                    red: 0,
+                    green: 0,
+                    blue: 0,
+                    alpha: 0,
+                },
+                visible: true,
+                hit_testable: true,
+                focusable: true,
+            })
+            .unwrap();
+        t.widgets
+            .bind_managed(
+                &t.scene,
+                field,
+                Widget::TextField(Box::new(
+                    crate::widgets::TextField::new(Default::default(), String::new()).unwrap(),
+                )),
+            )
+            .unwrap();
+        let menu = t.add(None, Widget::Overlay(OverlayKind::Menu), false);
+        let item = t.add(Some(menu), button(2), true);
+        t.place(menu, OverlayPlacement::Anchor(trigger), &[item]);
+        let bind_submit = |t: &mut Test| {
+            t.widgets
+                .bind_text_submit(&mut t.scene, field, Some(ControlId(1)))
+        };
+        let bind_menu = |t: &mut Test| t.widgets.bind_menu_button(&t.scene, trigger, menu);
+        if submit_first {
+            bind_submit(&mut t).unwrap();
+            assert!(bind_menu(&mut t).is_err());
+            t.scene.set_focus(Some(field)).unwrap();
+            assert!(
+                matches!(t.key(Key::Enter), Some(WidgetMessage::Control(event)) if event.control == ControlId(1))
+            );
+        } else {
+            bind_menu(&mut t).unwrap();
+            assert!(bind_submit(&mut t).is_err());
+            t.scene.set_focus(Some(trigger)).unwrap();
+            assert_eq!(t.enter(), None);
+            assert_eq!(t.scene.modal_root(), Some(menu));
+        }
+    }
+}
+
+#[test]
+fn closed_overflow_shortcuts_require_a_live_visible_toolbar_and_no_unrelated_modal() {
+    let (mut t, bar, _, [_, middle, _], shortcut) = three_commands();
+    toolbar_width(&mut t, bar, 120);
+    let chord = Key::Command(shortcut);
+    assert!(
+        matches!(t.key(chord), Some(WidgetMessage::Control(event)) if event.node == middle && event.control == ControlId(2))
+    );
+    assert_eq!(
+        t.send(Input::Key {
+            key: chord,
+            phase: Phase::Released
+        }),
+        None
+    );
+    let id = ControlId(2);
+    let enable = |t: &mut Test, enabled| {
+        t.widgets
+            .perform(
+                &mut t.scene,
+                id,
+                crate::controls::ControlAction::SetEnabled(enabled),
+            )
+            .unwrap()
+    };
+    enable(&mut t, false);
+    assert_eq!(t.key(chord), None);
+    enable(&mut t, true);
+    let unrelated = t.add(None, Widget::Overlay(OverlayKind::Dialog), false);
+    let close = t.add(Some(unrelated), button(5), true);
+    t.place(unrelated, OverlayPlacement::Center, &[close]);
+    t.widgets.open_overlay(&mut t.scene, unrelated).unwrap();
+    assert_eq!(t.key(chord), None);
+    t.widgets.close_overlay(&mut t.scene, unrelated).unwrap();
+    t.scene.set_visible(bar, false).unwrap();
+    assert_eq!(t.key(chord), None);
+}
+
 #[test]
 fn a_removed_overlay_child_leaves_an_empty_slot_on_reflow() {
     let mut t = Test::new();

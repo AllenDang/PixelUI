@@ -5,6 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use super::presentation::repaint_pixels;
 use super::*;
 use crate::{
     controls::{ControlId, ControlKind, ControlSpec, SteppedValue},

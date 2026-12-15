@@ -26,7 +26,7 @@ Absolute 60 Hz ready deadlines, latest ready ID at frame start, 5 s warm-up and 
 
 ## Q01 local package comparison
 
-Stripped public `s4_text_widgets` demo with `text-widgets,desktop-services,accessibility`; optional column adds `pixel-font-zh-hans`. Compare the same demo on each `opt-level`, including the OFL notices in font-enabled packages. No benchmark code, replay flags, or font in the system-only runtime. macOS arm64 evidence only:
+Stripped public `text_editing` demo with `text-widgets,desktop-services,accessibility`; optional column adds `pixel-font-zh-hans`. Compare the same demo on each `opt-level`, including the OFL notices in font-enabled packages. No benchmark code, replay flags, or font in the system-only runtime. macOS arm64 evidence only:
 
 | Profile | System executable & uncompressed | System ZIP | Fusion executable | Fusion uncompressed | Fusion ZIP |
 |---|---:|---:|---:|---:|---:|
@@ -38,7 +38,7 @@ All six local packages fall below the 12 MiB stripped and 20 MiB uncompressed th
 
 ## macOS raster memory follow-up
 
-The table above is the pre-reclamation baseline. `vmmap -summary` during a separate 1080p idle investigation showed about 15.8 MiB of live large allocations, another 15.9 MiB of empty large allocator regions, and about 8.2 MiB in CoreAnimation. The small `s5_desktop` process itself sampled at 87,200 KiB RSS (20.8 MiB physical footprint) in the same OS session. These diagnostics distinguish metrics and possible contributors; they are not proof that all shared residency is irreducible.
+The table above is the pre-reclamation baseline. `vmmap -summary` during a separate 1080p idle investigation showed about 15.8 MiB of live large allocations, another 15.9 MiB of empty large allocator regions, and about 8.2 MiB in CoreAnimation. The small `desktop_services` process itself sampled at 87,200 KiB RSS (20.8 MiB physical footprint) in the same OS session. These diagnostics distinguish metrics and possible contributors; they are not proof that all shared residency is irreducible.
 
 Large backing buffers are no longer retained when a window shrinks substantially. On AppKit, a 4 MiB-or-larger CPU raster is now released once after three seconds with no submits. The same operation drops rasterized glyphs but retains font matching, editor layout and the presented AppKit image. It does not submit or request a redraw; the next normal redraw allocates and fully rebuilds the CPU frame. macOS **74 core + 8 S1 tests**, strict Clippy, unclipped/clipped oracle at both sizes, Linux x86-64 container **75 library tests**, Windows x86-64 cross-typecheck. Unit tests check timer behavior, actual capacity release, and exact reconstruction. Real post-change process RSS and cold-frame latency still need measurement; the OS allocator may keep freed virtual/physical pages. Neither timeout nor measurement metric is treated as a budget pass.
 
@@ -50,7 +50,7 @@ A same-profile foreground `release-z` idle repeat measured **108.45 MiB** sample
 
 ## Gallery release inventory
 
-The `s3_widgets` subset measurements are not complete Gallery or package measurements. Use the complete C01 Gallery for release inventory when it is shipped. Keep the optional `pixel-font-zh-hans` asset separate in reports; Q01 still applies, with no additional Gallery-only size gate.
+The `widget_controls` subset measurements are not complete Gallery or package measurements. Use the complete C01 Gallery for release inventory when it is shipped. Keep the optional `pixel-font-zh-hans` asset separate in reports; Q01 still applies, with no additional Gallery-only size gate.
 
 Full Gallery checkpoint, macOS arm64, Rust 1.95.0, `release` (`opt-level = 3`) only:
 

@@ -10,7 +10,7 @@ autobins = false
 [workspace]
 
 [features]
-s1-ime = ["pixelui/s1-ime", "text-edit", "dep:cosmic-text", "dep:softbuffer", "dep:winit"]
+ime-probe = ["text-edit", "dep:cosmic-text", "dep:softbuffer", "dep:winit"]
 widgets = ["pixelui/widgets"]
 text-edit = ["pixelui/text-edit"]
 text-widgets = ["pixelui/text-widgets", "widgets", "text-edit"]
@@ -36,74 +36,74 @@ objc2-app-kit = { version = "0.2.2", optional = true, default-features = false }
 objc2-foundation = { version = "0.2.2", optional = true, default-features = false }
 
 [[bin]]
-name = "s0_explicit"
-path = "apps/s0_explicit.rs"
+name = "explicit_window"
+path = "apps/explicit_window.rs"
 
 [[bin]]
-name = "s1_ime"
-path = "apps/s1_ime/main.rs"
-required-features = ["s1-ime"]
+name = "native_ime_probe"
+path = "apps/native_ime_probe/main.rs"
+required-features = ["ime-probe"]
 
 [[bin]]
-name = "s2_scene"
-path = "apps/s2_scene.rs"
+name = "retained_scene"
+path = "apps/retained_scene.rs"
 
 [[bin]]
-name = "s2_raster"
-path = "apps/s2_raster.rs"
+name = "software_raster"
+path = "apps/software_raster.rs"
 
 [[bin]]
-name = "s2_damage"
-path = "apps/s2_damage.rs"
+name = "damage_tracking"
+path = "apps/damage_tracking.rs"
 
 [[bin]]
-name = "s2_native"
-path = "apps/s2_native.rs"
+name = "native_scene"
+path = "apps/native_scene.rs"
 
 [[bin]]
-name = "s2_input"
-path = "apps/s2_input.rs"
+name = "input_routing"
+path = "apps/input_routing.rs"
 
 [[bin]]
-name = "s2_layout"
-path = "apps/s2_layout.rs"
+name = "retained_layout"
+path = "apps/retained_layout.rs"
 
 [[bin]]
-name = "s3_nine_slice"
-path = "apps/s3_nine_slice.rs"
+name = "nine_slice"
+path = "apps/nine_slice.rs"
 
 [[bin]]
-name = "s3_controls"
-path = "apps/s3_controls.rs"
+name = "control_model"
+path = "apps/control_model.rs"
 
 [[bin]]
-name = "s3_widgets"
-path = "apps/s3_widgets.rs"
+name = "widget_controls"
+path = "apps/widget_controls.rs"
 required-features = ["widgets"]
 
 [[bin]]
-name = "s3_composite"
-path = "apps/s3_composite.rs"
+name = "pixel_canvas"
+path = "apps/pixel_canvas.rs"
 required-features = ["widgets"]
 
 [[bin]]
-name = "s4_text"
-path = "apps/s4_text.rs"
+name = "text_editor"
+path = "apps/text_editor.rs"
 required-features = ["text-edit"]
 
 [[bin]]
-name = "s4_text_widgets"
-path = "apps/s4_text_widgets.rs"
+name = "text_editing"
+path = "apps/text_editing.rs"
 required-features = ["text-widgets", "desktop-services"]
 
 [[bin]]
-name = "s4_appkit"
-path = "apps/s4_appkit/main.rs"
+name = "appkit_text_client"
+path = "apps/appkit_text_client/main.rs"
 required-features = ["appkit-client"]
 
 [[bin]]
-name = "s5_desktop"
-path = "apps/s5_desktop.rs"
+name = "desktop_services"
+path = "apps/desktop_services.rs"
 required-features = ["desktop-services"]
 
 [[bin]]

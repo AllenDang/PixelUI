@@ -21,6 +21,8 @@ pub struct TextField {
     editor: TextEditor,
     purpose: FieldPurpose,
     pub(crate) suggestions: Option<NodeId>,
+    pub(crate) label: Option<NodeId>,
+    pub(crate) submit: Option<NodeId>,
     session: Option<ImeSession>,
     #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
     appkit_replacement: Option<ByteRange>,
@@ -34,6 +36,8 @@ impl TextField {
             editor: TextEditor::new(options, value)?,
             purpose: FieldPurpose::Text,
             suggestions: None,
+            label: None,
+            submit: None,
             session: None,
             #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
             appkit_replacement: None,
@@ -198,12 +202,202 @@ impl TextField {
 }
 
 impl Widgets {
-    /// Read the retained document, not its temporary preedit text.
+    /// Derive a field's accessible name from a live visible `Widget::Label`.
+    /// Later label edits are reflected automatically; an explicit accessible
+    /// name overrides the relation. `None` clears it. Does not move focus.
+    pub fn label_field(
+        &mut self,
+        scene: &mut Scene,
+        field: NodeId,
+        label: Option<NodeId>,
+    ) -> Result<(), WidgetError> {
+        for node in [Some(field), label].into_iter().flatten() {
+            if !scene.contains_node(node) {
+                return Err(WidgetError::UnknownNode { node });
+            }
+        }
+        if let Some(node) = label
+            && !matches!(self.by_node.get(&node), Some(Widget::Label { .. }))
+        {
+            return Err(WidgetError::NotLabeled { node });
+        }
+        let entry = self
+            .text_field_mut(field)
+            .ok_or(WidgetError::NotTextField { node: field })?;
+        if entry.label != label {
+            entry.label = label;
+            scene.invalidate_content(field);
+        }
+        Ok(())
+    }
+
+    /// Route plain Enter in this single-line field to an existing button.
+    /// `None` clears the binding. Search and multiline fields keep their own
+    /// Enter semantics. IME preedit/commit is not a form submission.
+    pub fn bind_text_submit(
+        &mut self,
+        scene: &mut Scene,
+        field: NodeId,
+        button: Option<crate::controls::ControlId>,
+    ) -> Result<(), WidgetError> {
+        use crate::controls::ControlKind;
+        if !scene.contains_node(field) {
+            return Err(WidgetError::UnknownNode { node: field });
+        }
+        let button_node = if let Some(id) = button {
+            let invalid = || WidgetError::InvalidCommand { id };
+            if !self
+                .state(id)
+                .is_some_and(|spec| matches!(spec.kind, ControlKind::Button(_)))
+                || self.dropdowns.contains_key(&id)
+            {
+                return Err(invalid());
+            }
+            let node = self
+                .control_node(id)
+                .filter(|&node| scene.contains_node(node))
+                .ok_or_else(invalid)?;
+            if self.menu_buttons.contains_key(&node) {
+                return Err(invalid());
+            }
+            Some(node)
+        } else {
+            None
+        };
+        let editor = self
+            .text_field_mut(field)
+            .ok_or(WidgetError::NotTextField { node: field })?;
+        if let Some(id) = button
+            && (editor.is_search() || editor.editor().mode() != TextMode::SingleLine)
+        {
+            return Err(WidgetError::InvalidCommand { id });
+        }
+        if editor.submit != button_node {
+            editor.submit = button_node;
+            self.text_action_policy_changed(scene, field);
+        }
+        Ok(())
+    }
+
+    /// Defer these window-local user commands while the specified editor is
+    /// focused and composing. Rejected pointer presses do not change focus or
+    /// capture. An empty slice removes the explicit guard; `bind_text_submit`
+    /// always guards its own submit button. This does not intercept `perform`.
+    pub fn set_text_action_guards(
+        &mut self,
+        scene: &mut Scene,
+        field: NodeId,
+        commands: &[crate::controls::ControlId],
+    ) -> Result<(), WidgetError> {
+        if !scene.contains_node(field) {
+            return Err(WidgetError::UnknownNode { node: field });
+        }
+        if self.text_field(field).is_none() {
+            return Err(WidgetError::NotTextField { node: field });
+        }
+        for (index, &id) in commands.iter().enumerate() {
+            if commands[..index].contains(&id)
+                || self
+                    .control_node(id)
+                    .is_none_or(|node| !scene.contains_node(node))
+            {
+                return Err(WidgetError::InvalidCommand { id });
+            }
+        }
+        let old = self
+            .text_action_guards
+            .get(&field)
+            .map_or(&[][..], Vec::as_slice);
+        if old.len() == commands.len() && commands.iter().all(|id| old.contains(id)) {
+            return Ok(());
+        }
+        if commands.is_empty() {
+            self.text_action_guards.remove(&field);
+        } else {
+            self.text_action_guards.insert(field, commands.to_vec());
+        }
+        self.text_action_policy_changed(scene, field);
+        Ok(())
+    }
+
+    fn text_action_policy_changed(&mut self, scene: &mut Scene, field: NodeId) {
+        if scene.focus() != Some(field) || !self.text_field(field).is_some_and(TextField::composing)
+        {
+            return;
+        }
+        // Cancel a now-blocked gesture, even if the guard is cleared again
+        // before the user releases the button.
+        let blocked = |node| {
+            self.control_parts(node)
+                .is_some_and(|(id, _, _)| self.text_action_deferred(scene, id))
+        };
+        let revoke_capture = scene.capture_owner().is_some_and(blocked);
+        let cancel_press = self.pressed.is_some_and(|press| blocked(press.node));
+        if revoke_capture {
+            let _ = scene.set_capture(None);
+        }
+        if cancel_press {
+            self.set_pressed(scene, None);
+        }
+        scene.invalidate_content(field);
+    }
+
+    pub(super) fn text_action_deferred(
+        &self,
+        scene: &Scene,
+        id: crate::controls::ControlId,
+    ) -> bool {
+        let Some(focus) = scene.focus() else {
+            return false;
+        };
+        let Some(field) = self.text_field(focus).filter(|field| field.composing()) else {
+            return false;
+        };
+        field
+            .submit
+            .is_some_and(|node| self.control_node(id) == Some(node))
+            || self
+                .text_action_guards
+                .get(&focus)
+                .is_some_and(|commands| commands.contains(&id))
+    }
+
+    pub(super) fn text_submit_button(&self, scene: &Scene, node: NodeId) -> Option<NodeId> {
+        let field = self.text_field(node)?;
+        let button = field.submit.filter(|_| !field.composing())?;
+        (scene.widget_clip(button).is_some()
+            && scene
+                .modal_root()
+                .is_none_or(|root| scene.in_subtree(root, button))
+            && !self.menu_buttons.contains_key(&button))
+        .then_some(button)
+    }
+
+    pub(super) fn has_submit_source(&self, scene: &Scene, button: NodeId) -> bool {
+        self.by_node.keys().any(|&node| {
+            scene.contains_node(node)
+                && self
+                    .text_field(node)
+                    .is_some_and(|field| field.submit == Some(button))
+        })
+    }
+
+    pub(super) fn suggestion_composition_active(&self, node: NodeId) -> bool {
+        matches!(self.by_node.get(&node), Some(Widget::List(list)) if list.search
+            .and_then(|query| self.text_field(query)).is_some_and(TextField::composing))
+    }
+
+    /// Read the editor; use `text()` for committed content, not `display()`.
+    /// This is an app-owned accessor, including for passwords. Do not log or
+    /// export password values. Masking applies to the widget's visual and AX
+    /// projections, not to access by the owning application.
     pub fn text_editor(&self, node: NodeId) -> Option<&TextEditor> {
         self.text_field(node).map(TextField::editor)
     }
 
     /// Apply an editor command and invalidate the associated retained node.
+    /// Returns whether the editor state changed, including selection. Does
+    /// not enqueue `TextChanged`; update derived app state in the same handler.
     pub fn edit_text(
         &mut self,
         scene: &mut Scene,
@@ -225,6 +419,7 @@ impl Widgets {
     /// Associates an ordinary, nonempty-when-shown list with a search field. The
     /// app owns its rows and visibility, and handles `ListActivated` to apply a row.
     /// Down focuses the visible list; Escape returns focus to the query and hides it.
+    /// Suggestions cannot take focus or activate while the query is composing.
     pub fn bind_search_suggestions(
         &mut self,
         scene: &Scene,
@@ -240,6 +435,7 @@ impl Widgets {
             .text_field(field)
             .is_some_and(|search| search.is_search() && search.suggestions.is_none())
             || !matches!(self.by_node.get(&list), Some(Widget::List(view)) if view.search.is_none() && !view.is_multiple())
+            || self.bound_visibility_owns(list)
         {
             return Err(WidgetError::InvalidSearchSuggestions { field, list });
         }
@@ -262,7 +458,10 @@ impl Widgets {
         use crate::input::Key;
         match key {
             Key::Down => {
-                if let Some(list) = self.text_field(node).and_then(|field| field.suggestions)
+                if let Some(list) = self
+                    .text_field(node)
+                    .filter(|field| !field.composing())
+                    .and_then(|field| field.suggestions)
                     && let Some(Widget::List(view)) = self.by_node.get_mut(&list)
                     && let Some(row) = view.selected.or_else(|| view.next_item(false))
                     && let Some(bounds) = scene.widget_bounds(list)
@@ -300,10 +499,6 @@ impl Widgets {
             Widget::TextField(field) => Some(field),
             _ => None,
         }
-    }
-
-    pub(crate) fn text_theme(&self) -> Theme {
-        self.theme
     }
 }
 

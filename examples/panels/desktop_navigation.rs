@@ -7,7 +7,7 @@ use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout, StripAxis};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
 use pixelui::widgets::{
     GroupKind, List, ListRow, ListRowKind, ListSelectionMode, PageAction, PageDeck, PageId,
-    PageMode, PageSpec, RowKey, Theme, Widget, WidgetError, WidgetMessage, Widgets,
+    PageMode, PageSpec, RowKey, TextRole, Theme, Widget, WidgetError, WidgetMessage, Widgets,
 };
 
 const WORK: PageId = PageId(1);
@@ -65,6 +65,7 @@ pub fn mount(
         right: 0,
         bottom: 0,
     };
+    let compact = root.is_some();
     let mut item = |parent: Option<NodeId>, widget| -> Result<NodeId, Box<dyn std::error::Error>> {
         let interactive = matches!(widget, Widget::Control { .. } | Widget::List(_));
         let node = scene.panel_node(
@@ -113,7 +114,12 @@ pub fn mount(
     let summary = item(
         Some(home),
         Widget::Label {
-            text: "Select a workspace route".into(),
+            text: if compact {
+                "Browse session files"
+            } else {
+                "Select a workspace route"
+            }
+            .into(),
         },
     )?;
     let document = item(
@@ -170,7 +176,11 @@ pub fn mount(
         Some(form),
         control(
             DISCLOSE,
-            "Show advanced settings",
+            if compact {
+                "Advanced settings"
+            } else {
+                "Show advanced settings"
+            },
             ControlKind::Disclosure { expanded: true },
         ),
     )?;
@@ -179,7 +189,11 @@ pub fn mount(
         Some(advanced),
         control(
             ControlId(5006),
-            "Snap to pixel grid",
+            if compact {
+                "Snap to grid"
+            } else {
+                "Snap to pixel grid"
+            },
             ControlKind::Check { checked: true },
         ),
     )?;
@@ -192,17 +206,39 @@ pub fn mount(
         ),
     )?;
 
-    let bar_items = [leaf(work_tab, 140, 30), leaf(settings_tab, 140, 30)];
+    if compact {
+        for node in [work_tab, settings_tab, document] {
+            widgets.set_text_role(scene, node, TextRole::Hint)?;
+        }
+        for node in [summary, disclose, files, snap, hints] {
+            widgets.set_text_role(scene, node, TextRole::Body)?;
+        }
+    }
+    let tab_height = if compact { 25 } else { 30 };
+    let bar_items = [
+        leaf(work_tab, 140, tab_height),
+        leaf(settings_tab, 140, tab_height),
+    ];
     let bar_layers = [
-        leaf(bar, 282, 30),
+        leaf(bar, 282, tab_height),
         LayoutNode::Row {
             children: &bar_items,
             gap: 2,
         },
     ];
+    let home_actions = [leaf(open, 150, 32), LayoutNode::Layer { children: &[] }];
     let home_rows = [
         leaf(summary, 282, 33),
-        leaf(open, 282, 34),
+        if compact {
+            LayoutNode::Strip {
+                axis: StripAxis::Horizontal,
+                children: &home_actions,
+                gap: 0,
+                stretch_child: 1,
+            }
+        } else {
+            leaf(open, 282, 34)
+        },
         LayoutNode::Layer { children: &[] },
     ];
     let detail_actions = [leaf(back, 120, 30), leaf(move_last, 160, 30)];

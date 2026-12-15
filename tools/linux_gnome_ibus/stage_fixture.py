@@ -1,11 +1,9 @@
-"""Create a private, public-API IME trace fixture using the canonical GBNF."""
+"""Stage the private public-API IME trace fixture independently of the usage grammar."""
 
 import argparse
 import json
 from pathlib import Path
 from shutil import copyfile
-
-from emit_pixelui_app import expand
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -15,28 +13,12 @@ def stage(folder, experiment=None, seed_hangul=False):
     folder.mkdir(parents=True, exist_ok=False)
     (folder / "src").mkdir()
     copyfile(ROOT / "Cargo.lock", folder / "Cargo.lock")
-    source = expand(
-        (ROOT / "docs/api/pixelui.gbnf").read_text(encoding="utf-8"),
-        choose={"root": ["guided-app"], "guided-part": ["part-editor", "part-editor"]},
-        fill={
-            "window-title": ['"PixelUI IME boundary"'],
-            "logical-size": ["430", "260"],
-            "widget-label": ['"Field A"', '"Field B"'],
-            "initial-text": ['"前|한자|後"', '""'] if seed_hangul else [],
-        },
-        repeat={"guided-part": [2]},
-    )
-    old = 'DesktopEvent::Widget(WidgetMessage::TextChanged { .. }) => "Text edited".into(),'
-    if source.count(old) != 1:
-        raise ValueError("cannot find the canonical form's committed-text handler")
-    # This fixture contains only synthetic text. Do not use it with
-    # real user input. No application flag or instrumentation in pixelui.
-    source = source.replace(old, '''DesktopEvent::Widget(WidgetMessage::TextChanged { node, .. }) => {
-                if let Some(editor) = widgets.text_editor(node) {
-                    eprintln!("committed {node:?} {:?}", editor.text());
-                }
-                "Text edited".into()
-            },''')
+    source = Path(__file__).with_name("fixture.rs").read_text(encoding="utf-8")
+    if seed_hangul:
+        empty = 'const FIRST_TEXT: &str = "";'
+        if source.count(empty) != 1:
+            raise ValueError("expected one seed text slot in the IME fixture")
+        source = source.replace(empty, 'const FIRST_TEXT: &str = "前|한자|後";')
     (folder / "src/main.rs").write_text(source, encoding="utf-8")
     package = "pixelui-ime-hangul" if seed_hangul else "pixelui-ime-boundary"
     manifest = f'''[package]

@@ -82,6 +82,66 @@ fn serve_overlapping_drop(mut peer: Peer) {
     peer.request(FIRST, 2); // destroy only after finish
 }
 
+#[test]
+fn unregister_discards_a_completed_drop_without_finishing_its_offer() {
+    let (connection, peer) = peer(serve_retired_drop);
+    let (globals, queue) = registry_queue_init::<State>(&connection).unwrap();
+    let compositor: WlCompositor = globals.bind(&queue.handle(), 1..=1, ()).unwrap();
+    let surfaces = [
+        compositor.create_surface(&queue.handle(), ()),
+        compositor.create_surface(&queue.handle(), ()),
+    ];
+    let mut transfer =
+        NativeWaylandTransfer::from_globals(connection, &globals, queue, false).unwrap();
+    let [retired, live] = surfaces
+        .each_ref()
+        .map(|surface| transfer.register_raw(surface_id(surface)).unwrap());
+    let roundtrip = |transfer: &mut NativeWaylandTransfer| {
+        transfer
+            .queue
+            .as_mut()
+            .unwrap()
+            .roundtrip(&mut transfer.state)
+            .unwrap()
+    };
+    roundtrip(&mut transfer);
+    assert_eq!(transfer.state.dropped.len(), 1);
+    assert_eq!(transfer.state.dropped[0].surface, retired);
+    assert_eq!(
+        transfer.state.dropped[0].paths,
+        [std::path::PathBuf::from("/tmp/前橋.txt")]
+    );
+    transfer.unregister(retired);
+    assert!(!transfer.supports(retired));
+    assert!(transfer.supports(live));
+    assert!(transfer.take_drops().is_empty());
+
+    roundtrip(&mut transfer);
+    let [drop]: [_; 1] = transfer
+        .take_drops()
+        .try_into()
+        .ok()
+        .expect("one live drop");
+    assert_eq!(drop.surface, live);
+    assert_eq!(drop.paths, [std::path::PathBuf::from("/tmp/서울.txt")]);
+    drop.accept();
+    transfer.connection.flush().unwrap();
+    peer.join().unwrap();
+}
+
+fn serve_retired_drop(mut peer: Peer) {
+    let registry = peer.globals();
+    let compositor = peer.bind(registry);
+    let a = peer.request(compositor, 0)[0];
+    let b = peer.request(compositor, 0)[0];
+    let device = peer.device(registry);
+    peer.complete_drop(device, a, FIRST, LOCAL_URI);
+    peer.request(FIRST, 2); // destroy without finish: no application delivery
+    peer.complete_drop(device, b, SECOND, b"file:///tmp/%EC%84%9C%EC%9A%B8.txt\r\n");
+    peer.request(SECOND, 3); // finish only the delivered drop
+    peer.request(SECOND, 2);
+}
+
 #[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
 mod ordered {
     use super::{shared_queue::*, *};
@@ -316,6 +376,19 @@ impl Peer {
         let manager = self.bind(registry);
         self.bind(registry); // seat
         self.request(manager, 1)[0] // wl_data_device_manager.get_data_device
+    }
+
+    fn complete_drop(&mut self, device: u32, surface: u32, offer: u32, payload: &[u8]) {
+        let sync = self.request(1, 0)[0];
+        let mut batch = Vec::new();
+        drag_enter(&mut batch, device, surface, offer);
+        event(&mut batch, device, wl_data_device::EVT_DROP_OPCODE, &[]);
+        event(&mut batch, device, wl_data_device::EVT_LEAVE_OPCODE, &[]);
+        complete(&mut batch, sync);
+        self.socket.write_all(&batch).unwrap();
+        self.request(offer, 0);
+        self.request(offer, 4);
+        self.receive(offer, URI_LIST, payload);
     }
 
     fn receive(&mut self, offer: u32, mime: &str, payload: &[u8]) {

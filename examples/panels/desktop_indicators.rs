@@ -8,7 +8,7 @@ use pixelui::raster::{ExtentPx, Pixel};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
 use pixelui::widgets::{
     DropdownSpec, Image, LabelAlign, LabelFormat, LabelIcon, LabelLayout, LabelOverflow,
-    OverlayKind, Progress, StatusKind, Theme, Widget, WidgetMessage, Widgets,
+    OverlayKind, Progress, StatusKind, TextRole, Theme, Widget, WidgetMessage, Widgets,
 };
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -56,12 +56,18 @@ pub fn mount(
         right: 0,
         bottom: 0,
     };
+    let compact = root.is_some();
     let headline = make_node(scene, root, bounds, false)?;
     widgets.bind(
         scene,
         headline,
         Widget::Label {
-            text: "DESKTOP CONTROLS AND PROGRESS INDICATORS".into(),
+            text: if compact {
+                "Values and status"
+            } else {
+                "DESKTOP CONTROLS AND PROGRESS INDICATORS"
+            }
+            .into(),
         },
     )?;
     let pixels = [0, 1, 0, 1, 1, 1, 0, 1, 0].map(|set| {
@@ -109,7 +115,12 @@ pub fn mount(
         scene,
         status,
         Widget::Status {
-            label: "Large size unavailable".into(),
+            label: if compact {
+                "Large disabled"
+            } else {
+                "Large size unavailable"
+            }
+            .into(),
             kind: StatusKind::Warning,
         },
     )?;
@@ -143,7 +154,12 @@ pub fn mount(
                 enabled: true,
                 kind: ControlKind::Toggle { checked: false },
             },
-            label: String::from("Show loading indicator"),
+            label: if compact {
+                "Show loading"
+            } else {
+                "Show loading indicator"
+            }
+            .into(),
             skin: None,
         },
     )?;
@@ -256,6 +272,9 @@ pub fn mount(
             row_height: 26,
         },
     )?;
+    if compact {
+        widgets.set_text_role(scene, headline, TextRole::Hint)?;
+    }
     let [
         stepper,
         toggle,
@@ -267,15 +286,16 @@ pub fn mount(
         node,
         preferred: LogicalSize {
             width: 240,
-            height: 32,
+            height: if compact { 28 } else { 32 },
         },
     });
-    let children = [
+    let status_layers = [status_leaf, spinner_leaf];
+    let mut children = vec![
         LayoutNode::Leaf {
             node: headline,
             preferred: LogicalSize {
                 width: 240,
-                height: 36,
+                height: if compact { 24 } else { 36 },
             },
         },
         stepper,
@@ -293,9 +313,14 @@ pub fn mount(
                 height: 4,
             },
         },
-        status_leaf,
-        spinner_leaf,
     ];
+    if compact {
+        children.push(LayoutNode::Layer {
+            children: &status_layers,
+        });
+    } else {
+        children.extend(status_layers);
+    }
     let layout = MeasuredLayout::measure(&LayoutNode::Column {
         children: &children,
         gap: 3,
@@ -323,6 +348,11 @@ pub fn mount(
                 scene
                     .set_visible(spinner, visible)
                     .map_err(pixelui::widgets::WidgetError::Scene)?;
+                if compact {
+                    scene
+                        .set_visible(status, !visible)
+                        .map_err(pixelui::widgets::WidgetError::Scene)?;
+                }
             }
             Ok(())
         }),

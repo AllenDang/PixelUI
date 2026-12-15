@@ -142,7 +142,7 @@ struct Clipboard {
 }
 
 func run() throws {
-    try require(CommandLine.arguments.count == 3, "Usage: appkit_t4 <s5_desktop> <s4_text_widgets>")
+    try require(CommandLine.arguments.count == 3, "Usage: appkit_t4 <desktop_services> <text_editing>")
     try require(CGPreflightPostEventAccess(), "Synthetic events not permitted; grant permission out of band or use manual T4")
     try require(AXIsProcessTrusted(), "External accessibility permission required; no prompt requested")
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("pixelui-t4-" + UUID().uuidString, isDirectory: true)

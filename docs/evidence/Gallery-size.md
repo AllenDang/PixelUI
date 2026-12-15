@@ -65,7 +65,7 @@ Remaining: native CJK composition/cancellation, focus and candidate movement wit
 To reproduce the next manual comparison, build and run the ordinary editor (not a smoke mode) from a foreground session:
 
 ```sh
-cargo run --locked --profile release-s --example s4_text_widgets \
+cargo run --locked --profile release-s --example text_editing \
   --features text-widgets,desktop-services,accessibility,macos-native-text-experiment
 ```
 

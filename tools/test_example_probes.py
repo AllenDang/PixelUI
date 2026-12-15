@@ -9,13 +9,19 @@ from example_probes import PROBE_DIR, PROBE_MANIFEST, ROOT
 
 
 class ExampleProbeTests(unittest.TestCase):
-    def test_public_examples_are_minimal_and_gallery(self):
+    def test_public_examples_cover_blank_notes_and_gallery(self):
         root = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
         examples = {e["name"]: e["path"] for e in root["example"]}
         self.assertFalse(root["package"]["autoexamples"])
-        self.assertEqual(examples, {"minimal": "examples/minimal.rs", "gallery": "examples/gallery.rs"})
+        self.assertEqual(examples, {
+            "minimal": "examples/minimal.rs",
+            "gallery": "examples/gallery.rs",
+            "quick_notes": "examples/quick_notes.rs",
+        })
         self.assertIn("/tools/example-probes/", root["package"]["exclude"])
-        self.assertEqual({p.name for p in (ROOT / "examples").glob("*.rs")}, {"minimal.rs", "gallery.rs"})
+        self.assertEqual({p.name for p in (ROOT / "examples").glob("*.rs")}, {
+            "minimal.rs", "gallery.rs", "quick_notes.rs",
+        })
 
     def test_probe_targets_are_private_and_keep_the_existing_pins(self):
         probe = tomllib.loads(PROBE_MANIFEST.read_text(encoding="utf-8"))
@@ -24,7 +30,7 @@ class ExampleProbeTests(unittest.TestCase):
         self.assertEqual(probe["profile"], root["profile"])
         targets = {entry["name"]: entry["path"] for entry in probe["bin"]}
         self.assertTrue(set(gallery_source.panel_examples()) <= set(targets))
-        self.assertTrue({"s1_ime", "s4_appkit", "pan_v1", "gallery_appkit_experiment"} <= set(targets))
+        self.assertTrue({"native_ime_probe", "appkit_text_client", "pan_v1", "gallery_appkit_experiment"} <= set(targets))
         for path in targets.values():
             self.assertTrue((PROBE_DIR / path).is_file(), path)
         check_pins(

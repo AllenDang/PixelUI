@@ -1,4 +1,4 @@
-// External AX smoke for the private s3_widgets probe. No in-app test action.
+// External AX smoke for the private widget_controls probe. No in-app test action.
 import ApplicationServices
 import Foundation
 

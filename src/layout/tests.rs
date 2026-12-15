@@ -129,7 +129,7 @@ fn mixed_layout_preserves_preorder_and_edges_after_source_is_gone() {
     assert!(layout.needs_arrangement());
     // A newer desired position must not change a previous sample during
     // recursive reflow, nor should placing that sample acknowledge the change.
-    let sampled = layout.arena.geometry(&[5_000]);
+    let sampled = layout.geometry(&[5_000]);
     let mut previous = Vec::new();
     sampled.nodes[0]
         .arrange(

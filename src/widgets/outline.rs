@@ -4,6 +4,7 @@ use std::{fmt, ops::Range};
 
 use super::{RowKey, Widgets};
 use crate::node_map::NumericIndex;
+mod refresh;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct OutlineItem {
@@ -63,6 +64,8 @@ pub struct OutlineModel {
     visible: Vec<(usize, u32)>,
     visible_index: Vec<Option<usize>>,
     selected: Option<RowKey>,
+    #[cfg(feature = "accessibility")]
+    ax_ids: Option<Box<super::virtual_ids::VirtualIds>>,
 }
 
 impl OutlineModel {
@@ -88,6 +91,8 @@ impl OutlineModel {
             by_key,
             items,
             forest,
+            #[cfg(feature = "accessibility")]
+            ax_ids: None,
         };
         model.refresh();
         Ok(model)

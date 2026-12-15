@@ -156,6 +156,22 @@ fn splitter_drag_updates_the_same_layout_position_and_preserves_grab_offset() {
         Err(WidgetError::InvalidSplitShare)
     ));
     assert_eq!(position.basis_points(), 7500);
+    position.set_basis_points(0).unwrap();
+    place(&mut test.scene);
+    test.scene.set_focus(Some(grip)).unwrap();
+    assert_eq!(test.scene.widget_bounds(grip), Some(rect(10, 0, 18, 80)));
+    assert_eq!(
+        test.dispatch(Input::Key {
+            key: Key::Right,
+            phase: Phase::Pressed
+        }),
+        Some(WidgetMessage::SplitChanged {
+            node: grip,
+            leading_basis_points: 1889
+        })
+    );
+    place(&mut test.scene);
+    assert_eq!(test.scene.widget_bounds(grip), Some(rect(14, 0, 22, 80)));
 }
 
 #[test]
@@ -611,6 +627,7 @@ fn canvas_samples_integer_texels_and_captured_drag_does_not_pick() {
         &mut canvas,
         bounds,
         rect(11, 10, 14, 20),
+        1.,
         [color(39, 29, 48), color(59, 49, 68)],
     );
     assert_eq!(pixels[12 * 80 + 12], red);

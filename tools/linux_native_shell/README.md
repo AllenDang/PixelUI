@@ -106,7 +106,7 @@ dbus-run-session -- python3 tools/gallery_portal_x11_smoke.py "$x11" \
   --native-input --log-dir target/gallery-size/native-x11-portal
 python3 tools/gallery_wayland_smoke.py "$wayland" --check-spinner \
   --log-dir target/gallery-size/native-wayland-gallery
-dbus-run-session -- bash tools/s5_wayland_diagnostic.sh "$wayland" \
+dbus-run-session -- bash tools/wayland_services_diagnostic.sh "$wayland" \
   target/gallery-size/native-wayland-services gallery
 # As a non-root user, with Sway, xwininfo and the GTK portal installed:
 dbus-run-session -- python3 tools/gallery_portal_wayland_smoke.py "$wayland" \
@@ -172,7 +172,7 @@ Add `gallery-fractional-probe` to the fixture-free Gallery build to enable `wp_f
 
 The private Gallery reuses its shell registry for clipboard/drop discovery while keeping a separate transfer queue. On nested Sway advertising `ext_transient_seat_manager_v1`, add `--shared-registry` to the Gallery IME smoke above. It requires one registry request and verifies a temporary seat's data-device bind and removal.
 
-`python3 tools/check_linux_gallery_window_trace.py --require-roundtrips LOGS/panel-*.log SWAY/text-input-v3.log` checks matching configure/ack and ping/pong, commit order, bounded SHM damage, exact-buffer release and native teardown. `python3 tools/check_linux_gallery_transfer_trace.py LOGS` checks paste without an own-source `receive` request, external UTF-8 pipe transfers and a negotiated GTK URI copy with finish before destruction. Collect transfer logs with `dbus-run-session -- bash tools/s5_wayland_diagnostic.sh BINARY LOGS gallery`.
+`python3 tools/check_linux_gallery_window_trace.py --require-roundtrips LOGS/panel-*.log SWAY/text-input-v3.log` checks matching configure/ack and ping/pong, commit order, bounded SHM damage, exact-buffer release and native teardown. `python3 tools/check_linux_gallery_transfer_trace.py LOGS` checks paste without an own-source `receive` request, external UTF-8 pipe transfers and a negotiated GTK URI copy with finish before destruction. Collect transfer logs with `dbus-run-session -- bash tools/wayland_services_diagnostic.sh BINARY LOGS gallery`.
 
 ### Wayland SHM upload accounting
 

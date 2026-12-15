@@ -11,6 +11,12 @@ use crate::{
 mod split;
 pub use split::SplitPosition;
 use split::SplitWatch;
+#[cfg(feature = "widgets")]
+pub(crate) use split::{SplitGeometry, SplitMetrics};
+
+mod arrange;
+mod tracks;
+use tracks::{AxisCursor, measure_axis, measure_axis_items};
 
 const MAX_DEPTH: usize = 64;
 
@@ -193,6 +199,25 @@ impl MeasuredLayout {
         })
     }
 
+    #[cfg(feature = "widgets")]
+    pub(crate) fn split_dividers(&self) -> impl Iterator<Item = (NodeId, StripAxis, &SplitWatch)> {
+        self.arena.nodes.iter().filter_map(|entry| {
+            let Shape::Split {
+                axis,
+                children,
+                share,
+                ..
+            } = entry.shape
+            else {
+                return None;
+            };
+            let Shape::Leaf(divider) = children.items(&self.arena.nodes)[1].shape else {
+                return None;
+            };
+            Some((divider, axis, &self.splits[share]))
+        })
+    }
+
     /// Whether a shared split position changed since the last successful arrangement.
     pub fn needs_arrangement(&self) -> bool {
         self.splits.iter().any(SplitWatch::pending)
@@ -237,7 +262,7 @@ impl MeasuredLayout {
             }
             &*shares
         };
-        let geometry = self.arena.geometry(shares);
+        let geometry = self.geometry(shares);
         let (viewport, data) = choose(&|width| geometry.nodes[0].height_for(&geometry, width))?;
         let rect = LogicalRect {
             left: 0,
@@ -246,10 +271,26 @@ impl MeasuredLayout {
             bottom: viewport.height,
         };
         geometry.nodes[0].arrange(&geometry, rect, scale, &mut placements)?;
+        #[cfg(feature = "widgets")]
+        for (metrics, split) in geometry.split_metrics.into_inner() {
+            metrics.record(split);
+        }
         for (watch, &basis_points) in self.splits.iter().zip(shares) {
             watch.observed(basis_points);
         }
         Ok((placements, data))
+    }
+
+    fn geometry<'a>(&'a self, shares: &'a [u16]) -> Geometry<'a> {
+        Geometry {
+            nodes: &self.arena.nodes,
+            tracks: &self.arena.tracks,
+            shares,
+            #[cfg(feature = "widgets")]
+            watches: &self.splits,
+            #[cfg(feature = "widgets")]
+            split_metrics: std::cell::RefCell::default(),
+        }
     }
 }
 
@@ -259,20 +300,14 @@ struct Arena {
     tracks: Vec<u32>,
 }
 
-impl Arena {
-    fn geometry<'a>(&'a self, shares: &'a [u16]) -> Geometry<'a> {
-        Geometry {
-            nodes: &self.nodes,
-            tracks: &self.tracks,
-            shares,
-        }
-    }
-}
-
 struct Geometry<'a> {
     nodes: &'a [Measured],
     tracks: &'a [u32],
     shares: &'a [u16],
+    #[cfg(feature = "widgets")]
+    watches: &'a [SplitWatch],
+    #[cfg(feature = "widgets")]
+    split_metrics: std::cell::RefCell<Vec<(&'a SplitMetrics, SplitGeometry)>>,
 }
 
 // Only immediate siblings are contiguous; their subtrees may be anywhere
@@ -527,403 +562,6 @@ impl Measure {
                 stretch,
             },
         })
-    }
-}
-
-impl Measured {
-    fn arrange(
-        &self,
-        geometry: &Geometry<'_>,
-        rect: LogicalRect,
-        scale: Scale,
-        output: &mut Vec<Placement>,
-    ) -> Result<(), LayoutError> {
-        match &self.shape {
-            Shape::Leaf(node) => output.push(Placement {
-                node: *node,
-                bounds: scale.pixel_rect(rect)?,
-            }),
-            Shape::Split {
-                axis,
-                children,
-                minimum,
-                share,
-            } => {
-                let children = children.items(geometry.nodes);
-                let (mut start, length, divider) = match axis {
-                    StripAxis::Horizontal => (
-                        rect.left,
-                        rect.right - rect.left,
-                        children[1].preferred.width,
-                    ),
-                    StripAxis::Vertical => (
-                        rect.top,
-                        rect.bottom - rect.top,
-                        children[1].preferred.height,
-                    ),
-                };
-                let sizes = split::lengths(length, divider, *minimum, geometry.shares[*share]);
-                for (child, size) in children.iter().zip(sizes) {
-                    let end = start + size;
-                    let span = match axis {
-                        StripAxis::Horizontal => LogicalRect {
-                            left: start,
-                            right: end,
-                            ..rect
-                        },
-                        StripAxis::Vertical => LogicalRect {
-                            top: start,
-                            bottom: end,
-                            ..rect
-                        },
-                    };
-                    child.arrange(geometry, span, scale, output)?;
-                    start = end;
-                }
-            }
-            Shape::Layer(children) => {
-                for child in children.items(geometry.nodes) {
-                    child.arrange(geometry, rect, scale, output)?;
-                }
-            }
-            Shape::Flow {
-                children,
-                column_gap,
-                row_gap,
-            } => {
-                let width = rect.right - rect.left;
-                let children = children.items(geometry.nodes);
-                let rows = flow_rows(geometry, children, width, *column_gap)?;
-                let total =
-                    measure_axis_items(rows.len(), rows.iter().map(|row| row.height), *row_gap)?;
-                let count = rows.len() as u32;
-                let desired = total - row_gap * count.saturating_sub(1);
-                let bottom = rect.top + total.min(rect.bottom - rect.top);
-                let mut spans = AxisCursor::new(count, desired, *row_gap, rect.top, bottom, None);
-                for row in rows {
-                    let (top, bottom) = spans.next(row.height);
-                    let mut left = rect.left;
-                    for (i, child) in children[row.from..row.to].iter().enumerate() {
-                        if i != 0 {
-                            left += column_gap;
-                        }
-                        let right = left + child.preferred.width.min(width);
-                        child.arrange(
-                            geometry,
-                            LogicalRect {
-                                left,
-                                top,
-                                right,
-                                bottom,
-                            },
-                            scale,
-                            output,
-                        )?;
-                        left = right;
-                    }
-                }
-            }
-            Shape::Tracks {
-                children,
-                tracks,
-                columns,
-                gap,
-                stretch,
-            } => {
-                let children = children.items(geometry.nodes);
-                let (widths, heights) = tracks.items(geometry.tracks).split_at(*columns);
-                if widths.is_empty() {
-                    return Ok(());
-                }
-                let stretch_index = |axis| {
-                    stretch
-                        .filter(|(kind, _)| *kind == axis)
-                        .map(|(_, index)| index)
-                };
-                let columns = AxisCursor::for_tracks(
-                    widths,
-                    *gap,
-                    rect.left,
-                    rect.right,
-                    stretch_index(StripAxis::Horizontal),
-                );
-                let responsive;
-                let heights = if self.adaptive_height {
-                    responsive =
-                        heights_for_columns(geometry, children, widths, columns, heights.len())?;
-                    measure_axis(&responsive, *gap)?;
-                    &responsive
-                } else {
-                    heights
-                };
-                let mut rows = AxisCursor::for_tracks(
-                    heights,
-                    *gap,
-                    rect.top,
-                    rect.bottom,
-                    stretch_index(StripAxis::Vertical),
-                );
-                for (row, &height) in children.chunks(widths.len()).zip(heights) {
-                    let (top, bottom) = rows.next(height);
-                    let mut columns = columns;
-                    for (child, &width) in row.iter().zip(widths) {
-                        let (left, right) = columns.next(width);
-                        child.arrange(
-                            geometry,
-                            LogicalRect {
-                                left,
-                                top,
-                                right,
-                                bottom,
-                            },
-                            scale,
-                            output,
-                        )?;
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn height_for(&self, geometry: &Geometry<'_>, width: u32) -> Result<u32, LayoutError> {
-        if !self.adaptive_height {
-            return Ok(self.preferred.height);
-        }
-        match &self.shape {
-            Shape::Split {
-                axis: StripAxis::Horizontal,
-                children,
-                minimum,
-                share,
-            } => {
-                let children = children.items(geometry.nodes);
-                let widths = split::lengths(
-                    width,
-                    children[1].preferred.width,
-                    *minimum,
-                    geometry.shares[*share],
-                );
-                children
-                    .iter()
-                    .zip(widths)
-                    .try_fold(0, |height, (child, w)| {
-                        Ok(height.max(child.height_for(geometry, w)?))
-                    })
-            }
-            Shape::Split {
-                axis: StripAxis::Vertical,
-                children,
-                minimum,
-                ..
-            } => {
-                let children = children.items(geometry.nodes);
-                measure_axis(
-                    &[
-                        children[0].height_for(geometry, width)?.max(minimum[0]),
-                        children[1].height_for(geometry, width)?,
-                        children[2].height_for(geometry, width)?.max(minimum[1]),
-                    ],
-                    0,
-                )
-            }
-            Shape::Layer(children) => children
-                .items(geometry.nodes)
-                .iter()
-                .try_fold(0, |height, child| {
-                    Ok(height.max(child.height_for(geometry, width)?))
-                }),
-            Shape::Flow {
-                children,
-                column_gap,
-                row_gap,
-            } => {
-                let rows = flow_rows(geometry, children.items(geometry.nodes), width, *column_gap)?;
-                measure_axis_items(rows.len(), rows.iter().map(|row| row.height), *row_gap)
-            }
-            Shape::Tracks {
-                children,
-                tracks,
-                columns,
-                gap,
-                stretch,
-            } => {
-                let children = children.items(geometry.nodes);
-                let (widths, heights) = tracks.items(geometry.tracks).split_at(*columns);
-                let stretch = stretch
-                    .filter(|(axis, _)| *axis == StripAxis::Horizontal)
-                    .map(|(_, index)| index);
-                let columns = AxisCursor::for_tracks(widths, *gap, 0, width, stretch);
-                let heights =
-                    heights_for_columns(geometry, children, widths, columns, heights.len())?;
-                measure_axis(&heights, *gap)
-            }
-            Shape::Leaf(_) => Ok(self.preferred.height),
-        }
-    }
-}
-
-struct FlowRow {
-    from: usize,
-    to: usize,
-    height: u32,
-}
-
-fn flow_rows(
-    geometry: &Geometry<'_>,
-    children: &[Measured],
-    width: u32,
-    gap: u32,
-) -> Result<Vec<FlowRow>, LayoutError> {
-    let mut rows = Vec::new();
-    let mut from = 0;
-    let mut used = 0u64;
-    let mut height = 0;
-    for (i, child) in children.iter().enumerate() {
-        let child_width = child.preferred.width.min(width);
-        let next = used + u64::from(gap) + u64::from(child_width);
-        if i == from {
-            used = u64::from(child_width);
-        } else if next > u64::from(width) {
-            rows.push(FlowRow {
-                from,
-                to: i,
-                height,
-            });
-            from = i;
-            height = 0;
-            used = u64::from(child_width);
-        } else {
-            used = next;
-        }
-        height = height.max(child.height_for(geometry, child_width)?);
-    }
-    if from < children.len() {
-        rows.push(FlowRow {
-            from,
-            to: children.len(),
-            height,
-        });
-    }
-    Ok(rows)
-}
-
-fn heights_for_columns(
-    geometry: &Geometry<'_>,
-    children: &[Measured],
-    widths: &[u32],
-    columns: AxisCursor,
-    rows: usize,
-) -> Result<Vec<u32>, LayoutError> {
-    let mut heights = vec![0; rows];
-    if !widths.is_empty() {
-        for (row, height) in children.chunks(widths.len()).zip(&mut heights) {
-            let mut columns = columns;
-            for (child, &width) in row.iter().zip(widths) {
-                let (left, right) = columns.next(width);
-                *height = (*height).max(child.height_for(geometry, right - left)?);
-            }
-        }
-    }
-    Ok(heights)
-}
-
-fn measure_axis(tracks: &[u32], gap: u32) -> Result<u32, LayoutError> {
-    measure_axis_items(tracks.len(), tracks.iter().copied(), gap)
-}
-
-fn measure_axis_items(
-    count: usize,
-    mut tracks: impl Iterator<Item = u32>,
-    gap: u32,
-) -> Result<u32, LayoutError> {
-    let count = u32::try_from(count).map_err(|_| LayoutError::GeometryOverflow)?;
-    let gaps = count.saturating_sub(1);
-    let gap_budget = gap.checked_mul(gaps).ok_or(LayoutError::GeometryOverflow)?;
-    tracks.try_fold(gap_budget, |size, track| {
-        size.checked_add(track).ok_or(LayoutError::GeometryOverflow)
-    })
-}
-
-// A grid reuses the same column plan per row. Stream each pair of edges
-// instead of allocating a temporary coordinate table on every arrangement.
-#[derive(Clone, Copy)]
-struct AxisCursor {
-    count: u32,
-    index: u32,
-    gap: u32,
-    budget: u32,
-    desired: u32,
-    prefix: u32,
-    used: u32,
-    edge: u32,
-    stretch: Option<usize>,
-}
-
-impl AxisCursor {
-    fn for_tracks(tracks: &[u32], gap: u32, start: u32, end: u32, stretch: Option<usize>) -> Self {
-        // Track count and sum have already passed measure_axis.
-        Self::new(
-            tracks.len() as u32,
-            tracks.iter().sum(),
-            gap,
-            start,
-            end,
-            stretch,
-        )
-    }
-
-    fn new(
-        count: u32,
-        desired: u32,
-        wanted_gap: u32,
-        start: u32,
-        end: u32,
-        stretch: Option<usize>,
-    ) -> Self {
-        let gaps = count.saturating_sub(1);
-        let length = end - start;
-        let gap = wanted_gap.min(length.checked_div(gaps).unwrap_or(0));
-        Self {
-            count,
-            index: 0,
-            gap,
-            budget: length - gap * gaps,
-            desired,
-            prefix: 0,
-            used: 0,
-            edge: start,
-            stretch,
-        }
-    }
-
-    fn next(&mut self, track: u32) -> (u32, u32) {
-        debug_assert!(self.index < self.count);
-        let right = if self.budget >= self.desired {
-            let extra = self.budget - self.desired;
-            let share = match self.stretch {
-                Some(child) if child == self.index as usize => extra,
-                Some(_) => 0,
-                None => extra / self.count + u32::from(self.index < extra % self.count),
-            };
-            self.edge + track + share
-        } else {
-            self.prefix += track;
-            let next =
-                (u64::from(self.prefix) * u64::from(self.budget) / u64::from(self.desired)) as u32;
-            let size = next - self.used;
-            self.used = next;
-            self.edge + size
-        };
-        let span = (self.edge, right);
-        self.index += 1;
-        self.edge = right
-            + if self.index == self.count {
-                0
-            } else {
-                self.gap
-            };
-        span
     }
 }
 

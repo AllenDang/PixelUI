@@ -17,6 +17,9 @@ pub struct OutlineView {
     scroll: ScrollPort,
 }
 
+mod updates;
+pub use updates::OutlineUpdateError;
+
 impl OutlineView {
     #[cfg(feature = "accessibility")]
     pub(super) fn ax_scroll_state(&self, bounds: RectPx, scale: f64, node: &mut accesskit::Node) {
@@ -179,7 +182,13 @@ impl OutlineView {
         if change == OutlineChange::Unchanged {
             return (false, None);
         }
+        self.reveal_selection(bounds, scale);
+        (true, Some(WidgetMessage::OutlineChanged { node, change }))
+    }
+
+    fn reveal_selection(&mut self, bounds: RectPx, scale: f64) {
         let (height, size) = self.size(bounds, scale);
+        self.scroll.scroll(size, 0, 0);
         if let Some(index) = self
             .model
             .selected()
@@ -192,7 +201,6 @@ impl OutlineView {
                 offset..offset.saturating_add(u64::from(height)),
             );
         }
-        (true, Some(WidgetMessage::OutlineChanged { node, change }))
     }
 
     pub(super) fn paint(

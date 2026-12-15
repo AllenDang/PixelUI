@@ -11,6 +11,7 @@ exclude = ["/crates/pixelui-font-zh-hans/", "/tools/example-probes/"]
 exclude = ["crates/pixelui-font-zh-hans"]
 
 [features]
+# Compatibility with the original standalone IME diagnostic; current probes use their own feature.
 s1-ime = ["dep:cosmic-text", "text-edit"]
 widgets = ["dep:cosmic-text"]
 text-edit = ["dep:unicode-segmentation"]
@@ -71,6 +72,11 @@ path = "examples/minimal.rs"
 name = "gallery"
 path = "examples/gallery.rs"
 required-features = ["text-widgets", "desktop-services", "accessibility"]
+
+[[example]]
+name = "quick_notes"
+path = "examples/quick_notes.rs"
+required-features = ["text-widgets"]
 
 [profile.release]
 lto = true

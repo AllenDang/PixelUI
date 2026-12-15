@@ -1,37 +1,41 @@
 //! Side-by-side layout specimens. They participate in the window's layout,
 //! not a fixed-width scroll area, so the same scene really reflows.
 
-use super::{CLEAR, EMPTY, WidgetHandler, label, leaf, panel_support::PanelNode};
+use super::{
+    WidgetHandler,
+    gallery_nodes::{CLEAR, EMPTY, label, leaf},
+    panel_support::PanelNode,
+};
 use pixelui::controls::{ControlChange, ControlId, ControlKind, ControlSpec};
 use pixelui::layout::{LayoutNode, SplitPosition, StripAxis};
 use pixelui::scene::{NodeId, Rgba, Scene};
 use pixelui::widgets::{
-    LabelAlign, LabelFormat, LabelLayout, Splitter, Theme, Widget, WidgetError, WidgetMessage,
-    Widgets,
+    LabelAlign, LabelFormat, LabelLayout, Splitter, TextRole, Theme, Widget, WidgetError,
+    WidgetMessage, Widgets,
 };
 use std::error::Error;
 
 const FRONT_SWITCH: ControlId = ControlId(10_000);
 const WARM: Rgba = Rgba {
-    red: 131,
-    green: 73,
-    blue: 40,
+    red: 112,
+    green: 79,
+    blue: 59,
     alpha: 255,
 };
 const OVERLAY: Rgba = Rgba {
     red: 105,
     green: 77,
     blue: 130,
-    alpha: 185,
+    alpha: 126,
 };
 const TITLES: [&str; 7] = [
-    "ROW / HORIZONTAL",
-    "COLUMN / STACK",
-    "STRIP / ONLY FLEX GROWS",
-    "GRID / 3 COLS",
-    "FLOW / RESIZE TO WRAP",
-    "LAYER / SHARED BOUNDS",
-    "SPLIT / DRAG DIVIDER",
+    "Row · Horizontal",
+    "Column · Stack",
+    "Strip · Flexible center",
+    "Grid · 3 columns",
+    "Flow · Wraps",
+    "Layer · Shared bounds",
+    "Split · Adjust",
 ];
 
 pub(super) struct Lab {
@@ -60,40 +64,45 @@ impl Lab {
             scene,
             widgets,
             Some(root),
-            "Resize the window. Boxes are Leaf nodes with preferred sizes.",
+            "Resize to wrap · Drag the divider",
             theme.pressed,
         )?;
-        let titles = TITLES
-            .into_iter()
-            .map(|title| label(scene, widgets, Some(root), title, theme.pressed))
-            .collect::<Result<_, _>>()?;
+        widgets.set_text_role(scene, hint, TextRole::Heading)?;
+        let mut titles = Vec::with_capacity(TITLES.len());
+        for (index, title) in TITLES.into_iter().enumerate() {
+            let node = label(scene, widgets, Some(root), title, theme.pressed)?;
+            let role = if matches!(index, 4 | 6) {
+                TextRole::Body
+            } else {
+                TextRole::Hint
+            };
+            widgets.set_text_role(scene, node, role)?;
+            titles.push(node);
+        }
         let row = tiles(
             scene,
             widgets,
             root,
             theme.surface,
-            &[("R1", 42, 30), ("R2", 54, 30), ("R3", 66, 30)],
+            &[("R1", 42, 24), ("R2", 54, 24), ("R3", 66, 24)],
         )?;
         let column = tiles(
             scene,
             widgets,
             root,
             theme.surface,
-            &[("C1", 150, 18), ("C2", 150, 20), ("C3", 150, 24)],
+            &[("C1", 150, 15), ("C2", 150, 17), ("C3", 150, 19)],
         )?;
         // Make the grow-only middle cell visible even without reading its title.
+        let fixed_left = label(scene, widgets, Some(root), "FIX 1", theme.surface)?;
+        let fixed_right = label(scene, widgets, Some(root), "FIX 2", theme.surface)?;
+        for node in [fixed_left, fixed_right] {
+            widgets.set_text_role(scene, node, TextRole::Hint)?;
+        }
         let strip = [
-            leaf(
-                label(scene, widgets, Some(root), "FIX 1", theme.surface)?,
-                60,
-                30,
-            ),
-            leaf(label(scene, widgets, Some(root), "FLEX", WARM)?, 96, 30),
-            leaf(
-                label(scene, widgets, Some(root), "FIX 2", theme.surface)?,
-                60,
-                30,
-            ),
+            leaf(fixed_left, 60, 24),
+            leaf(label(scene, widgets, Some(root), "FLEX", WARM)?, 96, 24),
+            leaf(fixed_right, 60, 24),
         ];
         let grid = tiles(
             scene,
@@ -101,12 +110,12 @@ impl Lab {
             root,
             theme.surface,
             &[
-                ("G1", 60, 24),
-                ("G2", 70, 24),
-                ("G3", 60, 24),
-                ("G4", 60, 24),
-                ("G5", 70, 24),
-                ("G6", 60, 24),
+                ("G1", 60, 19),
+                ("G2", 70, 19),
+                ("G3", 60, 19),
+                ("G4", 60, 19),
+                ("G5", 70, 19),
+                ("G6", 60, 19),
             ],
         )?;
         let flow = tiles(
@@ -115,12 +124,12 @@ impl Lab {
             root,
             theme.surface,
             &[
-                ("F1", 60, 24),
-                ("F2 WIDE", 90, 24),
-                ("F3", 60, 24),
-                ("F4 WIDE", 100, 24),
-                ("F5", 62, 24),
-                ("F6 WIDE", 106, 24),
+                ("F1", 60, 19),
+                ("F2 WIDE", 90, 19),
+                ("F3", 60, 19),
+                ("F4 WIDE", 100, 19),
+                ("F5", 62, 19),
+                ("F6 WIDE", 106, 19),
             ],
         )?;
 
@@ -162,6 +171,9 @@ impl Lab {
         )?;
         let divider = scene.panel_node(Some(split_bounds), EMPTY, [true, true, true], CLEAR)?;
         let right_pane = label(scene, widgets, Some(split_bounds), "RIGHT PANE", WARM)?;
+        for node in [left_pane, right_pane] {
+            widgets.set_text_role(scene, node, TextRole::Hint)?;
+        }
         let position = SplitPosition::new(5_800)?;
         widgets.bind(
             scene,
@@ -180,13 +192,13 @@ impl Lab {
             strip,
             grid,
             flow,
-            layers: [leaf(back, 220, 43), leaf(front, 220, 43)],
+            layers: [leaf(back, 220, 30), leaf(front, 220, 30)],
             toggle,
             split_bounds,
             panes: [
-                leaf(left_pane, 152, 68),
-                leaf(divider, 11, 68),
-                leaf(right_pane, 120, 68),
+                leaf(left_pane, 152, 51),
+                leaf(divider, 18, 51),
+                leaf(right_pane, 120, 51),
             ],
             position,
         };
@@ -207,13 +219,13 @@ impl Lab {
     // Compose the live specimens while their child slices are in scope. The
     // result is measured into the same arena as the rest of the Gallery.
     pub(super) fn with_layout<R>(&self, measure: impl FnOnce(LayoutNode<'_>) -> R) -> R {
-        let title = |n: usize| leaf(self.titles[n], 0, 23);
+        let title = |n: usize| leaf(self.titles[n], 0, 20);
         let row_demo = [title(0), row(&self.row, 4)];
         let column_demo = [
             title(1),
             LayoutNode::Column {
                 children: &self.column,
-                gap: 4,
+                gap: 3,
             },
         ];
         let strip_demo = [
@@ -246,7 +258,7 @@ impl Lab {
             LayoutNode::Layer {
                 children: &self.layers,
             },
-            leaf(self.toggle, 150, 24),
+            leaf(self.toggle, 150, 27),
         ];
         let same_bounds = [
             leaf(self.split_bounds, 0, 0),
@@ -254,7 +266,7 @@ impl Lab {
                 axis: StripAxis::Horizontal,
                 children: &self.panes,
                 position: &self.position,
-                minimum: [56, 56],
+                minimum: [80, 84],
             },
         ];
         let split_demo = [
@@ -268,7 +280,7 @@ impl Lab {
         let wrapping = [card(&grid_demo), card(&flow_demo)];
         let interactive = [card(&layer_demo), card(&split_demo)];
         let rows = [
-            leaf(self.hint, 0, 24),
+            leaf(self.hint, 0, 25),
             row(&stacks, 8),
             row(&wrapping, 8),
             row(&interactive, 8),
@@ -277,7 +289,7 @@ impl Lab {
             axis: StripAxis::Vertical,
             children: &rows,
             stretch_child: rows.len() - 1,
-            gap: 8,
+            gap: 6,
         })
     }
 }

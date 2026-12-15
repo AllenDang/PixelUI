@@ -1,11 +1,13 @@
 use pixelui::controls::{
-    ButtonStyle, ControlAction, ControlChange, ControlId, ControlKind, ControlSpec, SteppedValue,
+    ButtonStyle, ControlAction, ControlChange, ControlId, ControlKind, ControlSpec, RadioGroup,
+    SteppedValue,
 };
 use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout, StripAxis};
 use pixelui::scene::{NodeId, NodeSpec, RectPx, Rgba, Scene};
 use pixelui::widgets::{
-    CivilDate, CivilMonth, CivilTime, Theme, Weekday, Widget, WidgetError, WidgetMessage, Widgets,
+    CivilDate, CivilMonth, CivilTime, LabelAlign, LabelFormat, LabelLayout, TextRole, Theme,
+    Weekday, Widget, WidgetError, WidgetMessage, Widgets,
 };
 
 const PREVIOUS: ControlId = ControlId(2001);
@@ -14,6 +16,7 @@ const HOUR: ControlId = ControlId(2003);
 const MINUTE: ControlId = ControlId(2004);
 const FIRST_DAY: u32 = 2100;
 const WEEK_START: Weekday = Weekday::Monday;
+const MONTH_DAYS: RadioGroup = RadioGroup(2001);
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (window, handler) = build()?;
@@ -56,6 +59,7 @@ pub fn mount(
     let mut shown = CivilMonth::new(2026, 12)?;
     let mut selected = CivilDate::new(shown, 15)?;
     let mut time = CivilTime::new(9, 0)?;
+    let compact = root.is_some();
     let mut leaf = |widget, width, height| -> Result<_, Box<dyn std::error::Error>> {
         let interactive = matches!(widget, Widget::Control { .. });
         let node = scene.insert(NodeSpec {
@@ -92,20 +96,36 @@ pub fn mount(
             ControlKind::Button(ButtonStyle::Secondary),
         ),
         48,
-        29,
+        if compact { 24 } else { 29 },
     )?
     .1;
     let after = leaf(
         control(NEXT, "Next", ControlKind::Button(ButtonStyle::Secondary)),
         48,
-        29,
+        if compact { 24 } else { 29 },
     )?
     .1;
-    let (header, month_leaf) = leaf(text_label(), 216, 29)?;
+    let (header, month_leaf) = leaf(
+        text_label(),
+        if compact { 86 } else { 216 },
+        if compact { 24 } else { 29 },
+    )?;
     let nav = [before, month_leaf, after];
     let mut grid = Vec::new();
-    for label in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] {
-        grid.push(leaf(Widget::Label { text: label.into() }, 43, 25)?.1);
+    let mut weekday_nodes = Vec::new();
+    let weekdays = if compact {
+        ["M", "T", "W", "T", "F", "S", "S"]
+    } else {
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    };
+    for label in weekdays {
+        let (node, item) = leaf(
+            Widget::Label { text: label.into() },
+            43,
+            if compact { 17 } else { 25 },
+        )?;
+        weekday_nodes.push(node);
+        grid.push(item);
     }
     let mut dates = Vec::new();
     for cell in 0..42 {
@@ -113,33 +133,72 @@ pub fn mount(
             control(
                 ControlId(FIRST_DAY + cell),
                 "",
-                ControlKind::Button(ButtonStyle::Secondary),
+                if compact {
+                    ControlKind::Segment {
+                        group: MONTH_DAYS,
+                        selected: false,
+                    }
+                } else {
+                    ControlKind::Button(ButtonStyle::Secondary)
+                },
             ),
             43,
-            29,
+            if compact { 24 } else { 29 },
         )?;
         dates.push(node);
         grid.push(item);
     }
-    let (readout, selection) = leaf(text_label(), 313, 30)?;
+    let (readout, selection) = leaf(text_label(), 313, if compact { 22 } else { 30 })?;
     let clock = [
-        leaf(control(HOUR, "Hour", number(23, time.hour())), 154, 30)?.1,
         leaf(
-            control(MINUTE, "Minute", number(59, time.minute())),
+            control(
+                HOUR,
+                if compact { "Hr" } else { "Hour" },
+                number(23, time.hour()),
+            ),
             154,
-            30,
+            if compact { 28 } else { 30 },
+        )?
+        .1,
+        leaf(
+            control(
+                MINUTE,
+                if compact { "Min" } else { "Minute" },
+                number(59, time.minute()),
+            ),
+            154,
+            if compact { 28 } else { 30 },
         )?
         .1,
     ];
+    if compact {
+        for node in weekday_nodes.into_iter().chain([header]) {
+            widgets.format_label(
+                scene,
+                node,
+                LabelFormat {
+                    layout: LabelLayout {
+                        align: LabelAlign::Center,
+                        ..LabelLayout::default()
+                    },
+                    icon: None,
+                },
+            )?;
+        }
+        widgets.set_text_role(scene, header, TextRole::Heading)?;
+        widgets.set_text_role(scene, readout, TextRole::Hint)?;
+    }
     let rows = [
-        LayoutNode::Row {
+        LayoutNode::Strip {
+            axis: StripAxis::Horizontal,
             children: &nav,
             gap: 2,
+            stretch_child: 1,
         },
         LayoutNode::Grid {
             children: &grid,
             columns: 7,
-            gap: 2,
+            gap: if compact { 1 } else { 2 },
         },
         LayoutNode::Row {
             children: &clock,
@@ -164,6 +223,7 @@ pub fn mount(
         header,
         cells: dates,
         readout,
+        compact,
     };
     calendar.update(scene, widgets, shown, selected, time)?;
     Ok((
@@ -189,7 +249,7 @@ pub fn mount(
                         time = next;
                     }
                 }
-                (ControlId(key), ControlChange::Activated)
+                (ControlId(key), ControlChange::Activated | ControlChange::Selected { .. })
                     if (FIRST_DAY..FIRST_DAY + 42).contains(&key) =>
                 {
                     if let Some(date) = shown.cells(WEEK_START)[(key - FIRST_DAY) as usize] {
@@ -207,6 +267,7 @@ struct CalendarView {
     header: NodeId,
     cells: Vec<NodeId>,
     readout: NodeId,
+    compact: bool,
 }
 
 impl CalendarView {
@@ -223,13 +284,34 @@ impl CalendarView {
             self.header,
             format!("{:04}-{:02}", month.year(), month.month()),
         )?;
-        for (node, date) in self.cells.iter().copied().zip(month.cells(WEEK_START)) {
+        let mut choice = None;
+        for (cell, (node, date)) in self
+            .cells
+            .iter()
+            .copied()
+            .zip(month.cells(WEEK_START))
+            .enumerate()
+        {
             scene
                 .set_visible(node, date.is_some())
                 .map_err(WidgetError::Scene)?;
             if let Some(date) = date {
-                let suffix = if date == selected { "*" } else { "" };
+                if date == selected {
+                    choice = Some(ControlId(FIRST_DAY + cell as u32));
+                }
+                let suffix = if !self.compact && date == selected {
+                    "*"
+                } else {
+                    ""
+                };
                 widgets.set_label(scene, node, format!("{}{suffix}", date.day()))?;
+            }
+        }
+        if self.compact {
+            if let Some(day) = choice {
+                widgets.perform(scene, day, ControlAction::Activate)?;
+            } else {
+                widgets.clear_choice(scene, MONTH_DAYS);
             }
         }
         widgets.perform(
@@ -247,7 +329,8 @@ impl CalendarView {
             scene,
             self.readout,
             format!(
-                "Selected {:04}-{:02}-{:02} {:02}:{:02}",
+                "{}{:04}-{:02}-{:02} {:02}:{:02}",
+                if self.compact { "" } else { "Selected " },
                 chosen.year(),
                 chosen.month(),
                 selected.day(),

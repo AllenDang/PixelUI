@@ -24,9 +24,17 @@ pub struct ToolbarSpec {
 }
 
 pub(super) struct Toolbar {
-    spec: ToolbarSpec,
-    menu: NodeId,
+    pub(super) spec: ToolbarSpec,
+    pub(super) menu: NodeId,
     shown: usize,
+    displaced_focus: Option<DisplacedFocus>,
+}
+
+#[derive(Clone, Copy)]
+struct DisplacedFocus {
+    node: NodeId,
+    // None means the More menu itself temporarily owns focus.
+    more_version: Option<u64>,
 }
 
 impl Widgets {
@@ -49,11 +57,13 @@ impl Widgets {
         if !matches!(self.by_node.get(&spec.root), Some(Widget::Group { kind: GroupKind::Toolbar, .. }))
             || !immediate(spec.more, spec.root) || spec.items.is_empty() || spec.items.len() > 32
             || [spec.more_width, spec.menu_width, spec.row_height].contains(&0)
+            || self.bound_visibility_owns(spec.more)
             || self.toolbars.iter().any(|bar| bar.spec.root == spec.root || bar.menu == menu)
             || spec.items.iter().copied().enumerate().any(|(i, item)| {
                 let id = self.control_parts(item.button).map(|(id, _, _)| id);
                 item.width == 0 || item.button == spec.more || !immediate(item.button, spec.root)
                     || !immediate(item.overflow, menu) || !unique(i, item)
+                    || self.bound_visibility_owns(item.button) || self.bound_visibility_owns(item.overflow)
                     || !matches!(self.by_node.get(&item.overflow), Some(Widget::CommandItem { id: alias }) if Some(*alias) == id)
             })
         { return Err(bad()); }
@@ -61,6 +71,7 @@ impl Widgets {
             spec,
             menu,
             shown: 0,
+            displaced_focus: None,
         });
         Ok(())
     }
@@ -96,13 +107,36 @@ impl Widgets {
             let mut placements = Vec::with_capacity(spec.items.len() + 1);
             let focus = scene.focus();
             let menu_open = scene.modal_root() == Some(bar.menu);
+            let menu_scope = menu_open
+                || self
+                    .menu_parents
+                    .iter()
+                    .any(|parent| parent.root == bar.menu);
+            let remember = bar.displaced_focus.filter(|saved| {
+                spec.items.iter().any(|item| item.button == saved.node)
+                    && match saved.more_version {
+                        Some(version) => {
+                            focus == Some(spec.more) && version == scene.focus_version()
+                        }
+                        None => menu_scope || matches!(scene.modal_opener(), Some(node) if node == spec.more || node == saved.node),
+                    }
+            }).or_else(|| {
+                // Some modals are opened while the command itself is still
+                // visible. Its saved identity must follow subsequent overflow
+                // even when there was no displaced More focus to park.
+                scene.modal_opener().filter(|&node| spec.items.iter().any(|item| item.button == node)).map(|node| DisplacedFocus { node, more_version: None })
+            });
             let mut moved_from_alias = None;
-            let mut displaced = false;
+            let mut displaced = None;
+            let mut returned = None;
             bar.shown = 0;
             for (i, item) in spec.items.iter().enumerate() {
                 let right = used + cell(item);
                 let fits = right <= limit && bar.shown == i;
                 if fits {
+                    if remember.is_some_and(|saved| saved.node == item.button) {
+                        returned = Some(item.button);
+                    }
                     if menu_open && focus == Some(item.overflow) {
                         moved_from_alias = Some(item.button);
                     }
@@ -117,7 +151,9 @@ impl Widgets {
                     used = right;
                     bar.shown += 1;
                 }
-                displaced |= !fits && focus == Some(item.button);
+                if !fits && focus == Some(item.button) {
+                    displaced = Some(item.button);
+                }
                 scene.set_visible(item.button, fits)?;
                 if scene.widget_spec(item.overflow).is_some() {
                     scene.set_visible(item.overflow, !fits)?;
@@ -135,22 +171,111 @@ impl Widgets {
             scene.set_visible(spec.more, overflow)?;
             let restore = if moved_from_alias.is_some() {
                 moved_from_alias
-            } else if displaced {
+            } else if displaced.is_some() {
                 Some(spec.more)
+            } else if returned.is_some() && focus == Some(spec.more) {
+                returned
             } else if moved_from_more {
                 spec.items.last().map(|item| item.button)
             } else {
                 None
             };
+            let more_node = spec.more;
+            let menu = bar.menu;
+            bar.displaced_focus = remember;
+            if !menu_scope
+                && remember.is_some_and(|saved| saved.more_version.is_none())
+                && let Some(from) = scene.modal_opener()
+            {
+                // Keep the logical opener while it moves between the strip
+                // and More. The saved return target follows the final width.
+                let to = returned.unwrap_or(more_node);
+                if scene.redirect_modal_return(from, to) {
+                    self.refresh_modal_restore(scene);
+                }
+            }
             if menu_open && (!overflow || moved_from_alias.is_some()) {
-                let menu = bar.menu;
                 self.close_overlay(scene, menu)?;
             }
             if let Some(node) = restore.filter(|&node| self.enabled(node).is_some()) {
                 let _ = scene.set_focus(Some(node));
             }
+            if let Some(node) = displaced
+                && scene.focus() == Some(more_node)
+            {
+                self.toolbars[index].displaced_focus = Some(DisplacedFocus {
+                    node,
+                    more_version: Some(scene.focus_version()),
+                });
+            }
         }
         Ok(())
+    }
+
+    /// A command hidden by overflow, not by its page. A closed More menu
+    /// should not make a registered shortcut disappear with its visual alias.
+    pub(super) fn toolbar_overflow_command(&self, scene: &Scene, source: NodeId) -> bool {
+        self.toolbars.iter().any(|bar| {
+            scene.widget_clip(bar.spec.more).is_some()
+                && scene.modal_root().is_none_or(|scope| {
+                    scene.in_subtree(scope, bar.spec.more) && scene.in_subtree(scope, source)
+                })
+                && bar
+                    .spec
+                    .items
+                    .iter()
+                    .skip(bar.shown)
+                    .any(|item| item.button == source && scene.contains_node(item.overflow))
+        })
+    }
+
+    pub(super) fn is_toolbar_menu(&self, menu: NodeId) -> bool {
+        self.toolbars.iter().any(|bar| bar.menu == menu)
+    }
+
+    pub(super) fn toolbar_visibility_owns(&self, node: NodeId) -> bool {
+        self.toolbars.iter().any(|bar| {
+            bar.spec.more == node
+                || bar
+                    .spec
+                    .items
+                    .iter()
+                    .any(|item| item.button == node || item.overflow == node)
+        })
+    }
+
+    pub(super) fn park_toolbar_focus(&mut self, scene: &Scene) {
+        for bar in &mut self.toolbars {
+            if let Some(saved) = &mut bar.displaced_focus
+                && scene.focus() == Some(bar.spec.more)
+                && saved.more_version == Some(scene.focus_version())
+            {
+                saved.more_version = None;
+            }
+        }
+    }
+
+    pub(super) fn restore_toolbar_menu_focus(&mut self, scene: &Scene) {
+        for bar in &mut self.toolbars {
+            if let Some(saved) = bar
+                .displaced_focus
+                .filter(|saved| saved.more_version.is_none())
+            {
+                if scene.focus() == Some(bar.spec.more) {
+                    bar.displaced_focus = Some(DisplacedFocus {
+                        more_version: Some(scene.focus_version()),
+                        ..saved
+                    });
+                } else if !matches!(scene.modal_opener(), Some(node) if node == bar.spec.more || node == saved.node)
+                    && !self
+                        .menu_parents
+                        .iter()
+                        .any(|parent| parent.trigger == bar.spec.more)
+                {
+                    bar.displaced_focus = None;
+                }
+            }
+        }
     }
 
     pub(super) fn place_toolbar_menu(

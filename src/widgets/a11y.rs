@@ -106,7 +106,16 @@ impl Widgets {
                     node
                 }
                 Some(Widget::Image(_)) => named(Role::Image, name.unwrap()),
-                Some(Widget::PixelCanvas(_)) => named(Role::Canvas, name.unwrap_or("Pixel canvas")),
+                Some(Widget::PixelCanvas(canvas)) => {
+                    let mut node = named(Role::Canvas, name.unwrap_or("Pixel canvas"));
+                    if canvas
+                        .center_texel(paint.layout_bounds, paint.bounds, scale)
+                        .is_some()
+                    {
+                        node.add_action(Action::Click);
+                    }
+                    node
+                }
                 Some(Widget::Table(_)) => named(Role::Table, name.unwrap_or("Table")),
                 Some(Widget::Outline(outline)) => {
                     let mut node = named(Role::Tree, name.unwrap_or("Outline"));
@@ -125,13 +134,7 @@ impl Widgets {
                         crate::layout::StripAxis::Horizontal => accesskit::Orientation::Vertical,
                         crate::layout::StripAxis::Vertical => accesskit::Orientation::Horizontal,
                     });
-                    node.set_numeric_value(f64::from(split.basis_points()));
-                    node.set_min_numeric_value(0.);
-                    node.set_max_numeric_value(10_000.);
-                    node.set_numeric_value_step(500.);
-                    for action in [Action::Increment, Action::Decrement, Action::SetValue] {
-                        node.add_action(action);
-                    }
+                    split.ax_state(&mut node);
                     node
                 }
                 Some(Widget::List(list)) => {
@@ -161,6 +164,14 @@ impl Widgets {
                 }
                 #[cfg(feature = "text-widgets")]
                 Some(Widget::TextField(field)) => {
+                    let name = name.or_else(|| {
+                        let label = field.label?;
+                        scene.accessible_node(label)?;
+                        match self.by_node.get(&label)? {
+                            Widget::Label { text } if !text.is_empty() => Some(text.as_str()),
+                            _ => None,
+                        }
+                    });
                     if field.is_password() {
                         named(Role::PasswordInput, name.unwrap_or("Password"))
                     } else {
@@ -222,7 +233,12 @@ impl Widgets {
                 widget.set_has_popup(accesskit::HasPopup::Menu);
                 widget.add_action(Action::ShowContextMenu);
             }
-            if spec.focusable && !widget.is_disabled() {
+            let input_allowed = self.accepts_input_owner(scene, id);
+            if !input_allowed {
+                widget.clear_actions();
+                widget.set_disabled();
+            }
+            if spec.focusable && input_allowed && !widget.is_disabled() {
                 widget.add_action(Action::Focus);
             }
             widget.set_bounds(bounds(paint.bounds));
@@ -267,7 +283,7 @@ impl Widgets {
                     id,
                     paint.layout_bounds,
                     paint.bounds,
-                    scale,
+                    (scale, input_allowed),
                 ),
                 _ => {}
             }
@@ -326,7 +342,7 @@ impl Widgets {
                 let action =
                     tree.rows(spec.bounds, clip, scale)
                         .find_map(|(source, item, _)| {
-                            if source != row.0 {
+                            if tree.model().ax_row_id(source) != Some(row.0 as u32) {
                                 return None;
                             }
                             match request.action {
@@ -355,17 +371,23 @@ impl Widgets {
             }
             if let Some(Widget::VirtualGrid(grid)) = self.by_node.get_mut(&list_node) {
                 let shape = grid.geometry(spec.bounds, scale);
-                if request.action != Action::Click
-                    || !grid.cells(shape, clip).any(|(index, _, _)| index == row.0)
-                {
+                if request.action != Action::Click {
                     return None;
                 }
+                let source = grid.cells(shape, clip).find_map(|(index, _, _)| {
+                    (grid.ax_row_id(index) == Some(row.0 as u32)).then_some(index)
+                })?;
                 let _ = scene.set_focus(Some(list_node));
-                let (changed, event) = grid.select(list_node, shape, row.0);
+                let (changed, event) = grid.select(list_node, shape, source);
                 if changed {
                     scene.invalidate_content(list_node);
                 }
                 return event;
+            }
+            #[cfg(feature = "text-widgets")]
+            if self.suggestion_composition_active(list_node) {
+                // Do not retire the query's live mark by moving focus first.
+                return None;
             }
             let Some(Widget::List(list)) = self.by_node.get_mut(&list_node) else {
                 return None;
@@ -379,27 +401,26 @@ impl Widgets {
             {
                 return None;
             }
+            if self.key_press.is_some_and(|press| press.node == list_node) {
+                self.key_press = None;
+            }
+            self.list_press = self.list_press.filter(|press| press.node != list_node);
             let _ = scene.set_focus(Some(list_node));
             if list.is_multiple() {
                 scene.invalidate_content(list_node);
                 return list.toggle_row(list_node, row);
             }
+            let activate = list.activate_on_ax_click;
             #[cfg(feature = "text-widgets")]
-            if list.search.is_some() {
-                if list.selected.replace(row) != Some(row) {
-                    scene.invalidate_content(list_node);
-                }
-                return Some(WidgetMessage::ListActivated {
-                    node: list_node,
-                    row,
-                });
-            }
+            let activate = activate || list.search.is_some();
             if list.selected.replace(row) != Some(row) {
                 scene.invalidate_content(list_node);
-                return Some(WidgetMessage::ListSelected {
-                    node: list_node,
-                    row,
-                });
+                if !activate {
+                    return Some(WidgetMessage::ListSelected {
+                        node: list_node,
+                        row,
+                    });
+                }
             }
             return Some(WidgetMessage::ListActivated {
                 node: list_node,
@@ -429,11 +450,17 @@ impl Widgets {
         if let Some(Widget::TextField(field)) = widget {
             return text_value::replace(field, scene, node, request);
         }
+        if let Some(Widget::PixelCanvas(canvas)) = widget
+            && request.action == Action::Click
+        {
+            let texel = canvas.center_texel(spec.bounds, scene.widget_clip(node)?, scale)?;
+            return Some(WidgetMessage::CanvasPicked { node, texel });
+        }
         if let Some(Widget::Splitter(split)) = widget {
             let value = match request.action {
-                Action::Increment => split.basis_points().saturating_add(500).min(10_000),
-                Action::Decrement => split.basis_points().saturating_sub(500),
-                Action::SetValue => match request.data? {
+                Action::Increment => split.relative_share(500)?,
+                Action::Decrement => split.relative_share(-500)?,
+                Action::SetValue => split.ax_set_share(match request.data? {
                     ActionData::NumericValue(value)
                         if value.fract() == 0. && (0. ..=10_000.).contains(&value) =>
                     {
@@ -441,7 +468,7 @@ impl Widgets {
                     }
                     ActionData::Value(value) => value.parse().ok()?,
                     _ => return None,
-                },
+                })?,
                 _ => return None,
             };
             let event = split.change(node, value).ok().flatten()?;
@@ -632,7 +659,10 @@ fn grid_cells(
         let Some(area) = area.intersect(clip) else {
             continue;
         };
-        let child_id = AxId(ROW_TAG | (id << 32) | source as u64);
+        let Some(child) = grid.ax_row_id(source) else {
+            continue;
+        };
+        let child_id = AxId(ROW_TAG | (id << 32) | u64::from(child));
         let mut child = named(Role::GridCell, &item.label);
         child.set_bounds(bounds(area));
         child.set_row_index(source / shape.columns);
@@ -662,7 +692,7 @@ fn outline_rows(
         return;
     }
     for (source, row, area) in tree.rows(layout, clip, scale) {
-        let Ok(source) = u32::try_from(source) else {
+        let Some(source) = tree.model().ax_row_id(source) else {
             continue;
         };
         let Some(area) = area.intersect(clip) else {
@@ -697,7 +727,7 @@ fn rows(
     parent: NodeId,
     layout: RectPx,
     clip: RectPx,
-    scale: f64,
+    (scale, input_allowed): (f64, bool),
 ) {
     let id = parent.a11y_number();
     // Reserve separate list/table row namespaces; once the owner field is exhausted,
@@ -721,12 +751,16 @@ fn rows(
             } else {
                 Role::ListBoxOption
             },
-            &list.labels[row_index.0],
+            list.label(row_index).expect("live list row"),
         );
         child.set_bounds(bounds(area));
         if !section {
             child.set_selected(list.is_selected(row_index));
-            child.add_action(Action::Click);
+            if input_allowed {
+                child.add_action(Action::Click);
+            } else {
+                child.set_disabled();
+            }
         }
         let child_id = AxId(ROW_TAG | (id << 32) | row_index.0 as u64);
         nodes[index].1.push_child(child_id);

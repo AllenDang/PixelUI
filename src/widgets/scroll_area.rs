@@ -64,6 +64,14 @@ impl ScrollArea {
         self
     }
 
+    pub(super) fn layout(&self) -> &MeasuredLayout {
+        &self.layout
+    }
+
+    pub(super) fn clip_node(&self) -> NodeId {
+        self.clip
+    }
+
     pub(super) fn validate(&self, scene: &Scene, node: NodeId) -> Result<(), WidgetError> {
         let invalid = || WidgetError::InvalidScrollArea { node };
         if scene

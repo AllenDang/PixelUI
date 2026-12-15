@@ -1,0 +1,233 @@
+//! Opening, closing and reconciling retained focus scopes.
+
+use std::ops::ControlFlow;
+
+use super::*;
+
+use crate::scene::FocusDirection;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverlayKind {
+    Dialog,
+    Alert,
+    Sheet,
+    Popup,
+    Menu,
+}
+
+impl Widgets {
+    /// The overlay node (inserted last) and its children are retained scene nodes. Configure
+    /// the root initially hidden. Opening acquires a focus scope; closing restores live focus.
+    pub fn open_overlay(&mut self, scene: &mut Scene, node: NodeId) -> Result<(), WidgetError> {
+        if !matches!(self.by_node.get(&node), Some(Widget::Overlay(_))) {
+            return Err(WidgetError::NotOverlay { node });
+        }
+        if scene.modal_root() == Some(node) {
+            return Ok(());
+        }
+        if scene.modal_root().is_some() {
+            return Err(WidgetError::OverlayBusy);
+        }
+        if !self.place_overlay(scene, node, self.dropdown_scale)? {
+            return Ok(());
+        }
+        scene.set_visible(node, true)?;
+        self.park_toolbar_focus(scene);
+        if let Err(error) = scene.set_modal(Some(node)) {
+            scene.set_visible(node, false)?;
+            self.restore_toolbar_menu_focus(scene);
+            return Err(error.into());
+        }
+        self.refresh_modal_restore(scene);
+        self.overlay = Some(node);
+        self.hide_tooltip(scene);
+        self.cancel_drag();
+        self.set_pressed(scene, None);
+        self.set_hovered_control(scene, None);
+        self.set_key_press(scene, None);
+        if scene
+            .focus()
+            .is_none_or(|focus| !self.accepts_input_owner(scene, focus))
+        {
+            scene.step_focus_filtered(FocusDirection::Forward, |scene, node| {
+                self.accepts_input_owner(scene, node)
+            });
+        }
+        self.dialog_cancel_focus(scene, node);
+        Ok(())
+    }
+
+    pub fn close_overlay(&mut self, scene: &mut Scene, node: NodeId) -> Result<(), WidgetError> {
+        if !matches!(self.by_node.get(&node), Some(Widget::Overlay(_))) {
+            return Err(WidgetError::NotOverlay { node });
+        }
+        if self.overlay == Some(node)
+            && self.is_toolbar_menu(node)
+            && !self.menu_parents.is_empty()
+            && self.menu_back(scene, node)?
+        {
+            return Ok(());
+        }
+        if self.overlay == Some(node) || self.menu_parents.iter().any(|parent| parent.root == node)
+        {
+            if let Some(active) = self.overlay.take() {
+                self.refresh_modal_restore(scene);
+                scene.set_modal(None)?;
+                self.restore_toolbar_menu_focus(scene);
+                let _ = scene.set_visible(active, false);
+            }
+            for parent in self.menu_parents.drain(..) {
+                let _ = scene.set_visible(parent.root, false);
+            }
+            self.menu_point = None;
+        }
+        scene.set_visible(node, false)?;
+        self.set_pressed(scene, None);
+        self.set_hovered_control(scene, None);
+        self.set_key_press(scene, None);
+        Ok(())
+    }
+
+    pub(crate) fn reconcile_overlay(&mut self, scene: &mut Scene) {
+        if let Some(node) = self.overlay
+            && scene.modal_root() != Some(node)
+        {
+            self.overlay = None;
+            self.restore_toolbar_menu_focus(scene);
+            let _ = scene.set_visible(node, false);
+            for parent in self.menu_parents.drain(..) {
+                let _ = scene.set_visible(parent.root, false);
+            }
+            self.menu_point = None;
+            self.set_pressed(scene, None);
+            self.set_hovered_control(scene, None);
+            self.set_key_press(scene, None);
+        }
+    }
+}
+
+impl Widgets {
+    /// `Break` claims the event, even when the overlay emits no application message.
+    pub(super) fn overlay_input(
+        &mut self,
+        scene: &mut Scene,
+        event: Input,
+        route: Routing,
+        pointer: Option<PointPx>,
+    ) -> Result<ControlFlow<Option<WidgetMessage>>, WidgetError> {
+        if let Some(node) = scene.modal_root()
+            && let Some(Widget::Overlay(kind)) = self.by_node.get(&node)
+        {
+            let kind = *kind;
+            let escape = matches!(
+                event,
+                Input::Key {
+                    key: Key::Escape,
+                    phase: Phase::Pressed
+                }
+            );
+            let outside = matches!(kind, OverlayKind::Popup | OverlayKind::Menu)
+                && route.target.is_none()
+                && pointer.is_some_and(|p| {
+                    scene
+                        .widget_clip(node)
+                        .is_some_and(|rect| !rect.contains(p))
+                })
+                && matches!(
+                    event,
+                    Input::PointerButton {
+                        button: PointerButton::Primary,
+                        phase: Phase::Pressed
+                    }
+                );
+            if kind == OverlayKind::Menu {
+                let back = escape
+                    || matches!(
+                        event,
+                        Input::Key {
+                            key: Key::Left,
+                            phase: Phase::Pressed
+                        }
+                    );
+                if back && self.menu_back(scene, node)? {
+                    return Ok(ControlFlow::Break(None));
+                }
+                if matches!(
+                    event,
+                    Input::Key {
+                        key: Key::Right,
+                        phase: Phase::Pressed
+                    }
+                ) && let Some(trigger) = route.target
+                    && self.menu_button(scene, trigger)?
+                {
+                    return Ok(ControlFlow::Break(None));
+                }
+                if matches!(
+                    event,
+                    Input::Key {
+                        key: Key::Left | Key::Right,
+                        phase: Phase::Pressed
+                    }
+                ) {
+                    return Ok(ControlFlow::Break(None));
+                }
+            }
+            if escape || outside {
+                self.close_overlay(scene, node)?;
+                return Ok(ControlFlow::Break(Some(
+                    if matches!(
+                        kind,
+                        OverlayKind::Dialog | OverlayKind::Alert | OverlayKind::Sheet
+                    ) && self.overlay_layouts.contains_key(&node)
+                    {
+                        WidgetMessage::DialogResolved {
+                            node,
+                            outcome: DialogOutcome::Dismissed,
+                        }
+                    } else {
+                        WidgetMessage::OverlayDismissed { node, kind }
+                    },
+                )));
+            }
+            if kind == OverlayKind::Menu
+                && let Input::Key {
+                    key: Key::Up | Key::Down,
+                    phase: Phase::Pressed,
+                } = event
+            {
+                self.set_key_press(scene, None);
+                let direction = if matches!(event, Input::Key { key: Key::Up, .. }) {
+                    FocusDirection::Backward
+                } else {
+                    FocusDirection::Forward
+                };
+                scene.step_focus_filtered(direction, |scene, node| {
+                    self.accepts_input_owner(scene, node)
+                });
+                return Ok(ControlFlow::Break(None));
+            }
+            if matches!(
+                kind,
+                OverlayKind::Menu
+                    | OverlayKind::Dialog
+                    | OverlayKind::Alert
+                    | OverlayKind::Sheet
+                    | OverlayKind::Popup
+            ) && let Input::Key {
+                key: Key::Tab(direction),
+                phase: Phase::Pressed,
+            } = event
+                && scene
+                    .focus()
+                    .is_some_and(|node| !self.accepts_input_owner(scene, node))
+            {
+                scene.step_focus_filtered(direction, |scene, node| {
+                    self.accepts_input_owner(scene, node)
+                });
+                return Ok(ControlFlow::Break(None));
+            }
+        }
+        Ok(ControlFlow::Continue(()))
+    }
+}

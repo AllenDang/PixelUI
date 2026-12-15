@@ -1,6 +1,0 @@
-{
-  "request": "Build the full interactive twelve-panel Gallery in one native window with category tabs. Choose catalog-app and all-panels; do not choose selected-panels or a small sample of controls.",
-  "title": "Cinder workshop — 全集",
-  "heading": "PIXEL WORKSHOP / DESKTOP COMPONENTS",
-  "captions": ["Controls", "Commands", "Calendar", "Palette", "Editor", "Search", "Navigation", "Tables", "Outline", "Tiles", "Canvas", "Desktop services"]
-}

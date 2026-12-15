@@ -1,7 +1,8 @@
 """Run an optional grammar-only cold-start trial with a local causal language model.
 
-The model scores alternative GBNF productions against the task. The constrained
-expander supplies the fixed Rust terminals and inserts task data as Rust literals.
+The model scores alternative starter productions against the task. The constrained
+expander supplies fixed Rust terminals; use gbnf_model_trial.py instead
+for raw drafting with the full reference and no supplied Rust.
 Neither this probe nor its Python/model dependencies are used by PixelUI or CI.
 """
 
@@ -37,6 +38,8 @@ class LocalChoices:
         alternatives = [branch[0] for branch in self.rules[rule]]
         if not all(len(branch) == 1 for branch in self.rules[rule]):
             raise ValueError(f"expected named alternatives for {rule}")
+        if rule == "root":
+            alternatives = [name for name in alternatives if name != "compose-app"]
         # Present only the current rule's shortlist; all alternatives are
         # parsed from the supplied file, not from the repository or an example.
         prefix = f"GBNF: {rule} ::= {' | '.join(alternatives)}\n# {task}\n# Selected production:"
@@ -69,40 +72,36 @@ def plan_for(model, task):
     choose = {"root": [root]}
     fill = {}
     repeat = {}
-    title = string(task["title"])
-    if root == "catalog-app":
-        entry_kind = model.pick("catalog-entries", request)
-        choose["catalog-entries"] = [entry_kind]
-        if entry_kind == "selected-panels":
-            panels = task["panels"]
-            choose["panel-entry"] = [model.pick("panel-entry", panel["request"]) for panel in panels]
-            repeat["panel-entry"] = [len(panels)]
-            fill["panel-label"] = [string(panel["label"]) for panel in panels]
-        else:
-            fill["panel-label"] = [string(label) for label in task["captions"]]
-        fill["window-title"] = [title]
-        fill["heading"] = [string(task["heading"])]
-    else:
-        fill["window-title"] = [title]
-        fill["logical-size"] = [str(size) for size in task["size"]]
-        if root == "guided-app":
-            choose["guided-layout"] = [model.pick("guided-layout", task["layout_request"])]
-            controls = task["parts"]
-            parts = [model.pick("guided-part", item["request"]) for item in controls]
-            choose["guided-part"] = parts
-            repeat["guided-part"] = [len(controls)]
-            fill["widget-label"] = [string(item["label"]) for item in controls]
-            for part, item in zip(parts, controls, strict=True):
-                if part in {"part-search", "part-editor"}:
-                    fill.setdefault("initial-text", []).append(string(item.get("initial", "")))
-                if part == "part-editor":
-                    choose.setdefault("text-mode", []).append(model.pick("text-mode", item["request"]))
-                if part in {"part-slider", "part-stepper"}:
-                    fill.setdefault("percent", []).append(str(item.get("value", 50)))
-                if part in {"part-button", "part-check", "part-toggle"}:
-                    fill.setdefault("enabled-or-checked", []).append(str(item.get("flag", True)).lower())
-                if part == "part-button":
-                    choose.setdefault("button-style", []).append(model.pick("button-style", item["request"]))
+    fill["window-title"] = [string(task["title"])]
+    fill["logical-size"] = [str(size) for size in task["size"]]
+    if root == "guided-app":
+        choose["guided-layout"] = [model.pick("guided-layout", task["layout_request"])]
+        controls = task["parts"]
+        parts = [model.pick("guided-part", item["request"]) for item in controls]
+        choose["guided-part"] = parts
+        repeat["guided-part"] = [len(controls)]
+        fill["widget-label"] = [string(item["label"]) for item in controls]
+        for part, item in zip(parts, controls, strict=True):
+            if part in {"part-search", "part-editor"}:
+                fill.setdefault("initial-text", []).append(string(item.get("initial", "")))
+            if part == "part-editor":
+                choose.setdefault("text-mode", []).append(model.pick("text-mode", item["request"]))
+            if part in {"part-slider", "part-stepper"}:
+                fill.setdefault("percent", []).append(str(item.get("value", 50)))
+            if part in {"part-button", "part-check", "part-toggle"}:
+                fill.setdefault("enabled-or-checked", []).append(str(item.get("flag", True)).lower())
+            if part == "part-button":
+                choose.setdefault("button-style", []).append(model.pick("button-style", item["request"]))
+    elif root == "notes-app":
+        fill["draft-label"] = [string(task["draft_label"])]
+        fill["add-label"] = [string(task["add_label"])]
+    elif root == "chooser-app":
+        kind = model.pick("chooser-kind", task["chooser_request"])
+        choose["chooser-kind"] = [kind]
+        fill["chooser-label"] = [string(task["chooser_label"])]
+        fill["chooser-title"] = [string(task["chooser_title"])]
+        if kind == "save-path":
+            fill["save-name"] = [string(task.get("save_name", "document.txt"))]
     return {"choose": choose, "fill": fill, "repeat": repeat}
 
 

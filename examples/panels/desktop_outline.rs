@@ -4,8 +4,8 @@ use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout, SplitPosition, StripAxis};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
 use pixelui::widgets::{
-    GroupKind, OutlineChange, OutlineItem, OutlineModel, OutlineView, RowKey, Splitter, Theme,
-    Widget, WidgetError, WidgetMessage, Widgets,
+    GroupKind, LabelFormat, LabelLayout, LabelOverflow, OutlineChange, OutlineItem, OutlineModel,
+    OutlineView, RowKey, Splitter, TextRole, Theme, Widget, WidgetError, WidgetMessage, Widgets,
 };
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -72,7 +72,13 @@ pub fn mount(
     let grip = make_node(Some(container), true)?;
     let inspector = make_node(Some(container), false)?;
     let detail = make_node(Some(inspector), false)?;
-    let position = SplitPosition::new(6_800)?;
+    let compact = root.is_some();
+    let axis = if compact {
+        StripAxis::Vertical
+    } else {
+        StripAxis::Horizontal
+    };
+    let position = SplitPosition::new(if compact { 7_950 } else { 6_800 })?;
     let mut saved_share = position.basis_points();
     let inspector_control = ControlId(6001);
     widgets.bind(
@@ -91,11 +97,7 @@ pub fn mount(
     widgets.bind(
         scene,
         grip,
-        Widget::Splitter(Splitter::new(
-            container,
-            StripAxis::Horizontal,
-            position.clone(),
-        )),
+        Widget::Splitter(Splitter::new(container, axis, position.clone())),
     )?;
     widgets.bind(
         scene,
@@ -109,7 +111,12 @@ pub fn mount(
         scene,
         detail,
         Widget::Label {
-            text: "Select a row".into(),
+            text: if compact {
+                "Select a row to inspect"
+            } else {
+                "Select a row"
+            }
+            .into(),
         },
     )?;
     let mut items = Vec::new();
@@ -148,38 +155,70 @@ pub fn mount(
         scene,
         info,
         Widget::Label {
-            text: "Expand: triangle or Left / Right".into(),
+            text: if root.is_some() {
+                "← / → expand"
+            } else {
+                "Expand: triangle or Left / Right"
+            }
+            .into(),
         },
     )?;
+    if root.is_some() {
+        widgets.set_text_role(scene, outline, TextRole::Body)?;
+        widgets.set_text_role(scene, info, TextRole::Hint)?;
+        widgets.set_text_role(scene, detail, TextRole::Body)?;
+        widgets.set_text_role(scene, toggle, TextRole::Body)?;
+        widgets.format_label(
+            scene,
+            detail,
+            LabelFormat {
+                layout: LabelLayout {
+                    overflow: LabelOverflow::Wrap,
+                    ..LabelLayout::default()
+                },
+                icon: None,
+            },
+        )?;
+    }
     let leaf = |node, width, height| LayoutNode::Leaf {
         node,
         preferred: LogicalSize { width, height },
     };
-    let [width, hint, toggle_width, first, second] = if root.is_some() {
-        [400, 248, 149, 255, 138]
+    let [width, hint, toggle_width] = if compact {
+        [400, 96, 109]
     } else {
-        [480, 300, 170, 300, 173]
+        [480, 300, 170]
     };
     let toolbar = [leaf(info, hint, 26), leaf(toggle, toggle_width, 26)];
-    let inspector_layers = [leaf(inspector, second, 264), leaf(detail, second, 264)];
+    let [first, second, divider] = if compact {
+        [(width, 123), (width, 36), (width, 7)]
+    } else {
+        [(300, 264), (173, 264), (7, 264)]
+    };
+    let inspector_layers = [
+        leaf(inspector, second.0, second.1),
+        leaf(detail, second.0, second.1),
+    ];
     let panes = [
-        leaf(outline, first, 264),
-        leaf(grip, 7, 264),
+        leaf(outline, first.0, first.1),
+        leaf(grip, divider.0, divider.1),
         LayoutNode::Layer {
             children: &inspector_layers,
         },
     ];
     let content = [
-        leaf(container, width, 264),
+        leaf(container, width, if compact { 166 } else { 264 }),
         LayoutNode::Split {
-            axis: StripAxis::Horizontal,
+            axis,
             children: &panes,
             position: &position,
             minimum: [108, 0],
         },
     ];
     let children = [
-        LayoutNode::Row {
+        LayoutNode::Strip {
+            axis: StripAxis::Horizontal,
+            stretch_child: 0,
             children: &toolbar,
             gap: 3,
         },

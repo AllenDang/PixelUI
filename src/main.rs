@@ -1,5 +1,5 @@
 #[cfg(feature = "widgets")]
-#[path = "../examples/panels/s3_composite.rs"]
+#[path = "../examples/panels/pixel_canvas.rs"]
 pub mod panel;
 #[cfg(feature = "widgets")]
 #[path = "../examples/panels/panel_support.rs"]

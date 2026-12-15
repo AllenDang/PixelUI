@@ -63,6 +63,9 @@ pub enum FileChoice {
     NoSelection,
 }
 
+/// A native drop can arrive without preceding hover events. In particular,
+/// the Wayland adapter reports local paths on copy-style drops, not hover.
+/// Handle `Dropped` independently. PixelUI does not open or copy the file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileEvent {
     Hovered(PathBuf),
@@ -108,6 +111,7 @@ pub struct Capabilities {
     /// A native backend adapter exists, not a guarantee that the selection service is running.
     pub text_clipboard: bool,
     /// A native drop adapter exists, not a guarantee that every external URI maps to a local file.
+    /// Does not imply hover support (or require hover before `Dropped`).
     pub file_drop: bool,
 }
 
@@ -202,6 +206,8 @@ impl DesktopAccess<'_> {
 
     /// Schedule a single parented modal request after the current handler returns.
     /// The completion is delivered to the originating window. It cannot queue another dialog.
+    /// The ID is caller-assigned and local to the originating window. A path
+    /// is a selection, not a read/write; `NoSelection` supplies no path.
     pub fn request_file(&mut self, id: DialogId, request: FileDialog) -> Result<(), DesktopError> {
         if !self.can_request || self.dialog.is_some() {
             return Err(DesktopError::DialogPending);

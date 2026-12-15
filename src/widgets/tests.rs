@@ -1,3 +1,4 @@
+use super::control_input::slider_value_at;
 use super::*;
 use crate::{input::InputState, raster::Canvas, scene::NodeSpec};
 
@@ -58,6 +59,143 @@ fn moved(x: i32) -> Input {
     Input::PointerMoved {
         position: PointPx { x, y: 8 },
     }
+}
+
+#[test]
+fn managed_binding_rejects_either_missing_input_flag_and_scoped_handles_do_not_alias() {
+    let mut scene = Scene::new(bounds(0, 120)).unwrap();
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    let kind = ControlKind::Button(crate::controls::ButtonStyle::Primary);
+    for (hit_testable, focusable) in [(false, true), (true, false), (false, false)] {
+        let slot = scene
+            .insert(NodeSpec {
+                parent: None,
+                bounds: bounds(0, 30),
+                fill: color(0, 0, 0),
+                visible: true,
+                hit_testable,
+                focusable,
+            })
+            .unwrap();
+        let expected = if focusable {
+            crate::scene::SceneError::NotCapturable { node: slot }
+        } else {
+            crate::scene::SceneError::NotFocusable { node: slot }
+        };
+        assert!(
+            matches!(widgets.bind_managed(&scene, slot, control(1, kind)), Err(WidgetError::Scene(actual)) if actual == expected)
+        );
+    }
+    let source = node(&mut scene, bounds(0, 32), true);
+    widgets
+        .bind_managed(&scene, source, control(1, kind))
+        .unwrap();
+    let handle = widgets.control_handle(&scene, ControlId(1)).unwrap();
+    let mut other = Scene::new(bounds(0, 120)).unwrap();
+    let target = node(&mut other, bounds(0, 32), true);
+    let mut second = Widgets::new(Theme::default()).unwrap();
+    second
+        .bind_managed(&other, target, control(1, kind))
+        .unwrap();
+    other.take_damage();
+    assert!(
+        second
+            .perform_handle(&mut other, handle, ControlAction::SetEnabled(false))
+            .is_err()
+    );
+    assert_eq!(other.take_damage(), None);
+    assert!(second.state(ControlId(1)).unwrap().enabled);
+    let mut replacement = Widgets::new(Theme::default()).unwrap();
+    replacement
+        .bind_managed(&scene, source, control(1, kind))
+        .unwrap();
+    scene.take_damage();
+    assert!(
+        replacement
+            .perform_handle(&mut scene, handle, ControlAction::SetEnabled(false))
+            .is_err()
+    );
+    assert!(replacement.state(ControlId(1)).unwrap().enabled);
+    assert!(scene.take_damage().is_none());
+    widgets
+        .perform_handle(&mut scene, handle, ControlAction::SetEnabled(false))
+        .unwrap();
+    assert!(widgets.focus_widget(&mut scene, Some(source)).is_err());
+    assert_eq!(scene.focus(), None);
+    scene.remove(source).unwrap();
+    assert!(
+        widgets
+            .perform_handle(&mut scene, handle, ControlAction::SetEnabled(true))
+            .is_err()
+    );
+}
+
+#[test]
+fn release_after_capture_was_revoked_does_not_activate_a_button() {
+    let mut scene = Scene::new(bounds(0, 120)).unwrap();
+    let button = node(&mut scene, bounds(0, 45), true);
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    widgets
+        .bind(
+            &scene,
+            button,
+            control(
+                1,
+                ControlKind::Button(crate::controls::ButtonStyle::Secondary),
+            ),
+        )
+        .unwrap();
+    let mut input = InputState::default();
+    route(
+        &mut widgets,
+        &mut scene,
+        &mut input,
+        Input::WindowFocused { focused: true },
+    );
+    route(&mut widgets, &mut scene, &mut input, moved(12));
+    for restore_capture in [false, true] {
+        route(&mut widgets, &mut scene, &mut input, mouse(Phase::Pressed));
+        assert_eq!(scene.capture_owner(), Some(button));
+        scene.set_visible(button, false).unwrap();
+        scene.set_visible(button, true).unwrap();
+        if restore_capture {
+            scene.set_capture(Some(button)).unwrap();
+        }
+        assert_eq!(
+            route(&mut widgets, &mut scene, &mut input, mouse(Phase::Released)),
+            None
+        );
+    }
+    route(&mut widgets, &mut scene, &mut input, mouse(Phase::Pressed));
+    assert_eq!(
+        route(&mut widgets, &mut scene, &mut input, mouse(Phase::Released))
+            .unwrap()
+            .change,
+        ControlChange::Activated
+    );
+}
+
+#[test]
+fn clear_choice_checks_the_scene_before_mutating_the_group() {
+    use crate::controls::RadioGroup;
+    let mut owner = Scene::new(bounds(0, 120)).unwrap();
+    let mut foreign = Scene::new(bounds(0, 120)).unwrap();
+    let group = RadioGroup(2);
+    let kind = ControlKind::Tab {
+        group,
+        selected: true,
+    };
+    let active = node(&mut owner, bounds(10, 50), true);
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    widgets.bind(&owner, active, control(1, kind)).unwrap();
+    owner.take_damage();
+    foreign.take_damage();
+    assert_eq!(widgets.clear_choice(&mut foreign, group), None);
+    assert_eq!(widgets.state(ControlId(1)).unwrap().kind, kind);
+    assert_eq!(foreign.take_damage(), None);
+    assert_eq!(owner.take_damage(), None);
+    assert_eq!(widgets.clear_choice(&mut owner, group), Some(ControlId(1)));
+    assert_eq!(owner.take_damage(), Some(bounds(10, 50)));
 }
 
 #[test]

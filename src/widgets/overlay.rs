@@ -31,7 +31,7 @@ pub enum DialogOutcome {
 
 pub(super) struct OverlayLayout {
     pub(super) placement: OverlayPlacement,
-    layout: MeasuredLayout,
+    pub(super) layout: MeasuredLayout,
 }
 
 impl Widgets {
@@ -129,7 +129,8 @@ impl Widgets {
         event: super::WidgetEvent,
     ) -> Result<super::WidgetMessage, WidgetError> {
         if event.change == crate::controls::ControlChange::Activated
-            && let Some(&(node, outcome)) = self.dialog_buttons.get(&event.node)
+            && let Some(source) = self.control_node(event.control)
+            && let Some(&(node, outcome)) = self.dialog_buttons.get(&source)
             && scene.modal_root() == Some(node)
         {
             self.close_overlay(scene, node)?;
@@ -273,24 +274,34 @@ impl Widgets {
         Ok(true)
     }
 
-    #[cfg(test)]
     pub(crate) fn reflow_overlays(
         &mut self,
         scene: &mut Scene,
         scale: f64,
     ) -> Result<(), WidgetError> {
+        // The base dialog must move before arranging a toolbar inside it.
+        // Its anchored menu is placed afterward, using the new More bounds.
+        let base = self
+            .menu_parents
+            .first()
+            .map(|parent| parent.root)
+            .or_else(|| scene.modal_root());
+        let mut placed = None;
+        if let Some(root) = base
+            && self.overlay_layouts.get(&root).is_some_and(|layout| {
+                matches!(
+                    layout.placement,
+                    OverlayPlacement::Center | OverlayPlacement::Sheet
+                )
+            })
+            && self.place_overlay(scene, root, scale)?
+        {
+            placed = Some(root);
+        }
         self.reflow_toolbars(scene, scale)?;
-        self.reflow_open_overlays(scene, scale)
-    }
-
-    pub(crate) fn reflow_open_overlays(
-        &mut self,
-        scene: &mut Scene,
-        scale: f64,
-    ) -> Result<(), WidgetError> {
         self.reflow_dropdown(scene, scale)?;
         for parent in &self.menu_parents {
-            if !self.place_overlay(scene, parent.root, scale)? {
+            if Some(parent.root) != placed && !self.place_overlay(scene, parent.root, scale)? {
                 if let Some(active) = scene.modal_root() {
                     self.close_overlay(scene, active)?;
                 }
@@ -298,6 +309,7 @@ impl Widgets {
             }
         }
         if let Some(node) = scene.modal_root()
+            && Some(node) != placed
             && !self.place_overlay(scene, node, scale)?
         {
             self.close_overlay(scene, node)?;

@@ -50,7 +50,9 @@ impl RectPx {
         (self.left < self.right && self.top < self.bottom).then_some(self)
     }
 
-    pub(crate) fn intersect(self, other: Self) -> Option<Self> {
+    /// The shared pixels, or `None` if the rectangles touch only at an edge
+    /// or either rectangle has no area.
+    pub fn intersect(self, other: Self) -> Option<Self> {
         Self {
             left: self.left.max(other.left),
             top: self.top.max(other.top),
@@ -60,7 +62,10 @@ impl RectPx {
         .nonempty()
     }
 
-    pub(crate) fn union(self, other: Self) -> Self {
+    /// The bounding rectangle of two nonempty areas, not a disjoint region.
+    /// Empty inputs still contribute their edge coordinates; use `Option`
+    /// when accumulating damage that may be absent.
+    pub fn union(self, other: Self) -> Self {
         Self {
             left: self.left.min(other.left),
             top: self.top.min(other.top),
@@ -148,6 +153,7 @@ struct Placed {
 #[derive(Clone, Copy)]
 struct ModalScope {
     root: NodeId,
+    opener: Option<NodeId>,
     restore_focus: Option<NodeId>,
     restore_enabled: bool,
     restore_source: Option<NodeId>,
@@ -167,6 +173,8 @@ pub struct Scene {
     #[cfg(feature = "widgets")]
     focus_version: u64,
     capture: Option<NodeId>,
+    #[cfg(feature = "widgets")]
+    capture_version: u64,
     modal: Option<ModalScope>,
     deferred_input_prune: Option<bool>,
 }
@@ -186,6 +194,8 @@ impl Scene {
             #[cfg(feature = "widgets")]
             focus_version: 0,
             capture: None,
+            #[cfg(feature = "widgets")]
+            capture_version: 0,
             modal: None,
             deferred_input_prune: None,
         })
@@ -247,7 +257,9 @@ impl Scene {
         Ok(())
     }
 
-    pub(crate) fn contains_node(&self, id: NodeId) -> bool {
+    /// Whether this scene still owns the node. Foreign and retired IDs
+    /// return false, irrespective of bounds, visibility, or focus.
+    pub fn contains_node(&self, id: NodeId) -> bool {
         self.nodes.get(&id).is_some()
     }
 
@@ -381,8 +393,23 @@ impl Scene {
         {
             return Err(SceneError::NotCapturable { node });
         }
-        self.capture = target;
+        self.change_capture(target);
         Ok(())
+    }
+
+    #[cfg(feature = "widgets")]
+    pub(crate) fn capture_version(&self) -> u64 {
+        self.capture_version
+    }
+
+    fn change_capture(&mut self, target: Option<NodeId>) {
+        if self.capture != target {
+            self.capture = target;
+            #[cfg(feature = "widgets")]
+            {
+                self.capture_version = self.capture_version.wrapping_add(1);
+            }
+        }
     }
 
     pub fn focus(&self) -> Option<NodeId> {
@@ -435,14 +462,17 @@ impl Scene {
         if self.modal.is_some_and(|scope| scope.root == root) {
             return Ok(());
         }
-        let restore_focus = self.modal.map_or(self.focus, |scope| scope.restore_focus);
         self.modal = Some(ModalScope {
             root,
-            restore_focus,
-            restore_enabled: self.modal.is_none_or(|scope| scope.restore_enabled),
-            restore_source: self.modal.and_then(|scope| scope.restore_source),
+            ..self.modal.unwrap_or(ModalScope {
+                root,
+                opener: self.focus,
+                restore_focus: self.focus,
+                restore_enabled: true,
+                restore_source: None,
+            })
         });
-        self.capture = None;
+        self.change_capture(None);
         if self.focus.is_none_or(|id| !self.in_active_scope(id)) {
             self.change_focus(None);
             self.step_focus(FocusDirection::Forward);
@@ -535,7 +565,11 @@ impl Scene {
     }
 
     #[cfg(feature = "widgets")]
-    pub(crate) fn focus_first_in(&mut self, root: NodeId) {
+    pub(crate) fn focus_first_in(
+        &mut self,
+        root: NodeId,
+        accepts: impl Fn(&Scene, NodeId) -> bool,
+    ) {
         self.rebuild();
         let target = self
             .placed
@@ -544,6 +578,7 @@ impl Scene {
                 entry.focusable
                     && self.in_active_scope(entry.fill.node)
                     && self.in_subtree(root, entry.fill.node)
+                    && accepts(self, entry.fill.node)
             })
             .map(|entry| entry.fill.node);
         if let Some(node) = target {
@@ -558,24 +593,50 @@ impl Scene {
     #[cfg(feature = "widgets")]
     pub(crate) fn update_modal_restore(
         &mut self,
-        eligibility: impl FnOnce(&Self, NodeId) -> (bool, Option<NodeId>),
+        eligibility: impl Fn(&Self, NodeId) -> (bool, Option<NodeId>),
     ) {
-        if let Some(node) = self.modal.and_then(|scope| scope.restore_focus) {
-            let (enabled, source) = eligibility(self, node);
+        if let Some(saved) = self.modal
+            && let Some(opener) = saved.opener
+        {
+            let (opener_enabled, source) = eligibility(self, opener);
+            let target_enabled = saved
+                .restore_focus
+                .is_some_and(|target| target == opener || eligibility(self, target).0);
             let scope = self.modal.as_mut().expect("saved modal opener");
-            scope.restore_enabled = enabled;
+            scope.restore_enabled = opener_enabled && target_enabled;
             scope.restore_source = source;
         }
     }
 
+    // Identity is retained even while the opener is disabled.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn modal_opener(&self) -> Option<NodeId> {
+        self.modal.and_then(|scope| scope.opener)
+    }
+
+    #[cfg(feature = "widgets")]
+    pub(crate) fn redirect_modal_return(&mut self, opener: NodeId, target: NodeId) -> bool {
+        if let Some(scope) = &mut self.modal
+            && scope.opener == Some(opener)
+            && scope.restore_focus != Some(target)
+        {
+            scope.restore_focus = Some(target);
+            return true;
+        }
+        false
+    }
+
     fn exit_modal(&mut self) {
         if let Some(scope) = self.modal.take() {
-            self.capture = None;
-            let source_live = scope
-                .restore_source
-                .is_none_or(|source| self.contains_node(source));
+            self.change_capture(None);
+            let opener_live = scope
+                .opener
+                .is_some_and(|opener| self.contains_node(opener))
+                && scope
+                    .restore_source
+                    .is_none_or(|source| self.contains_node(source));
             self.change_focus(scope.restore_focus.filter(|&node| {
-                scope.restore_enabled && source_live && self.clipped(node).is_some()
+                scope.restore_enabled && opener_live && self.clipped(node).is_some()
             }));
         }
     }
@@ -592,7 +653,7 @@ impl Scene {
             self.exit_modal();
         }
         self.change_focus(self.focus.filter(|&id| self.is_input_visible(id)));
-        self.capture = self.capture.filter(|&id| self.is_input_visible(id));
+        self.change_capture(self.capture.filter(|&id| self.is_input_visible(id)));
     }
 
     #[cfg(feature = "widgets")]

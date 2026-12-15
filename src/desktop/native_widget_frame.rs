@@ -12,6 +12,10 @@ pub use desktop_host::NativeX11SystemClipboard;
 pub use desktop_host::{NativeDesktopHost, NativeInitialFrames};
 
 use super::*;
+use super::{
+    presentation::{arrange_frame, paint_canvas},
+    window_input::dispatch_input,
+};
 use crate::{
     damage::FramePlan,
     scene::NodeId,
@@ -228,8 +232,12 @@ impl NativeWidgetFrame {
     #[cfg(target_os = "linux")]
     pub fn local_text_command(&mut self, command: crate::input::Shortcut) -> bool {
         self.focused_text().is_some_and(|node| {
-            self.widgets
-                .editor_command(&mut self.model.scene, node, command)
+            self.widgets.editor_command(
+                &mut self.model.scene,
+                node,
+                command,
+                cfg!(feature = "desktop-services"),
+            )
         })
     }
 
@@ -264,6 +272,7 @@ impl NativeWidgetFrame {
             Key::Enter if field.editor().mode() == crate::text::TextMode::MultiLine => {
                 Edit::Insert("\n")
             }
+            Key::Enter if field.submit.is_some() && !extend => return repeat || field.composing(),
             _ => return false,
         };
         if !field.composing() {

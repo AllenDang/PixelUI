@@ -3,9 +3,13 @@
 use crate::node_map::NumericIndex;
 use std::fmt;
 
+/// An application-assigned key local to one `Controls` or `Widgets` registry.
+/// Reusing a number in another window does not identify the first window's control.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ControlId(pub u32);
 
+/// An exclusive choice group local to one control registry. Use distinct keys
+/// for independent groups in the same window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RadioGroup(pub u32);
 
@@ -185,6 +189,26 @@ impl Controls {
     pub fn state(&self, control: ControlId) -> Option<ControlSpec> {
         let slot = self.slot(control)?;
         Some(self.states[slot].1)
+    }
+
+    /// The selected control in this registry-local group, if any.
+    pub fn choice(&self, group: RadioGroup) -> Option<ControlId> {
+        self.selected
+            .get(&u64::from(group.0))
+            .map(|&slot| self.states[slot].0)
+    }
+
+    /// Clears the current choice, without activating any member of the group.
+    pub fn clear_choice(&mut self, group: RadioGroup) -> Option<ControlId> {
+        let slot = self.selected.remove(&u64::from(group.0))?;
+        let (id, spec) = &mut self.states[slot];
+        match &mut spec.kind {
+            ControlKind::Radio { selected, .. }
+            | ControlKind::Segment { selected, .. }
+            | ControlKind::Tab { selected, .. } => *selected = false,
+            _ => unreachable!("selection index contains only choice members"),
+        }
+        Some(*id)
     }
 
     pub(crate) fn slot(&self, control: ControlId) -> Option<usize> {

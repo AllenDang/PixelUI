@@ -29,7 +29,9 @@ pub struct ExtentPx {
 }
 
 impl ExtentPx {
-    pub(crate) fn bounds(self) -> Result<RectPx, RasterError> {
+    /// Physical pixel bounds at the origin, with exclusive right and bottom
+    /// edges. Rejects dimensions that do not fit signed scene coordinates.
+    pub fn bounds(self) -> Result<RectPx, RasterError> {
         Ok(RectPx {
             left: 0,
             top: 0,

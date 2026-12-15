@@ -17,7 +17,7 @@ pub struct DropdownSpec {
 
 pub(super) struct Dropdown {
     pub(super) spec: DropdownSpec,
-    rows: Vec<(ControlId, NodeId)>,
+    pub(super) rows: Vec<(ControlId, NodeId)>,
     #[cfg(feature = "accessibility")]
     pub(super) name: String,
 }
@@ -37,6 +37,10 @@ impl Widgets {
             trigger: spec.trigger,
         };
         let trigger = self.control_node(spec.trigger).ok_or_else(bad)?;
+        #[cfg(feature = "text-widgets")]
+        if self.has_submit_source(scene, trigger) {
+            return Err(bad());
+        }
         let in_menu = std::iter::successors(Some(trigger), |&node| scene.widget_spec(node)?.parent)
             .any(|node| node == spec.menu);
         if !matches!(self.by_node.get(&trigger), Some(Widget::Control { .. }))

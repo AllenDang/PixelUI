@@ -10,10 +10,37 @@ pub enum ListRowKind {
     Section,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListRow {
     pub key: RowKey,
     pub label: String,
     pub kind: ListRowKind,
+}
+
+impl ListRow {
+    pub fn item(key: RowKey, label: impl Into<String>) -> Self {
+        Self {
+            key,
+            label: label.into(),
+            kind: ListRowKind::Item,
+        }
+    }
+
+    pub fn section(key: RowKey, label: impl Into<String>) -> Self {
+        Self {
+            key,
+            label: label.into(),
+            kind: ListRowKind::Section,
+        }
+    }
+}
+
+// The dense arrays hold only live rows. IDs are never recycled on refresh:
+// delayed AX actions must not act on a different row occupying a reused slot.
+struct StableSources {
+    ids: Vec<RowIndex>,
+    by_id: NumericIndex,
+    next: u64,
 }
 
 pub(super) struct ListDirectory {
@@ -21,6 +48,7 @@ pub(super) struct ListDirectory {
     keys: Vec<(RowKey, ListRowKind)>,
     order: Vec<RowIndex>,
     display: Vec<usize>,
+    sources: Option<Box<StableSources>>,
 }
 
 impl ListDirectory {
@@ -45,22 +73,62 @@ impl ListDirectory {
                 keys,
                 order: (0..count).map(RowIndex).collect(),
                 display: (0..count).collect(),
+                sources: None,
             },
             labels,
         ))
     }
 
+    pub(super) fn keep_source_ids(&mut self, old: &Self) -> Result<(), WidgetError> {
+        let mut next = old
+            .sources
+            .as_ref()
+            .map_or(old.keys.len() as u64, |map| map.next);
+        let mut ids = Vec::with_capacity(self.keys.len());
+        let mut by_id = NumericIndex::new();
+        for (slot, &(key, _)) in self.keys.iter().enumerate() {
+            let id = if let Some(id) = old.row_for_key(key) {
+                id
+            } else {
+                let id = u32::try_from(next).map_err(|_| WidgetError::InvalidList)?;
+                next += 1;
+                RowIndex(id as usize)
+            };
+            ids.push(id);
+            by_id.insert(id.0 as u64, slot);
+        }
+        self.sources = Some(Box::new(StableSources { ids, by_id, next }));
+        Ok(())
+    }
+
+    fn id_at(&self, slot: usize) -> RowIndex {
+        self.sources
+            .as_ref()
+            .map_or(RowIndex(slot), |map| map.ids[slot])
+    }
+
+    pub(super) fn slot_of(&self, row: RowIndex) -> Option<usize> {
+        match &self.sources {
+            Some(map) => map.by_id.get(&(row.0 as u64)).copied(),
+            None => (row.0 < self.keys.len()).then_some(row.0),
+        }
+    }
+
+    pub(super) fn row_for_key(&self, key: RowKey) -> Option<RowIndex> {
+        self.by_key.get(&key.0).map(|&slot| self.id_at(slot))
+    }
+
     pub(super) fn source_at(&self, display: usize) -> Option<RowIndex> {
-        self.order.get(display).copied()
+        self.order.get(display).map(|slot| self.id_at(slot.0))
     }
     pub(super) fn display_of(&self, row: RowIndex) -> Option<usize> {
-        self.display.get(row.0).copied()
+        self.slot_of(row).map(|slot| self.display[slot])
     }
     pub(super) fn kind(&self, row: RowIndex) -> Option<ListRowKind> {
-        self.keys.get(row.0).map(|(_, kind)| *kind)
+        self.slot_of(row).map(|slot| self.keys[slot].1)
     }
     pub(super) fn key(&self, row: RowIndex) -> Option<RowKey> {
-        self.keys.get(row.0).map(|(key, _)| *key)
+        self.slot_of(row).map(|slot| self.keys[slot].0)
     }
 
     pub(super) fn move_before(
@@ -69,7 +137,7 @@ impl ListDirectory {
         before: Option<RowKey>,
     ) -> Result<bool, WidgetError> {
         let source = RowIndex(*self.by_key.get(&row.0).ok_or(WidgetError::InvalidList)?);
-        if self.kind(source) != Some(ListRowKind::Item) {
+        if self.keys[source.0].1 != ListRowKind::Item {
             return Err(WidgetError::InvalidList);
         }
         let old = self.display[source.0];

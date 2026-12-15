@@ -1,0 +1,269 @@
+//! App-owned results from the real Gallery callbacks, driven without an OS window.
+use super::Gallery;
+use accesskit::{Role, Toggled};
+use pixelui::{
+    desktop::DesktopEvent,
+    input::{Input, Phase, PointerButton},
+    raster::ExtentPx,
+    scene::PointPx,
+    widgets::{DialogOutcome, Texel, WidgetMessage},
+};
+use std::{cell::RefCell, rc::Rc};
+
+#[test]
+fn drawing_pick_pan_and_palette_commit_cancel_reach_the_real_panel() {
+    let picks = Rc::new(RefCell::new(Vec::new()));
+    let seen = picks.clone();
+    let mut app = Gallery::observing(move |event| {
+        if let DesktopEvent::Widget(WidgetMessage::CanvasPicked { texel, .. }) = event {
+            seen.borrow_mut().push(*texel);
+        }
+    });
+    app.frame
+        .resize(
+            ExtentPx {
+                width: 533,
+                height: 438,
+            },
+            1.25,
+        )
+        .unwrap();
+    app.click(Role::Tab, "Drawing");
+    let canvas = app.bounds("Pixel canvas");
+    let center = PointPx {
+        x: ((canvas.x0 + canvas.x1) / 2.) as i32,
+        y: ((canvas.y0 + canvas.y1) / 2.) as i32,
+    };
+    // The unpanned 23 × 19 image is centered with 9 physical px per texel.
+    app.click_at(center);
+    assert!(app.has("Texel 11,9"));
+    assert_eq!(*picks.borrow(), [Texel { x: 11, y: 9 }]);
+    app.send(Input::PointerButton {
+        button: PointerButton::Primary,
+        phase: Phase::Pressed,
+    });
+    app.send(Input::PointerMoved {
+        position: PointPx {
+            x: center.x + 27,
+            ..center
+        },
+    });
+    app.send(Input::PointerButton {
+        button: PointerButton::Primary,
+        phase: Phase::Released,
+    });
+    assert!(app.has("Texel 11,9"));
+    assert_eq!(picks.borrow().len(), 1, "pan must not emit a second pick");
+    app.click_at(center);
+    assert!(app.has("Texel 8,9"));
+    assert_eq!(
+        *picks.borrow(),
+        [Texel { x: 11, y: 9 }, Texel { x: 8, y: 9 }]
+    );
+
+    let color = |app: &mut Gallery, label| {
+        app.nodes()
+            .into_iter()
+            .find(|n| n.role() == Role::ColorWell && n.label() == Some(label))
+            .unwrap()
+            .value()
+            .unwrap()
+            .to_owned()
+    };
+    let ember = "#C55D3DFF";
+    let mist = "#96C9FF80";
+    assert_eq!(color(&mut app, "Saved"), ember);
+    app.click(Role::Button, "Mist");
+    assert_eq!(color(&mut app, "Draft"), mist);
+    assert_eq!(color(&mut app, "Saved"), ember);
+    app.click(Role::Button, "Apply");
+    assert_eq!(color(&mut app, "Saved"), mist);
+    app.click(Role::Button, "Ember");
+    assert_eq!(color(&mut app, "Draft"), ember);
+    assert_eq!(color(&mut app, "Saved"), mist);
+    app.click(Role::Button, "Cancel");
+    assert_eq!(color(&mut app, "Draft"), mist);
+    assert_eq!(color(&mut app, "Saved"), mist);
+    for (channel, expected) in [
+        ("Red", 150.),
+        ("Green", 201.),
+        ("Blue", 255.),
+        ("Opacity", 128.),
+    ] {
+        let value = app
+            .nodes()
+            .into_iter()
+            .find(|n| n.role() == Role::Slider && n.label() == Some(channel))
+            .and_then(|n| n.numeric_value());
+        assert_eq!(value, Some(expected), "{channel}");
+    }
+}
+
+#[test]
+fn desktop_submenu_cancel_preserves_snap_then_accept_resets_it() {
+    let resolutions = Rc::new(RefCell::new(Vec::new()));
+    let seen = resolutions.clone();
+    let mut app = Gallery::observing(move |event| {
+        if let DesktopEvent::Widget(WidgetMessage::DialogResolved { outcome, .. }) = event {
+            seen.borrow_mut().push(*outcome);
+        }
+    });
+    app.frame
+        .resize(
+            ExtentPx {
+                width: 426,
+                height: 350,
+            },
+            1.,
+        )
+        .unwrap();
+    app.click(Role::Tab, "Desktop");
+    app.click(Role::Button, "Commands…");
+    app.click(Role::MenuItemCheckBox, "Snap");
+    assert!(app.has("Snap ON"));
+
+    let snap = |app: &mut Gallery| {
+        app.nodes()
+            .into_iter()
+            .find(|n| n.role() == Role::MenuItemCheckBox && n.label() == Some("Snap"))
+            .and_then(|n| n.toggled())
+            .unwrap()
+    };
+    let reset = |app: &mut Gallery| {
+        app.click(Role::Button, "Commands…");
+        assert_eq!(snap(app), Toggled::True);
+        app.click(Role::MenuItem, "Workspace >");
+        app.click(Role::MenuItem, "Reset");
+        assert!(app.has("Reset workspace state?"));
+    };
+    reset(&mut app);
+    app.click(Role::Button, "Cancel");
+    assert!(app.has("Cancelled"));
+    let tree = app.frame.accessibility_tree().unwrap();
+    let focused = tree
+        .nodes
+        .into_iter()
+        .find(|(id, _)| *id == tree.focus)
+        .unwrap()
+        .1;
+    assert_eq!(focused.label(), Some("Commands…"));
+    assert!(!focused.is_disabled());
+    reset(&mut app);
+    app.click(Role::Button, "Reset");
+    assert!(app.has("Reset accepted · Snap OFF"));
+    assert_eq!(
+        *resolutions.borrow(),
+        [DialogOutcome::Cancelled, DialogOutcome::Accepted]
+    );
+    app.click(Role::Button, "Commands…");
+    assert_eq!(snap(&mut app), Toggled::False);
+}
+
+#[test]
+fn calendar_time_controls_update_the_selected_date_readout_without_changing_the_day() {
+    let mut app = Gallery::new();
+    app.frame
+        .resize(
+            ExtentPx {
+                width: 840,
+                height: 620,
+            },
+            1.,
+        )
+        .unwrap();
+    app.click(Role::RadioButton, "18");
+    assert!(app.has("2026-12-18 09:00"));
+    for (label, readout) in [("Hr", "2026-12-18 10:00"), ("Min", "2026-12-18 10:01")] {
+        let bounds = app.bounds(label);
+        app.click_at(PointPx {
+            x: bounds.x1 as i32 - 4,
+            y: ((bounds.y0 + bounds.y1) / 2.) as i32,
+        });
+        assert!(
+            app.has(readout),
+            "{label} should update the app-owned readout"
+        );
+    }
+    app.click(Role::Button, "Next");
+    assert!(app.has("2027-01"));
+    assert!(app.has("2026-12-18 10:01"));
+}
+
+#[test]
+fn settings_sheet_distinguishes_apply_from_escape() {
+    use pixelui::input::Key;
+    let outcomes = Rc::new(RefCell::new(Vec::new()));
+    let seen = outcomes.clone();
+    let mut app = Gallery::observing(move |event| {
+        if let DesktopEvent::Widget(WidgetMessage::DialogResolved { node, outcome }) = event {
+            seen.borrow_mut().push((*node, *outcome));
+        }
+    });
+    app.frame
+        .resize(
+            ExtentPx {
+                width: 840,
+                height: 620,
+            },
+            1.,
+        )
+        .unwrap();
+    app.click(Role::Tab, "Desktop");
+    app.click(Role::Button, "Settings");
+    assert!(app.has("Workspace preferences"));
+    app.click(Role::Button, "Apply");
+    assert!(!app.has("Workspace preferences"));
+    assert!(app.has("Preferences applied"));
+    app.click(Role::Button, "Settings");
+    app.press(Key::Escape);
+    assert!(!app.has("Workspace preferences"));
+    assert!(app.has("Dismissed"));
+    let seen = outcomes.borrow();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[0], (seen[1].0, DialogOutcome::Accepted));
+    assert_eq!(seen[1].1, DialogOutcome::Dismissed);
+}
+
+#[test]
+fn outline_selection_and_keyboard_expansion_update_the_real_inspector() {
+    use pixelui::input::Key;
+    let mut app = Gallery::new();
+    app.frame
+        .resize(
+            ExtentPx {
+                width: 840,
+                height: 620,
+            },
+            1.,
+        )
+        .unwrap();
+    app.click(Role::Tab, "Data");
+    let row = |app: &mut Gallery, label| {
+        app.frame
+            .accessibility_tree()
+            .unwrap()
+            .nodes
+            .into_iter()
+            .find(|(_, n)| n.role() == Role::TreeItem && n.label() == Some(label))
+    };
+    let folder = row(&mut app, "Folder 1").unwrap().0;
+    let child = row(&mut app, "File 01").unwrap().0;
+    app.click(Role::TreeItem, "Folder 1");
+    assert!(app.has("Selected key 1100"));
+    app.press(Key::Left);
+    assert!(app.has("Collapsed 1100"));
+    assert!(row(&mut app, "File 01").is_none());
+    let (id, collapsed) = row(&mut app, "Folder 1").unwrap();
+    assert_eq!(id, folder);
+    assert_eq!(collapsed.is_expanded(), Some(false));
+    assert_eq!(collapsed.is_selected(), Some(true));
+    app.press(Key::Right);
+    assert!(app.has("Expanded 1100"));
+    assert_eq!(row(&mut app, "File 01").unwrap().0, child);
+    app.click(Role::TreeItem, "File 01");
+    assert!(app.has("Selected key 1101"));
+    assert_eq!(
+        row(&mut app, "File 01").unwrap().1.is_selected(),
+        Some(true)
+    );
+}

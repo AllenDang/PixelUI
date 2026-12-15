@@ -436,6 +436,85 @@ fn compact_pixels_use_snapped_edges_without_blending_or_clip_drift() {
 }
 
 #[test]
+fn hover_repaints_only_the_control_and_clears_on_keyboard_or_disable() {
+    let (_, mut widgets, mut scene, _) =
+        fixture(ControlKind::Button(crate::controls::ButtonStyle::Secondary));
+    let mut input = InputState::default();
+    let send = |widgets: &mut Widgets, scene: &mut Scene, input: &mut InputState, event| {
+        let route = input.apply(scene, event);
+        assert!(
+            widgets
+                .dispatch(scene, event, route, input.pointer(), 1.)
+                .unwrap()
+                .is_none()
+        );
+    };
+    send(
+        &mut widgets,
+        &mut scene,
+        &mut input,
+        Input::WindowFocused { focused: true },
+    );
+    let idle = render(&widgets, &mut scene, AREA, 1.);
+    scene.take_damage();
+    let over = Input::PointerMoved {
+        position: PointPx { x: 120, y: 75 },
+    };
+    send(&mut widgets, &mut scene, &mut input, over);
+    assert_eq!(scene.take_damage(), Some(AREA));
+    assert_ne!(render(&widgets, &mut scene, AREA, 1.), idle);
+    send(&mut widgets, &mut scene, &mut input, over);
+    assert_eq!(scene.take_damage(), None);
+    send(
+        &mut widgets,
+        &mut scene,
+        &mut input,
+        Input::Key {
+            key: Key::Escape,
+            phase: Phase::Pressed,
+        },
+    );
+    assert_eq!(scene.take_damage(), Some(AREA));
+    assert_eq!(render(&widgets, &mut scene, AREA, 1.), idle);
+    send(&mut widgets, &mut scene, &mut input, over);
+    widgets
+        .perform(&mut scene, ControlId(1), ControlAction::SetEnabled(false))
+        .unwrap();
+    assert_eq!(widgets.hovered_control, None);
+    scene.take_damage();
+    send(&mut widgets, &mut scene, &mut input, over);
+    assert_eq!(scene.take_damage(), None);
+    assert_eq!(widgets.hovered_control, None);
+    widgets
+        .perform(&mut scene, ControlId(1), ControlAction::SetEnabled(true))
+        .unwrap();
+    assert_eq!(render(&widgets, &mut scene, AREA, 1.), idle);
+}
+
+#[test]
+fn text_role_changes_paint_metrics_and_invalidates_without_changing_bounds() {
+    let (theme, mut widgets, mut scene, node) = fixture(ControlKind::Link);
+    scene.take_damage();
+    widgets
+        .set_text_role(&mut scene, node, TextRole::Body)
+        .unwrap();
+    assert_eq!(scene.take_damage(), Some(AREA));
+    let body = widgets.text_theme(node);
+    assert_eq!(body.font_size, theme.font_size + 2);
+    assert!(!body.pixel_text);
+    assert_eq!(scene.widget_bounds(node), Some(AREA));
+    widgets
+        .set_text_role(&mut scene, node, TextRole::Body)
+        .unwrap();
+    assert_eq!(scene.take_damage(), None);
+    widgets
+        .set_text_role(&mut scene, node, TextRole::Ui)
+        .unwrap();
+    assert_eq!(widgets.text_theme(node).font_size, theme.font_size);
+    assert_eq!(scene.take_damage(), Some(AREA));
+}
+
+#[test]
 fn keyboard_arms_visible_press_and_releases_one_activation() {
     let (theme, mut widgets, mut scene, node) =
         fixture(ControlKind::Button(crate::controls::ButtonStyle::Secondary));

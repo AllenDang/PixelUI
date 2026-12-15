@@ -6,7 +6,7 @@ import subprocess
 
 from example_probes import PROBE_MANIFEST, ROOT
 
-EXE = ROOT / "target/debug/s3_widgets"
+EXE = ROOT / "target/debug/widget_controls"
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
             "--features",
             "widgets,accessibility",
             "--bin",
-            "s3_widgets",
+            "widget_controls",
         ],
         cwd=ROOT,
         check=True,

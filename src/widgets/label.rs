@@ -1,6 +1,6 @@
 //! Presentation options for a retained label. The accessible text is never truncated.
 
-use super::{Image, Widget, WidgetError, Widgets};
+use super::{Image, Theme, Widget, WidgetError, Widgets};
 use crate::scene::{NodeId, RectPx, Scene};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -37,7 +37,76 @@ pub struct LabelFormat {
     pub icon: Option<LabelIcon>,
 }
 
+/// Semantic text roles. All sizes are relative to the theme's UI size.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextRole {
+    /// Use the theme unchanged, including its pixel-lettering preference.
+    #[default]
+    Ui,
+    /// A slightly larger section title in the theme's lettering.
+    Heading,
+    /// Larger shaped text for content, including multilingual rows and editors.
+    Body,
+    /// Shaped secondary text in the theme's muted color at the normal UI size.
+    Hint,
+}
+
 impl Widgets {
+    /// Set a bound widget's text role without changing its label, accessibility
+    /// name, or layout. Size the widget to suit the new role.
+    /// Widgets that draw no text reject non-default roles with `NotLabeled`.
+    pub fn set_text_role(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        role: TextRole,
+    ) -> Result<(), WidgetError> {
+        if scene.widget_bounds(node).is_none() || !self.by_node.contains_key(&node) {
+            return Err(WidgetError::UnknownNode { node });
+        }
+        if role != TextRole::Ui
+            && matches!(
+                self.by_node.get(&node),
+                Some(
+                    Widget::Image(_)
+                        | Widget::Overlay(_)
+                        | Widget::Separator
+                        | Widget::Splitter(_)
+                        | Widget::ScrollArea(_)
+                        | Widget::PixelCanvas(_)
+                )
+            )
+        {
+            return Err(WidgetError::NotLabeled { node });
+        }
+        if self.text_roles.get(&node).copied().unwrap_or_default() != role {
+            if role == TextRole::Ui {
+                self.text_roles.remove(&node);
+            } else {
+                self.text_roles.insert(node, role);
+            }
+            scene.invalidate_content(node);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn text_theme(&self, node: NodeId) -> Theme {
+        let mut theme = self.theme;
+        match self.text_roles.get(&node).copied().unwrap_or_default() {
+            TextRole::Ui => {}
+            TextRole::Heading => theme.font_size = (theme.font_size + 2).min(256),
+            TextRole::Body => {
+                theme.font_size = (theme.font_size + 2).min(256);
+                theme.pixel_text = false;
+            }
+            TextRole::Hint => {
+                theme.text = theme.muted_text;
+                theme.pixel_text = false;
+            }
+        }
+        theme
+    }
+
     /// Sets presentation on a bound `Widget::Label`. Pass the default to reset it.
     pub fn format_label(
         &mut self,

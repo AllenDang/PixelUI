@@ -150,7 +150,7 @@ def check_trace(text, clipboard, reject_drop=False, expected_drops=1, *, cancell
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "logs", type=Path, help="directory produced by tools/s5_wayland_diagnostic.sh"
+        "logs", type=Path, help="directory produced by tools/wayland_services_diagnostic.sh"
     )
     parser.add_argument("--expect-rejected-drop", action="store_true")
     parser.add_argument("--expected-drops", type=int, default=1)

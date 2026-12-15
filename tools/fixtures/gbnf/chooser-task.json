@@ -1,0 +1,9 @@
+{
+  "request": "A native choose-save-path button. Report whether the dialog returned a path or was canceled; do not write any file.",
+  "title": "选择输出路径",
+  "size": [448, 294],
+  "chooser_request": "Show a native save dialog, not an open dialog, with the supplied suggested filename.",
+  "chooser_label": "选择保存位置",
+  "chooser_title": "为笔记选择保存位置",
+  "save_name": "前橋-1.txt"
+}

@@ -6,7 +6,8 @@ use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
 use pixelui::widgets::{
-    ColorChange, ColorChannel, ColorDraft, ColorEdit, Theme, Widget, WidgetMessage, Widgets,
+    ColorChange, ColorChannel, ColorDraft, ColorEdit, TextRole, Theme, Widget, WidgetMessage,
+    Widgets,
 };
 
 const INITIAL: Rgba = Rgba {
@@ -98,7 +99,10 @@ pub fn mount(
             node,
             LayoutNode::Leaf {
                 node,
-                preferred: LogicalSize { width, height: 30 },
+                preferred: LogicalSize {
+                    width,
+                    height: if root.is_some() { 27 } else { 30 },
+                },
             },
         ))
     };
@@ -112,7 +116,7 @@ pub fn mount(
     )?;
     let (saved, committed) = leaf(
         Widget::Swatch {
-            label: "Committed".into(),
+            label: if root.is_some() { "Saved" } else { "Committed" }.into(),
             color: INITIAL,
         },
         140,
@@ -190,6 +194,10 @@ pub fn mount(
         children: &decisions,
         gap: 0,
     });
+    if root.is_some() {
+        widgets.set_text_role(scene, draft, TextRole::Hint)?;
+        widgets.set_text_role(scene, saved, TextRole::Hint)?;
+    }
     let layout = MeasuredLayout::measure(&LayoutNode::Column {
         children: &rows,
         gap: 3,

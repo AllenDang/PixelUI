@@ -203,7 +203,7 @@ impl Widgets {
         let Some(widget) = self.by_node.get(&item.node) else {
             return Ok(());
         };
-        let theme = self.theme;
+        let theme = self.text_theme(item.node);
         let bounds = item.layout_bounds;
         let Some(clip) = bounds.intersect(clip) else {
             return Ok(());
@@ -233,7 +233,7 @@ impl Widgets {
                 text.label_text(canvas, label, area, clip, typography(theme.text), layout);
             }
             Widget::Group { label, kind } => {
-                plate(canvas, bounds, clip, tone(theme.surface, -17), grid, false);
+                fill(canvas, bounds, clip, tone(theme.surface, -17));
                 if matches!(kind, GroupKind::Form | GroupKind::Section) && !label.is_empty() {
                     let bottom = bounds
                         .top
@@ -361,6 +361,7 @@ impl Widgets {
                 canvas,
                 bounds,
                 clip,
+                scale,
                 [tone(theme.surface, -40), tone(theme.surface, -27)],
             ),
             Widget::List(list) => {
@@ -389,7 +390,7 @@ impl Widgets {
                     }
                     text.line(
                         canvas,
-                        &list.labels[row_index.0],
+                        list.label(row_index).expect("live list row"),
                         RectPx {
                             left: contents.left,
                             right: contents.right,
@@ -417,7 +418,7 @@ impl Widgets {
                 let pressed = self.pressed.filter(|press| press.node == item.node);
                 let down = spec.enabled
                     && (pressed.is_some_and(|press| press.step.is_none())
-                        || self.key_press.is_some_and(|(_, node)| node == item.node));
+                        || self.key_press.is_some_and(|press| press.node == item.node));
                 let face = if !spec.enabled {
                     theme.disabled
                 } else {
@@ -430,11 +431,25 @@ impl Widgets {
                             tone(color(118, 51, 50), if down { -24 } else { 0 })
                         }
                         _ if down => theme.pressed,
-                        ControlKind::Tab { selected: true, .. } => tone(theme.surface, 17),
+                        ControlKind::Segment { selected: true, .. } => tone(theme.accent, -113),
+                        ControlKind::Tab { selected: true, .. } => tone(theme.surface, -6),
+                        ControlKind::Tab {
+                            selected: false, ..
+                        } => tone(theme.surface, -22),
                         _ => theme.surface,
                     }
                 };
-                plate(canvas, bounds, clip, face, grid, down);
+                let face = if spec.enabled && !down && self.hovered_control == Some(item.node) {
+                    tone(face, 12)
+                } else {
+                    face
+                };
+                if !spec.enabled || (matches!(spec.kind, ControlKind::Tab { .. }) && skin.is_none())
+                {
+                    fill(canvas, bounds, clip, face);
+                } else {
+                    plate(canvas, bounds, clip, face, grid, down);
+                }
                 if let Some(skin) = skin
                     && spec.enabled
                     && !down
@@ -539,12 +554,16 @@ impl Widgets {
                             );
                         }
                         let sep = if label.is_empty() { "" } else { " " };
-                        text.line(
+                        text.label_text(
                             canvas,
                             &format!("{label}{sep}{}", value.value),
                             parts.number,
                             clip,
                             typography(ink),
+                            LabelLayout {
+                                align: LabelAlign::Center,
+                                overflow: LabelOverflow::Clip,
+                            },
                         );
                         return Ok(());
                     }
@@ -614,7 +633,21 @@ impl Widgets {
                     }
                 }
                 if let Some(clip) = inset(bounds, grid).intersect(clip) {
-                    text.line(canvas, label, area, clip, typography(ink));
+                    if matches!(spec.kind, ControlKind::Segment { .. }) {
+                        text.label_text(
+                            canvas,
+                            label,
+                            inset(bounds, 2 * grid),
+                            clip,
+                            typography(ink),
+                            LabelLayout {
+                                align: LabelAlign::Center,
+                                overflow: LabelOverflow::Clip,
+                            },
+                        );
+                    } else {
+                        text.line(canvas, label, area, clip, typography(ink));
+                    }
                 }
             }
         }
@@ -628,7 +661,8 @@ impl Widgets {
         clip: RectPx,
         scale: f64,
     ) {
-        pixel::focus(canvas, bounds, clip, scale, self.theme.accent);
+        // Cream corner brackets are keyboard focus; the amber bar is selection.
+        pixel::focus(canvas, bounds, clip, scale, self.theme.text);
     }
 }
 

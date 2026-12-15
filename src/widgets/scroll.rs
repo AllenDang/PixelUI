@@ -2,7 +2,6 @@
 
 use std::{num::NonZeroU32, ops::Range};
 
-use super::ScrollView;
 use crate::{raster::ExtentPx, scene::RectPx};
 
 mod chrome;
@@ -41,7 +40,7 @@ impl ScrollOffsetPx {
     pub(super) fn place_child(self, viewport: RectPx, child: RectPx) -> RectPx {
         let shift = |edge, start, offset| {
             let origin = i64::from(edge) + i64::from(start);
-            super::composite::edge(origin.saturating_sub(i64::try_from(offset).unwrap_or(i64::MAX)))
+            super::pixel::edge(origin.saturating_sub(i64::try_from(offset).unwrap_or(i64::MAX)))
         };
         RectPx {
             left: shift(child.left, viewport.left, self.x),
@@ -305,3 +304,59 @@ fn rounded_ratio(a: u64, b: u64, denominator: u64) -> u64 {
 
 #[cfg(test)]
 mod tests;
+
+/// An independently usable vertical scroll model. Coordinates are physical pixels.
+#[derive(Default)]
+pub struct ScrollView {
+    offset: u64,
+}
+
+impl ScrollView {
+    pub fn offset(&self, content: u64, viewport: u32) -> u64 {
+        self.offset.min(content.saturating_sub(u64::from(viewport)))
+    }
+
+    pub fn scroll(&mut self, delta_px: i64, content: u64, viewport: u32) -> bool {
+        let old = self.offset(content, viewport);
+        self.offset = old
+            .saturating_add_signed(delta_px)
+            .min(content.saturating_sub(u64::from(viewport)));
+        self.offset != old
+    }
+
+    pub(super) fn consume_wheel(&mut self, delta: i32, content: u64, viewport: u32) -> i32 {
+        let old = self.offset(content, viewport);
+        self.scroll(i64::from(delta), content, viewport);
+        // Clamping only reduces movement, so the remainder fits the original i32 delta.
+        (i128::from(delta) + i128::from(old) - i128::from(self.offset)) as i32
+    }
+
+    /// Place a content-local child in window coordinates. Parent it to the viewport
+    /// node to share scene clipping and hit testing. Units are physical pixels.
+    pub fn place_child(&self, viewport: RectPx, content_height: u64, child: RectPx) -> RectPx {
+        super::ScrollOffsetPx {
+            x: 0,
+            y: self.offset(content_height, viewport.bottom.abs_diff(viewport.top)),
+        }
+        .place_child(viewport, child)
+    }
+
+    pub(super) fn reveal(&mut self, start: u64, end: u64, content: u64, viewport: u32) {
+        let old = self.offset(content, viewport);
+        let viewport_end = old + u64::from(viewport);
+        let next = if start < old || end - start > u64::from(viewport) {
+            start
+        } else if end > viewport_end {
+            end - u64::from(viewport)
+        } else {
+            old
+        };
+        self.offset = next.min(content.saturating_sub(u64::from(viewport)));
+    }
+
+    pub(super) fn set_offset(&mut self, offset: u64, content: u64, viewport: u32) -> bool {
+        let old = self.offset(content, viewport);
+        self.offset = offset.min(content.saturating_sub(u64::from(viewport)));
+        self.offset != old
+    }
+}

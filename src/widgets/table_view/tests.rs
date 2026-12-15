@@ -5,6 +5,243 @@ use crate::{
 };
 
 #[test]
+fn table_header_arm_survives_only_failed_or_identical_refreshes() {
+    use crate::{
+        input::InputState,
+        widgets::{Widget, Widgets},
+    };
+    for case in 0..5 {
+        let bounds = RectPx {
+            left: 0,
+            top: 0,
+            right: 180,
+            bottom: 82,
+        };
+        let mut scene = Scene::new(bounds).unwrap();
+        let node = scene
+            .insert(NodeSpec {
+                parent: None,
+                bounds,
+                visible: true,
+                hit_testable: true,
+                focusable: true,
+                fill: super::super::color(0, 0, 0),
+            })
+            .unwrap();
+        let rows = || {
+            ["c", "a", "b"]
+                .into_iter()
+                .enumerate()
+                .map(|(i, s)| TableRow {
+                    key: RowKey(i as u64),
+                    cells: vec![s.into()],
+                })
+                .collect()
+        };
+        let model = TableModel::new(
+            vec![TableColumn {
+                key: ColumnKey(1),
+                label: "Version".into(),
+                width: 80,
+                min_width: 48,
+                max_width: 180,
+            }],
+            rows(),
+        )
+        .unwrap();
+        let mut widgets = Widgets::new(Theme::default()).unwrap();
+        widgets
+            .bind_managed(
+                &scene,
+                node,
+                Widget::Table(Box::new(TableView::new(model, 18).unwrap())),
+            )
+            .unwrap();
+        let mut input = InputState::default();
+        input.apply(&mut scene, Input::WindowFocused { focused: true });
+        input.apply(
+            &mut scene,
+            Input::PointerMoved {
+                position: PointPx { x: 16, y: 8 },
+            },
+        );
+        let send = |scene: &mut Scene, widgets: &mut Widgets, state: &mut InputState, phase| {
+            let event = Input::PointerButton {
+                button: PointerButton::Primary,
+                phase,
+            };
+            let route = state.apply(scene, event);
+            widgets
+                .dispatch(scene, event, route, state.pointer(), 1.25)
+                .unwrap()
+        };
+        assert!(send(&mut scene, &mut widgets, &mut input, Phase::Pressed).is_none());
+        match case {
+            0 => assert_eq!(
+                widgets.replace_table_rows(&mut scene, node, rows()),
+                Ok(false)
+            ),
+            1 => assert!(
+                widgets
+                    .replace_table_rows(
+                        &mut scene,
+                        node,
+                        vec![TableRow {
+                            key: RowKey(1),
+                            cells: vec![]
+                        }]
+                    )
+                    .is_err()
+            ),
+            2 => assert_eq!(
+                widgets.replace_table_rows(&mut scene, node, vec![]),
+                Ok(true)
+            ),
+            3 => {
+                scene.set_capture(None).unwrap();
+                scene.set_capture(Some(node)).unwrap();
+            }
+            _ => {
+                scene.set_capture(None).unwrap();
+                let move_to = |scene: &mut Scene, input: &mut InputState, x| {
+                    input.apply(
+                        scene,
+                        Input::PointerMoved {
+                            position: PointPx { x, y: 8 },
+                        },
+                    );
+                };
+                move_to(&mut scene, &mut input, 190);
+                assert!(send(&mut scene, &mut widgets, &mut input, Phase::Released).is_none());
+                move_to(&mut scene, &mut input, 140);
+                assert!(send(&mut scene, &mut widgets, &mut input, Phase::Pressed).is_none());
+                move_to(&mut scene, &mut input, 16);
+            }
+        }
+        let released = send(&mut scene, &mut widgets, &mut input, Phase::Released);
+        if case < 2 {
+            assert!(
+                matches!(released, Some(WidgetMessage::TableSorted { node: owner, .. }) if owner == node)
+            );
+        } else {
+            assert_eq!(released, None);
+            assert_eq!(widgets.table_model(node).unwrap().sort(), None);
+        }
+    }
+}
+
+#[test]
+fn checked_stretch_reports_an_unknown_column() {
+    let view = TableView::new(
+        TableModel::new(
+            vec![TableColumn {
+                key: ColumnKey(5),
+                label: "Name".into(),
+                width: 48,
+                min_width: 30,
+                max_width: 80,
+            }],
+            vec![],
+        )
+        .unwrap(),
+        18,
+    )
+    .unwrap();
+    assert!(matches!(
+        view.try_with_stretched_column(ColumnKey(6)),
+        Err(crate::widgets::TableError::UnknownColumn {
+            column: ColumnKey(6)
+        })
+    ));
+}
+
+#[test]
+fn stretched_column_fills_the_scroll_body_and_resizes_from_its_displayed_edge() {
+    let columns = ["Name", "Kind"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, label)| TableColumn {
+            key: ColumnKey(i as u32),
+            label: label.into(),
+            width: 64,
+            min_width: 32,
+            max_width: 600,
+        })
+        .collect();
+    let rows = (0..40)
+        .map(|id| TableRow {
+            key: RowKey(id),
+            cells: vec!["Item".into(), "Draft".into()],
+        })
+        .collect();
+    let mut view = TableView::new(TableModel::new(columns, rows).unwrap(), 22)
+        .unwrap()
+        .with_stretched_column(ColumnKey(0));
+    let bounds = RectPx {
+        left: 0,
+        top: 0,
+        right: 375,
+        bottom: 200,
+    };
+    let scale = 1.25;
+    let geom = view.geometry(bounds, scale);
+    assert_eq!(geom.body.right, bounds.right - 7);
+    assert_eq!(geom.edges[2], geom.body.right as u32);
+    assert_eq!(geom.edges[2] - geom.edges[1], 80);
+    assert_eq!(view.model().columns()[0].width, 64);
+    let mut scene = Scene::new(bounds).unwrap();
+    let node = scene
+        .insert(NodeSpec {
+            parent: None,
+            bounds,
+            visible: true,
+            hit_testable: true,
+            focusable: true,
+            fill: super::super::color(0, 0, 0),
+        })
+        .unwrap();
+    let edge = PointPx {
+        x: geom.edges[1] as i32 - 1,
+        y: 12,
+    };
+    let pointer = |point| TablePointer {
+        point: Some(point),
+        captured: true,
+        hit: true,
+        focus_version: 0,
+    };
+    assert_eq!(
+        view.input(
+            node,
+            bounds,
+            scale,
+            Input::PointerButton {
+                button: PointerButton::Primary,
+                phase: Phase::Pressed
+            },
+            pointer(edge)
+        ),
+        (false, None)
+    );
+    let moved = PointPx {
+        x: edge.x - 15,
+        ..edge
+    };
+    assert_eq!(
+        view.input(
+            node,
+            bounds,
+            scale,
+            Input::PointerMoved { position: moved },
+            pointer(moved)
+        ),
+        (true, None)
+    );
+    assert_eq!(view.stretch, None);
+    assert_eq!(view.geometry(bounds, scale).edges[1], geom.edges[1] - 15);
+}
+
+#[test]
 fn both_scroll_thumbs_follow_capture_to_their_endpoint() {
     let bounds = RectPx {
         left: 0,

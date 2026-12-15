@@ -5,7 +5,7 @@ use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
 use pixelui::text::{Edit, TextError};
 use pixelui::widgets::{
-    List, Progress, TextField, Theme, Widget, WidgetError, WidgetMessage, Widgets,
+    List, Progress, TextField, TextRole, Theme, Widget, WidgetError, WidgetMessage, Widgets,
 };
 
 const RECENT: [&str; 3] = ["PixelUI", "Calendar", "中文"];
@@ -61,7 +61,12 @@ pub fn mount(
     for (widget, interactive) in [
         (
             Widget::Label {
-                text: String::from("Search: Down for suggestions"),
+                text: if root.is_some() {
+                    "Search · Down for options"
+                } else {
+                    "Search: Down for suggestions"
+                }
+                .into(),
             },
             false,
         ),
@@ -78,7 +83,11 @@ pub fn mount(
                 id: clear,
                 spec: ControlSpec {
                     enabled: true,
-                    kind: ControlKind::Button(pixelui::controls::ButtonStyle::Destructive),
+                    kind: ControlKind::Button(if root.is_some() {
+                        pixelui::controls::ButtonStyle::Secondary
+                    } else {
+                        pixelui::controls::ButtonStyle::Destructive
+                    }),
                 },
                 label: String::from("Clear query"),
                 skin: None,
@@ -97,7 +106,12 @@ pub fn mount(
         ),
         (
             Widget::Label {
-                text: String::from("Password (copy disabled)"),
+                text: if root.is_some() {
+                    "Password (no copy)"
+                } else {
+                    "Password (copy disabled)"
+                }
+                .into(),
             },
             false,
         ),
@@ -136,16 +150,33 @@ pub fn mount(
     let suggestions = rows[2];
     let submissions = rows[4];
     widgets.bind_search_suggestions(scene, query, suggestions)?;
-    let children: Vec<_> = rows
-        .into_iter()
-        .map(|node| LayoutNode::Leaf {
-            node,
-            preferred: LogicalSize {
-                width: 284,
-                height: if node == suggestions { 66 } else { 31 },
+    if root.is_some() {
+        for node in [query, suggestions, rows[5], rows[6]] {
+            widgets.set_text_role(scene, node, TextRole::Body)?;
+        }
+        for node in [rows[0], submissions] {
+            widgets.set_text_role(scene, node, TextRole::Hint)?;
+        }
+    }
+    // Keep the password beside its note before secondary status and navigation.
+    let order = if root.is_some() {
+        [0, 1, 2, 3, 5, 6, 4, 7]
+    } else {
+        [0, 1, 2, 3, 4, 5, 6, 7]
+    };
+    let children = order.map(|index| LayoutNode::Leaf {
+        node: rows[index],
+        preferred: LogicalSize {
+            width: 284,
+            height: if root.is_some() {
+                [20, 32, 66, 27, 27, 20, 32, 26][index]
+            } else if index == 2 {
+                66
+            } else {
+                31
             },
-        })
-        .collect();
+        },
+    });
     let layout = MeasuredLayout::measure(&LayoutNode::Column {
         children: &children,
         gap: 2,

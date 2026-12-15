@@ -3,7 +3,7 @@ use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout, StripAxis};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
 use pixelui::widgets::{
-    GridItem, RowKey, ScrollArea, Theme, VirtualGrid, Widget, WidgetMessage, Widgets,
+    GridItem, RowKey, ScrollArea, TextRole, Theme, VirtualGrid, Widget, WidgetMessage, Widgets,
 };
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -50,6 +50,7 @@ pub fn mount(
         right: 0,
         bottom: 0,
     };
+    let compact = root.is_some();
     let mut node = |parent: Option<NodeId>, input| {
         scene.panel_node(
             parent.or(root),
@@ -69,16 +70,36 @@ pub fn mount(
     let content = node(Some(clip), false)?;
     let remaining = node(Some(clip), false)?;
     let selection = node(None, false)?;
+    let scroll_caption = node(None, false)?;
+    let palette = [
+        (115, 95, 122),
+        (131, 104, 112),
+        (117, 113, 99),
+        (94, 112, 124),
+        (132, 109, 94),
+        (103, 116, 107),
+    ];
     let cards = (0..4_096)
-        .map(|n| GridItem {
-            key: RowKey(n),
-            label: format!("TILE {n:04}"),
-            swatch: Some(Rgba {
-                red: (n * 47) as u8,
-                green: (n * 19) as u8,
-                blue: (n * 31) as u8,
-                alpha: 255,
-            }),
+        .map(|n| {
+            let (red, green, blue) = if compact {
+                palette[(n * 5 / 2) as usize % palette.len()]
+            } else {
+                ((n * 47) as u8, (n * 19) as u8, (n * 31) as u8)
+            };
+            GridItem {
+                key: RowKey(n),
+                label: if compact {
+                    format!("Tile {n:04}")
+                } else {
+                    format!("TILE {n:04}")
+                },
+                swatch: Some(Rgba {
+                    red,
+                    green,
+                    blue,
+                    alpha: 255,
+                }),
+            }
         })
         .collect();
     widgets.bind(
@@ -86,8 +107,8 @@ pub fn mount(
         grid,
         Widget::VirtualGrid(Box::new(VirtualGrid::new(
             LogicalSize {
-                width: 88,
-                height: 58,
+                width: if compact { 83 } else { 88 },
+                height: if compact { 47 } else { 58 },
             },
             5,
             cards,
@@ -106,21 +127,54 @@ pub fn mount(
         scene,
         content,
         Widget::Label {
-            text: "PAN THIS PANEL ON X AND Y".into(),
+            text: if compact {
+                "Origin (0, 0)                Midpoint                 Right edge"
+            } else {
+                "PAN THIS PANEL ON X AND Y"
+            }
+            .into(),
         },
     )?;
     widgets.bind(
         scene,
         selection,
         Widget::Label {
-            text: "4,096 TILES · NO SELECTION".into(),
+            text: if compact {
+                "4,096 tiles · No selection"
+            } else {
+                "4,096 TILES · NO SELECTION"
+            }
+            .into(),
         },
     )?;
-    let rows = [
+    if compact {
+        widgets.bind(
+            scene,
+            scroll_caption,
+            Widget::Label {
+                text: "2D scroll · Drag bars".into(),
+            },
+        )?;
+        widgets.bind(
+            scene,
+            remaining,
+            Widget::Label {
+                text: "Below the fold · Y 240".into(),
+            },
+        )?;
+        for node in [scroll_caption, content, remaining, selection] {
+            widgets.set_text_role(scene, node, TextRole::Hint)?;
+        }
+        widgets.set_text_role(scene, grid, TextRole::Body)?;
+    }
+    let mut rows = vec![
         leaf(selection, 320, 24),
-        leaf(grid, 320, 240),
-        leaf(scroll, 320, 80),
+        leaf(grid, 320, if compact { 106 } else { 240 }),
     ];
+    if compact {
+        rows.push(leaf(scroll_caption, 320, 19));
+    }
+    rows.push(leaf(scroll, 320, if compact { 50 } else { 80 }));
     let layout = MeasuredLayout::measure(&if root.is_some() {
         LayoutNode::Strip {
             axis: StripAxis::Vertical,
@@ -138,7 +192,12 @@ pub fn mount(
         layout,
         Box::new(move |message, scene, widgets| {
             if let WidgetMessage::GridSelected { key, .. } = message {
-                widgets.set_label(scene, selection, format!("SELECTED TILE {:04}", key.0))?;
+                let text = if compact {
+                    format!("Selected tile {:04}", key.0)
+                } else {
+                    format!("SELECTED TILE {:04}", key.0)
+                };
+                widgets.set_label(scene, selection, text)?;
             }
             Ok(())
         }),

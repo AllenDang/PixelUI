@@ -3,7 +3,10 @@
 use std::{fmt, ops::Range};
 
 use super::{Widgets, row_selection::RowSelection};
+mod mutations;
+mod ordering;
 use crate::node_map::NumericIndex;
+pub use ordering::TableOrdering;
 
 pub(super) const MAX_COLUMNS: usize = 32;
 
@@ -68,6 +71,9 @@ pub struct TableModel {
     display_indices: Vec<usize>,
     selected: RowSelection,
     sort: Option<TableSort>,
+    natural_columns: u32,
+    #[cfg(feature = "accessibility")]
+    ax_ids: Option<Box<super::virtual_ids::VirtualIds>>,
 }
 
 impl TableModel {
@@ -85,20 +91,7 @@ impl TableModel {
                 return Err(TableError::InvalidColumn { column: column.key });
             }
         }
-        let mut by_key = NumericIndex::new();
-        for (index, row) in rows.iter().enumerate() {
-            if row.cells.len() != columns.len()
-                || row
-                    .cells
-                    .iter()
-                    .any(|cell| Widgets::check_label(cell).is_err())
-            {
-                return Err(TableError::InvalidRow { row: row.key });
-            }
-            if by_key.insert(row.key.0, index).is_some() {
-                return Err(TableError::DuplicateRow { row: row.key });
-            }
-        }
+        let by_key = mutations::check_rows(&rows, columns.len())?;
         Ok(Self {
             order: (0..rows.len()).collect(),
             display_indices: (0..rows.len()).collect(),
@@ -107,6 +100,9 @@ impl TableModel {
             by_key,
             selected: RowSelection::default(),
             sort: None,
+            natural_columns: 0,
+            #[cfg(feature = "accessibility")]
+            ax_ids: None,
         })
     }
 
@@ -150,17 +146,28 @@ impl TableModel {
         self.sort
     }
 
-    /// Sets lexical sort order; equal cells retain their original insertion order.
-    /// `None` returns the entire table to insertion order.
+    /// Sort by this column's ordering policy (lexical by default). Equal
+    /// cells retain insertion order. `None` restores insertion order.
     pub fn set_sort(&mut self, sort: Option<TableSort>) -> Result<bool, TableError> {
         if self.sort == sort {
             return Ok(false);
         }
+        self.apply_sort(sort)?;
+        Ok(true)
+    }
+
+    fn apply_sort(&mut self, sort: Option<TableSort>) -> Result<(), TableError> {
         if let Some(sort) = sort {
             let column = self.column_index(sort.column)?;
             let rows = &self.rows;
+            let natural = self.natural_columns & (1 << column) != 0;
             self.order.sort_unstable_by(|&a, &b| {
-                let order = rows[a].cells[column].cmp(&rows[b].cells[column]);
+                let (a_cell, b_cell) = (&rows[a].cells[column], &rows[b].cells[column]);
+                let order = if natural {
+                    ordering::natural_cmp(a_cell, b_cell)
+                } else {
+                    a_cell.cmp(b_cell)
+                };
                 let order = match sort.direction {
                     SortDirection::Ascending => order,
                     SortDirection::Descending => order.reverse(),
@@ -176,7 +183,7 @@ impl TableModel {
             self.display_indices[source] = display;
         }
         self.sort = sort;
-        Ok(true)
+        Ok(())
     }
 
     /// Applies a desired logical width, clamped to the declared drag limits.

@@ -2,6 +2,8 @@
 
 This development-only probe covers IBus **Intelligent Pinyin** on Ubuntu 22.04. It uses a public-API PixelUI fixture with two empty text fields and logs only their synthetic edits. Do not enter real user text. X11 uses GNOME Shell on Xvfb; native Wayland uses nested GNOME Shell, with XWayland disabled and no `DISPLAY` in the consumer. Both use a fresh container, HOME and D-Bus session. Neither qualifies physical hardware or reconversion.
 
+The stager copies the ordinary Rust `fixture.rs` rather than depending on the usage grammar. Its headless test checks the editor IDs already expected by the trace readers; native qualification is separate.
+
 Prepare the fixture on Linux x86-64 with Rust 1.95.0. Build against glibc 2.35 or compatible imports (the run below will fail to launch an incompatible binary):
 
 ```sh

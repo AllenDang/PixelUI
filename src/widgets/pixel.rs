@@ -279,7 +279,7 @@ impl StepperParts {
 pub(super) fn stepper_parts(bounds: RectPx, scale: f64) -> StepperParts {
     let inner = inset(bounds, unit(scale));
     let width = inner.right.saturating_sub(inner.left).max(0);
-    let cap = (scale * 18.).round().max(1.) as i32;
+    let cap = (scale * 24.).round().max(1.) as i32;
     let cap = cap.min(width / 3);
     StepperParts {
         minus: RectPx {
@@ -412,10 +412,11 @@ pub(super) fn progress(
 
 pub(crate) fn focus(canvas: &mut Canvas<'_>, bounds: RectPx, clip: RectPx, scale: f64, ink: Rgba) {
     let grid = unit(scale);
-    let inside = inset(bounds, 2 * grid);
+    let inside = inset(bounds, 4 * grid);
     let w = inside.right.saturating_sub(inside.left);
     let h = inside.bottom.saturating_sub(inside.top);
-    let len = (6 * grid).min(w / 2).min(h / 2);
+    let arm = if w.min(h) < 20 * grid { 4 } else { 6 };
+    let len = (arm * grid).min(w / 2).min(h / 2);
     if len < grid {
         return;
     }

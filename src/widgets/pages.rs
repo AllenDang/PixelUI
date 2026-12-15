@@ -41,6 +41,8 @@ struct Page {
 
 /// A single active page in a set of independent, sibling scene subtrees.
 /// Combine with `LayoutNode::Layer` to give the pages the same layout area.
+/// Without `Widgets::bind_tab_pages`, the deck owns only visibility, not the
+/// selection state of a separate manually bound tab group.
 pub struct PageDeck {
     // At most MAX_PAGES; flat ordered storage avoids a tree allocation for small decks.
     pages: Vec<(PageId, Page)>,
@@ -115,6 +117,21 @@ impl PageDeck {
         !self.history.is_empty()
     }
 
+    pub(super) fn owns_root(&self, root: NodeId) -> bool {
+        self.pages.iter().any(|(_, page)| page.root == root)
+    }
+
+    pub(super) fn roots(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.pages.iter().map(|(_, page)| page.root)
+    }
+
+    pub(super) fn can_show(&self, scene: &Scene, page: PageId) -> bool {
+        [self.active, page].into_iter().all(|id| {
+            self.page_index(id)
+                .is_some_and(|slot| scene.contains_node(self.pages[slot].1.root))
+        })
+    }
+
     fn page_index(&self, id: PageId) -> Option<usize> {
         self.pages.binary_search_by_key(&id, |entry| entry.0).ok()
     }
@@ -126,6 +143,15 @@ impl PageDeck {
         &mut self,
         scene: &mut Scene,
         action: PageAction,
+    ) -> Result<PageChange, WidgetError> {
+        self.apply_filtered(scene, action, |_, _| true)
+    }
+
+    pub(super) fn apply_filtered(
+        &mut self,
+        scene: &mut Scene,
+        action: PageAction,
+        accepts: impl Fn(&Scene, NodeId) -> bool,
     ) -> Result<PageChange, WidgetError> {
         let current = match (self.mode, action) {
             (PageMode::Tabs, PageAction::Select(page))
@@ -167,10 +193,12 @@ impl PageDeck {
         scene.set_visible(next_root, true)?;
         if (old_focus.is_some() || self.mode == PageMode::Stack)
             && !next_focus.is_some_and(|node| {
-                scene.in_subtree(next_root, node) && scene.set_focus(Some(node)).is_ok()
+                scene.in_subtree(next_root, node)
+                    && accepts(scene, node)
+                    && scene.set_focus(Some(node)).is_ok()
             })
         {
-            scene.focus_first_in(next_root);
+            scene.focus_first_in(next_root, accepts);
         }
         match action {
             PageAction::Push(_) => self.history.push(previous),

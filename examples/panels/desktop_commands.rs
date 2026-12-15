@@ -6,8 +6,8 @@ use pixelui::input::Shortcut;
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout, StripAxis};
 use pixelui::scene::{NodeId, NodeSpec, RectPx, Rgba, Scene};
 use pixelui::widgets::{
-    DialogOutcome, GroupKind, OverlayKind, OverlayPlacement, Theme, ToolbarItem, ToolbarSpec,
-    Widget, WidgetError, WidgetMessage, Widgets,
+    DialogOutcome, GroupKind, OverlayKind, OverlayPlacement, TextRole, Theme, ToolbarItem,
+    ToolbarSpec, Widget, WidgetError, WidgetMessage, Widgets,
 };
 
 const SNAP: ControlId = ControlId(8001);
@@ -15,6 +15,7 @@ const RESET: ControlId = ControlId(8002);
 const SETTINGS: ControlId = ControlId(8003);
 const INSPECT: ControlId = ControlId(8004);
 const DISABLED: ControlId = ControlId(8005);
+const COMMANDS: ControlId = ControlId(8007);
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (window, handler) = build()?;
@@ -59,6 +60,7 @@ pub fn mount(
         scene,
         widgets,
     };
+    let compact = root.is_some();
     let bar = app.add(
         None,
         Widget::Group {
@@ -82,8 +84,20 @@ pub fn mount(
         button(SETTINGS, "Settings", ButtonStyle::Secondary),
         true,
     )?;
+    let work_area = compact
+        .then(|| {
+            app.add(
+                None,
+                Widget::Group {
+                    label: "".into(),
+                    kind: GroupKind::Section,
+                },
+                true,
+            )
+        })
+        .transpose()?;
     let inspect = app.add(
-        None,
+        work_area,
         button(INSPECT, "Inspect", ButtonStyle::Secondary),
         true,
     )?;
@@ -92,24 +106,40 @@ pub fn mount(
         button(ControlId(8006), "More >", ButtonStyle::Secondary),
         true,
     )?;
-    let surface = app.add(
-        None,
-        button(
-            ControlId(8007),
-            "RIGHT-CLICK FOR COMMANDS",
-            ButtonStyle::Primary,
-        ),
-        true,
-    )?;
+    let surface = if let Some(area) = work_area {
+        area
+    } else {
+        app.add(
+            None,
+            button(COMMANDS, "RIGHT-CLICK FOR COMMANDS", ButtonStyle::Primary),
+            true,
+        )?
+    };
+    let entry = if compact {
+        let commands = app.add(
+            Some(surface),
+            button(COMMANDS, "Commands…", ButtonStyle::Secondary),
+            true,
+        )?;
+        let hint = app.add(Some(surface), label("Right-click in this area"), true)?;
+        app.widgets.set_text_role(app.scene, hint, TextRole::Hint)?;
+        Some((commands, hint))
+    } else {
+        None
+    };
     let status = app.add(
         None,
         label(if root.is_some() {
-            "Snap OFF · Context menu"
+            "Snap OFF"
         } else {
             "Snap OFF · Resize to test More"
         }),
         true,
     )?;
+    if compact {
+        app.widgets
+            .set_text_role(app.scene, status, TextRole::Hint)?;
+    }
     let tooltip = app.add(
         None,
         Widget::Tooltip {
@@ -220,31 +250,51 @@ pub fn mount(
         "Apply",
         ButtonStyle::Primary,
     )?;
-    // The mounted panel can grow past this size and show more toolbar items.
-    let [width, height] = if root.is_some() {
-        [258, 80]
+    let layout = if let Some((commands, hint)) = entry {
+        let actions = [
+            leaf(commands, 106, 30),
+            leaf(inspect, 78, 30),
+            LayoutNode::Layer { children: &[] },
+        ];
+        let area_rows = [
+            LayoutNode::Strip {
+                axis: StripAxis::Horizontal,
+                children: &actions,
+                stretch_child: 2,
+                gap: 4,
+            },
+            leaf(hint, 0, 22),
+        ];
+        let work_layers = [
+            leaf(surface, 258, 58),
+            LayoutNode::Column {
+                children: &area_rows,
+                gap: 3,
+            },
+        ];
+        let rows = [
+            LayoutNode::Layer {
+                children: &work_layers,
+            },
+            leaf(bar, 258, 32),
+            leaf(status, 258, 26),
+        ];
+        MeasuredLayout::measure(&LayoutNode::Column {
+            children: &rows,
+            gap: 6,
+        })?
     } else {
-        [295, 108]
+        let rows = [
+            leaf(bar, 295, 32),
+            leaf(inspect, 295, 32),
+            leaf(surface, 295, 108),
+            leaf(status, 295, 32),
+        ];
+        MeasuredLayout::measure(&LayoutNode::Column {
+            children: &rows,
+            gap: 6,
+        })?
     };
-    let rows = [
-        leaf(bar, width, 32),
-        leaf(inspect, width, 32),
-        leaf(surface, width, height),
-        leaf(status, width, 32),
-    ];
-    let layout = MeasuredLayout::measure(&if root.is_some() {
-        LayoutNode::Strip {
-            axis: StripAxis::Vertical,
-            stretch_child: 2,
-            children: &rows,
-            gap: 6,
-        }
-    } else {
-        LayoutNode::Column {
-            children: &rows,
-            gap: 6,
-        }
-    })?;
     Ok((
         layout,
         Box::new(move |message, scene, widgets| {
@@ -258,6 +308,9 @@ pub fn mount(
                     (RESET, ControlChange::Activated) => widgets.open_overlay(scene, alert)?,
                     (SETTINGS, ControlChange::Activated) => widgets.open_overlay(scene, sheet)?,
                     (INSPECT, ControlChange::Activated) => widgets.open_overlay(scene, popover)?,
+                    (COMMANDS, ControlChange::Activated) if compact => {
+                        widgets.open_overlay(scene, context)?
+                    }
                     _ => (),
                 },
                 WidgetMessage::DialogResolved { node, outcome } => {
@@ -297,6 +350,13 @@ impl Demo<'_> {
         visible: bool,
     ) -> Result<NodeId, WidgetError> {
         let input = matches!(widget, Widget::Control { .. } | Widget::CommandItem { .. });
+        let context_surface = matches!(
+            widget,
+            Widget::Group {
+                kind: GroupKind::Section,
+                ..
+            }
+        );
         let floating = matches!(widget, Widget::Overlay(_) | Widget::Tooltip { .. });
         let node = self.scene.insert(NodeSpec {
             parent: if floating { None } else { parent.or(self.root) },
@@ -307,7 +367,7 @@ impl Demo<'_> {
                 bottom: 0,
             },
             visible,
-            hit_testable: input,
+            hit_testable: input || context_surface,
             focusable: input,
             fill: Rgba {
                 red: 0,

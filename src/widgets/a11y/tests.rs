@@ -44,6 +44,194 @@ fn call(action: Action, node: AxId, data: Option<ActionData>) -> ActionRequest {
     }
 }
 
+#[cfg(feature = "text-widgets")]
+#[test]
+fn suggestion_ax_click_cannot_steal_focus_or_cancel_a_live_query_mark() {
+    let mut scene = Scene::new(VIEW).unwrap();
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    let query = add(&mut scene, None, rect(0, 26), true, true);
+    let list = add(&mut scene, None, rect(26, 64), true, true);
+    widgets
+        .bind_managed(
+            &scene,
+            query,
+            Widget::TextField(Box::new(TextField::search(128, "前".into()).unwrap())),
+        )
+        .unwrap();
+    widgets
+        .bind_managed(
+            &scene,
+            list,
+            Widget::List(List::new(24, vec!["後".into()]).unwrap()),
+        )
+        .unwrap();
+    widgets
+        .bind_search_suggestions(&scene, query, list)
+        .unwrap();
+    widgets.focus_widget(&mut scene, Some(query)).unwrap();
+    widgets.text_field_mut(query).unwrap().preedit("候選", None);
+    let tree = widgets.ax_project(&mut scene, "Search", VIEW, 1.);
+    let row = find(&tree, AxId(list.a11y_number())).unwrap().children()[0];
+    assert!(!find(&tree, row).unwrap().supports_action(Action::Click));
+    assert!(
+        !find(&tree, AxId(list.a11y_number()))
+            .unwrap()
+            .supports_action(Action::Focus)
+    );
+    assert!(
+        widgets
+            .ax_action(&mut scene, call(Action::Click, row, None), 1.)
+            .is_none()
+    );
+    use crate::input::{Input, InputState, Phase, PointerButton};
+    let mut input = InputState::default();
+    let pointer = |widgets: &mut Widgets, scene: &mut Scene, input: &mut InputState, event| {
+        let route = input.apply_filtered(scene, event, |scene, node| {
+            widgets.accepts_input_owner(scene, node)
+        });
+        widgets
+            .dispatch(scene, event, route, input.pointer(), 1.)
+            .unwrap()
+    };
+    pointer(
+        &mut widgets,
+        &mut scene,
+        &mut input,
+        Input::WindowFocused { focused: true },
+    );
+    pointer(
+        &mut widgets,
+        &mut scene,
+        &mut input,
+        Input::PointerMoved {
+            position: PointPx { x: 8, y: 30 },
+        },
+    );
+    let click = |phase| Input::PointerButton {
+        button: PointerButton::Primary,
+        phase,
+    };
+    for phase in [Phase::Pressed, Phase::Released] {
+        assert_eq!(
+            pointer(&mut widgets, &mut scene, &mut input, click(phase)),
+            None
+        );
+        assert_eq!(scene.focus(), Some(query));
+        assert_eq!(scene.capture_owner(), None);
+    }
+    assert_eq!(scene.focus(), Some(query));
+    assert_eq!(widgets.text_editor(query).unwrap().display().marked, "候選");
+    assert!(widgets.text_field_mut(query).unwrap().cancel());
+    let idle = widgets.ax_project(&mut scene, "Search", VIEW, 1.);
+    assert!(find(&idle, row).unwrap().supports_action(Action::Click));
+    assert!(
+        find(&idle, AxId(list.a11y_number()))
+            .unwrap()
+            .supports_action(Action::Focus)
+    );
+    assert!(
+        matches!(widgets.ax_action(&mut scene, call(Action::Click, row, None), 1.), Some(WidgetMessage::ListActivated { node, row: RowIndex(0) }) if node == list)
+    );
+    pointer(&mut widgets, &mut scene, &mut input, click(Phase::Pressed));
+    assert!(
+        matches!(pointer(&mut widgets, &mut scene, &mut input, click(Phase::Released)), Some(WidgetMessage::ListActivated { node, row: RowIndex(0) }) if node == list)
+    );
+}
+
+#[cfg(feature = "text-widgets")]
+#[test]
+fn live_field_labels_update_independently_and_reject_foreign_rebinding() {
+    let mut scene = Scene::new(VIEW).unwrap();
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    let mut labeled = |label: &str, top| {
+        let name = add(&mut scene, None, rect(top, top + 10), true, false);
+        widgets
+            .bind_managed(&scene, name, Widget::Label { text: label.into() })
+            .unwrap();
+        let field = add(&mut scene, None, rect(top + 10, top + 30), true, true);
+        widgets
+            .bind_managed(
+                &scene,
+                field,
+                Widget::TextField(Box::new(
+                    TextField::new(Default::default(), String::new()).unwrap(),
+                )),
+            )
+            .unwrap();
+        widgets.label_field(&mut scene, field, Some(name)).unwrap();
+        (name, field)
+    };
+    let (first, a) = labeled("姓名", 0);
+    let (_, b) = labeled("地址", 40);
+    let read = |widgets: &mut Widgets, scene: &mut Scene, node: NodeId| {
+        let projection = widgets.ax_project(scene, "Fields", VIEW, 1.);
+        find(&projection, AxId(node.a11y_number()))
+            .unwrap()
+            .label()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(read(&mut widgets, &mut scene, a), "姓名");
+    assert_eq!(read(&mut widgets, &mut scene, b), "地址");
+    widgets.set_label(&mut scene, first, "全名".into()).unwrap();
+    assert_eq!(read(&mut widgets, &mut scene, a), "全名");
+    assert_eq!(read(&mut widgets, &mut scene, b), "地址");
+    let mut other = Scene::new(VIEW).unwrap();
+    let foreign = add(&mut other, None, VIEW, true, false);
+    assert!(widgets.label_field(&mut scene, a, Some(foreign)).is_err());
+    assert!(widgets.label_field(&mut scene, a, Some(b)).is_err());
+    assert_eq!(read(&mut widgets, &mut scene, a), "全名");
+    scene.remove(first).unwrap();
+    assert_eq!(read(&mut widgets, &mut scene, a), "Text field");
+}
+
+#[test]
+fn refreshed_list_rejects_a_retired_ax_row_and_activates_the_new_item_on_first_click() {
+    let mut scene = Scene::new(VIEW).unwrap();
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    let node = add(&mut scene, None, VIEW, true, true);
+    let id = AxId(node.a11y_number());
+    let rows = |keys: &[u64]| {
+        keys.iter()
+            .map(|&key| ListRow::item(RowKey(key), format!("筆記 {key}")))
+            .collect()
+    };
+    widgets
+        .bind(
+            &scene,
+            node,
+            Widget::List(
+                List::from_rows(16, rows(&[1, 2]))
+                    .unwrap()
+                    .with_ax_click_activation(),
+            ),
+        )
+        .unwrap();
+    let before = widgets.ax_project(&mut scene, "Notes", VIEW, 1.);
+    let children = find(&before, id).unwrap().children();
+    widgets
+        .replace_list_rows(&mut scene, node, rows(&[3, 2]))
+        .unwrap();
+    let after = widgets.ax_project(&mut scene, "Notes", VIEW, 1.);
+    let new = find(&after, id).unwrap().children();
+    assert_ne!(new[0], children[0]);
+    assert_eq!(new[1], children[1]);
+    assert!(
+        widgets
+            .ax_action(&mut scene, call(Action::Click, children[0], None), 1.)
+            .is_none()
+    );
+    assert!(widgets.list_selection(node).unwrap().is_empty());
+    let Some(WidgetMessage::ListActivated { node: actual, row }) =
+        widgets.ax_action(&mut scene, call(Action::Click, new[0], None), 1.)
+    else {
+        panic!("first click must activate")
+    };
+    assert_eq!(actual, node);
+    assert_eq!(widgets.list_row_key(node, row), Some(RowKey(3)));
+    assert_eq!(widgets.list_selected_keys(node).unwrap(), [RowKey(3)]);
+}
+
 #[test]
 fn virtual_children_do_not_shift_the_parent_of_later_scene_siblings() {
     let mut scene = Scene::new(VIEW).unwrap();
@@ -433,6 +621,86 @@ fn table_accessibility_sorts_visible_cells_and_keeps_selected_row_ids() {
             .ax_action(&mut scene, call(Action::Click, row, None), 1.25)
             .is_none()
     );
+}
+
+#[test]
+fn a_bound_table_refresh_preserves_surviving_ax_cells_and_rejects_retired_rows() {
+    let mut scene = Scene::new(VIEW).unwrap();
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    let node = add(&mut scene, None, VIEW, true, true);
+    let ax = AxId(node.a11y_number());
+    let col = ColumnKey(1);
+    let mut model = TableModel::new(
+        vec![TableColumn {
+            key: col,
+            label: "版本".into(),
+            width: 80,
+            min_width: 40,
+            max_width: 180,
+        }],
+        vec![],
+    )
+    .unwrap();
+    model
+        .set_column_ordering(col, TableOrdering::Natural)
+        .unwrap();
+    widgets
+        .bind_managed(
+            &scene,
+            node,
+            Widget::Table(Box::new(TableView::new(model, 16).unwrap())),
+        )
+        .unwrap();
+    let row = |key, value: &str| TableRow {
+        key: RowKey(key),
+        cells: vec![value.into()],
+    };
+    widgets
+        .replace_table_rows(&mut scene, node, vec![row(1, "10"), row(2, "2")])
+        .unwrap();
+    let original = widgets.ax_project(&mut scene, "Versions", VIEW, 1.25);
+    let children = find(&original, ax).unwrap().children();
+    let (removed, kept) = (children[1], children[2]);
+    let cell = find(&original, kept).unwrap().children()[0];
+    let header = find(&original, children[0]).unwrap().children()[0];
+    widgets
+        .set_table_selection(&mut scene, node, Some(RowKey(2)))
+        .unwrap();
+    assert!(matches!(
+        widgets.ax_action(&mut scene, call(Action::Click, header, None), 1.25),
+        Some(WidgetMessage::TableSorted { .. })
+    ));
+    assert_eq!(
+        widgets.table_model(node).unwrap().display_index(RowKey(2)),
+        Some(0)
+    );
+    scene.take_damage();
+    assert!(
+        widgets
+            .replace_table_rows(&mut scene, node, vec![row(2, "3"), row(2, "4")])
+            .is_err()
+    );
+    assert!(
+        widgets
+            .set_table_cell(&mut scene, node, RowKey(2), ColumnKey(99), "3")
+            .is_err()
+    );
+    assert_eq!(scene.take_damage(), None);
+    widgets
+        .replace_table_rows(&mut scene, node, vec![row(3, "100"), row(2, "3")])
+        .unwrap();
+    let updated = widgets.ax_project(&mut scene, "Versions", VIEW, 1.25);
+    let children = find(&updated, ax).unwrap().children();
+    assert_eq!(children[1], kept);
+    assert_ne!(children[2], removed);
+    assert_eq!(find(&updated, kept).unwrap().is_selected(), Some(true));
+    assert_eq!(find(&updated, cell).unwrap().value(), Some("3"));
+    assert!(
+        widgets
+            .ax_action(&mut scene, call(Action::Click, removed, None), 1.25)
+            .is_none()
+    );
+    assert!(widgets.table_model(node).unwrap().is_selected(RowKey(2)));
 }
 
 #[test]
@@ -949,4 +1217,156 @@ fn virtual_grid_reflows_stable_cells_and_rejects_offscreen_actions() {
             .ax_action(&mut scene, call(Action::Click, fourth, None), 1.25)
             .is_none()
     );
+}
+
+#[test]
+fn refreshing_grid_tiles_keeps_selected_key_and_rejects_a_removed_ax_target() {
+    let mut scene = Scene::new(VIEW).unwrap();
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    let node = add(&mut scene, None, VIEW, true, true);
+    let grid = VirtualGrid::new(
+        crate::layout::LogicalSize {
+            width: 40,
+            height: 24,
+        },
+        2,
+        vec![],
+    )
+    .unwrap();
+    widgets
+        .bind_managed(&scene, node, Widget::VirtualGrid(Box::new(grid)))
+        .unwrap();
+    let items = |keys: &[u64]| {
+        keys.iter()
+            .map(|&key| GridItem {
+                key: RowKey(key),
+                label: format!("格 {key}"),
+                swatch: None,
+            })
+            .collect()
+    };
+    widgets
+        .replace_grid_items(&mut scene, node, items(&[1, 2]))
+        .unwrap();
+    widgets
+        .set_grid_selection(&mut scene, node, Some(RowKey(2)))
+        .unwrap();
+    let id = AxId(node.a11y_number());
+    let before = widgets.ax_project(&mut scene, "Grid", VIEW, 1.25);
+    let old = find(&before, id).unwrap().children();
+    scene.take_damage();
+    assert!(
+        widgets
+            .replace_grid_items(&mut scene, node, items(&[1, 1]))
+            .is_err()
+    );
+    assert!(
+        widgets
+            .set_grid_selection(&mut scene, node, Some(RowKey(3)))
+            .is_err()
+    );
+    assert_eq!(scene.take_damage(), None);
+    widgets
+        .replace_grid_items(&mut scene, node, items(&[2, 3]))
+        .unwrap();
+    let after = widgets.ax_project(&mut scene, "Grid", VIEW, 1.25);
+    let children = find(&after, id).unwrap().children();
+    assert_eq!(children[0], old[1]);
+    assert_ne!(children[1], old[0]);
+    assert!(
+        widgets
+            .ax_action(&mut scene, call(Action::Click, old[0], None), 1.25)
+            .is_none()
+    );
+    assert_eq!(widgets.grid_selection(node), Some(RowKey(2)));
+    assert!(matches!(
+        widgets.ax_action(&mut scene, call(Action::Click, children[1], None), 1.25),
+        Some(WidgetMessage::GridSelected { key: RowKey(3), .. })
+    ));
+}
+
+#[test]
+fn refreshing_outline_preserves_live_branch_state_and_reveals_reparented_selection() {
+    let mut scene = Scene::new(VIEW).unwrap();
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    let node = add(&mut scene, None, VIEW, true, true);
+    let branch = |key, parent: Option<u64>, expanded| OutlineItem {
+        key: RowKey(key),
+        parent: parent.map(RowKey),
+        label: format!("節 {key}"),
+        expanded,
+    };
+    let rows = || {
+        vec![
+            branch(1, None, true),
+            branch(2, Some(1), false),
+            branch(3, None, false),
+            branch(4, Some(3), false),
+        ]
+    };
+    widgets
+        .bind_managed(
+            &scene,
+            node,
+            Widget::Outline(Box::new(
+                OutlineView::new(OutlineModel::new(rows()).unwrap(), 14).unwrap(),
+            )),
+        )
+        .unwrap();
+    widgets
+        .edit_outline(&mut scene, node, OutlineAction::Select(RowKey(2)))
+        .unwrap();
+    let id = AxId(node.a11y_number());
+    let before = widgets.ax_project(&mut scene, "Outline", VIEW, 1.);
+    let old = find(&before, id).unwrap().children();
+    scene.take_damage();
+    assert!(
+        widgets
+            .replace_outline_items(
+                &mut scene,
+                node,
+                vec![branch(1, Some(3), true), branch(3, Some(1), true)]
+            )
+            .is_err()
+    );
+    assert_eq!(scene.take_damage(), None);
+    widgets
+        .replace_outline_items(
+            &mut scene,
+            node,
+            vec![
+                branch(3, None, true),
+                branch(2, Some(3), false),
+                branch(5, None, false),
+            ],
+        )
+        .unwrap();
+    let after = widgets.ax_project(&mut scene, "Outline", VIEW, 1.);
+    let children = find(&after, id).unwrap().children();
+    assert_eq!(children[0], old[2]);
+    assert_eq!(
+        find(&after, children[0]).unwrap().is_expanded(),
+        Some(false)
+    );
+    assert_eq!(
+        widgets.outline_model(node).unwrap().selected(),
+        Some(RowKey(3))
+    );
+    assert!(
+        widgets
+            .ax_action(&mut scene, call(Action::Click, old[0], None), 1.)
+            .is_none()
+    );
+    widgets
+        .edit_outline(
+            &mut scene,
+            node,
+            OutlineAction::SetExpanded {
+                key: RowKey(3),
+                expanded: true,
+            },
+        )
+        .unwrap();
+    let opened = widgets.ax_project(&mut scene, "Outline", VIEW, 1.);
+    assert_eq!(find(&opened, id).unwrap().children()[1], old[1]);
 }

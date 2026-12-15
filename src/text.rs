@@ -183,6 +183,12 @@ impl TextEditor {
     pub fn selection(&self) -> Selection {
         self.selection
     }
+    /// True while a text input transaction is active, even if it has not
+    /// drawn a mark yet. Defer commands that consume or clear the draft.
+    pub fn is_composing(&self) -> bool {
+        self.composition.is_some()
+    }
+
     /// Identifies the current committed text and selection in this document.
     pub fn revision(&self) -> Revision {
         self.revision

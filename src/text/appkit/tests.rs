@@ -9,6 +9,27 @@ fn client(document: &str) -> Client {
 }
 
 #[test]
+fn client_inherits_the_existing_editor_transaction() {
+    let mut editor = TextEditor::new(TextOptions::default(), "前橋後".into()).unwrap();
+    editor
+        .apply(Edit::Select(Selection {
+            anchor: 3,
+            caret: 6,
+        }))
+        .unwrap();
+    let session = editor.begin_ime().unwrap();
+    editor.preedit(session, "中😀", None, None).unwrap();
+    let mut client = Client::new(editor);
+    assert_eq!(client.snapshot().text, "前中😀後");
+    client.set_marked("文", None, Some(r(1, 2))).unwrap();
+    assert_eq!(client.snapshot().text, "前中文後");
+    client.cancel();
+    assert_eq!(client.committed(), "前橋後");
+    assert_eq!(client.snapshot().selected, r(1, 1));
+    assert!(!client.edit(Edit::Undo).unwrap());
+}
+
+#[test]
 fn selection_context_mark_commit_and_undo_do_not_touch_neighbors() {
     let mut client = client("前【橋】後");
     client

@@ -2,6 +2,8 @@
 
 use super::*;
 
+/// Owns a text editor and translates AppKit-style UTF-16 requests. The host
+/// still owns Cocoa callbacks and focus; this type has no native side effects.
 pub struct Client {
     editor: TextEditor,
     session: Option<ImeSession>,
@@ -23,11 +25,15 @@ pub struct Snapshot {
 }
 
 impl Client {
+    /// Takes ownership of the editor, including any existing IME transaction.
     pub fn new(editor: TextEditor) -> Self {
+        let (session, replacement) = editor.composition.as_ref().map_or((None, None), |mark| {
+            (Some(mark.session), Some(mark.replacement))
+        });
         Self {
             editor,
-            session: None,
-            replacement: None,
+            session,
+            replacement,
         }
     }
 
@@ -38,14 +44,20 @@ impl Client {
         self.editor.apply(edit)
     }
 
+    /// Raw owner-side view, including preedit. `allow_context` only gates
+    /// `substring`, not snapshots or reads of the committed value.
     pub fn snapshot(&self) -> Snapshot {
         Snapshot::from_editor(&self.editor)
     }
 
+    /// Query UTF-16 context in the projected document. A range extending past
+    /// the end is clipped; a split surrogate or disabled context is an error.
     pub fn substring(&self, range: Utf16Range) -> Result<(String, Utf16Range), TextError> {
         Snapshot::substring(&self.editor, range)
     }
 
+    /// Update preedit. `selected` is UTF-16 relative to `text`; `replace` is
+    /// relative to a nonempty existing mark, or to committed text otherwise.
     pub fn set_marked(
         &mut self,
         text: &str,
@@ -55,14 +67,18 @@ impl Client {
         self.borrowed().set_marked(text, selected, replace)
     }
 
+    /// Commit text, optionally replacing a UTF-16 range in the projected
+    /// document. Unaffected marked fragments are included in the same undo unit.
     pub fn insert(&mut self, text: &str, replace: Option<Utf16Range>) -> Result<bool, TextError> {
         self.borrowed().insert(text, replace)
     }
 
+    /// Commit the current marked text. An empty mark is canceled without editing.
     pub fn unmark(&mut self) -> Result<bool, TextError> {
         self.borrowed().unmark()
     }
 
+    /// Discard the active mark without committing it.
     pub fn cancel(&mut self) {
         self.borrowed().cancel();
     }

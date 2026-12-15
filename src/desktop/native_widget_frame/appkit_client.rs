@@ -51,10 +51,11 @@ impl NativeWidgetFrame {
                 return state.search_key(&mut self.model.scene, node, key, repeat);
             }
             Key::Enter if field.editor().mode() == TextMode::MultiLine => Edit::Insert("\n"),
+            Key::Enter if field.submit.is_some() && !extend => return repeat,
             Key::Enter => return true,
             Key::Escape => return state.search_key(&mut self.model.scene, node, key, repeat),
             Key::Command(command) => {
-                return state.editor_command(&mut self.model.scene, node, command);
+                return state.editor_command(&mut self.model.scene, node, command, true);
             }
             _ => return false,
         };
@@ -119,7 +120,7 @@ impl NativeWidgetFrame {
         };
         let bounds = scene.widget_bounds(node)?;
         let clip = scene.widget_clip(node)?;
-        let theme = state.widgets.text_theme();
+        let theme = state.widgets.text_theme(node);
         let (rect, actual) = state
             .text
             .get_or_insert_with(TextPainter::new)
@@ -135,7 +136,7 @@ impl NativeWidgetFrame {
         let bounds = scene.widget_bounds(node)?;
         let state = &mut self.widgets;
         let field = state.widgets.text_field(node)?;
-        let theme = state.widgets.text_theme();
+        let theme = state.widgets.text_theme(node);
         let byte = state
             .text
             .get_or_insert_with(TextPainter::new)

@@ -11,22 +11,51 @@ use crate::{
 pub struct Splitter {
     pub(super) container: NodeId,
     pub(super) axis: StripAxis,
-    position: SplitPosition,
-    grab_px: Option<i64>,
+    pub(super) position: SplitPosition,
+    pub(super) divider: Option<NodeId>,
+    pub(super) metrics: Option<crate::layout::SplitMetrics>,
+    grab_px: Option<(i64, u64)>,
 }
 
 impl Splitter {
     /// Bind a focusable and hit-testable child of the container. The container's
     /// arranged bounds must match the `Split` region and the position is shared.
+    /// Arrow keys step from the arranged geometry; relative accessibility
+    /// actions use the requested share. The caller applies pane constraints.
     pub fn new(container: NodeId, axis: StripAxis, position: SplitPosition) -> Self {
         Self {
             container,
             axis,
             position,
+            divider: None,
+            metrics: None,
             grab_px: None,
         }
     }
 
+    /// Use the axis and shared position of a direct divider leaf in a measured
+    /// split. Bind the result to `divider`, a direct child of `container`.
+    /// Dragging snaps to a reachable divider edge in the measured split, even
+    /// when the scene container extends beyond it. Relative actions advance
+    /// by 500 basis points or to the next reachable edge if rounding would
+    /// stall. They do nothing when the divider is already at that limit.
+    pub fn for_layout(
+        container: NodeId,
+        divider: NodeId,
+        layout: &crate::layout::MeasuredLayout,
+    ) -> Result<Self, WidgetError> {
+        let (_, axis, watch) = layout
+            .split_dividers()
+            .find(|(node, _, _)| *node == divider)
+            .ok_or(WidgetError::InvalidSplitter { node: divider })?;
+        Ok(Self {
+            divider: Some(divider),
+            metrics: Some(watch.metrics.get_or_init(Default::default).clone()),
+            ..Self::new(container, axis, watch.position().clone())
+        })
+    }
+
+    /// The requested ratio, before measured layout applies its constraints.
     pub fn basis_points(&self) -> u16 {
         self.position.basis_points()
     }
@@ -46,6 +75,86 @@ impl Splitter {
         }))
     }
 
+    fn edges(&self, rect: RectPx) -> (i64, i64) {
+        let (start, end) = match self.axis {
+            StripAxis::Horizontal => (rect.left, rect.right),
+            StripAxis::Vertical => (rect.top, rect.bottom),
+        };
+        (i64::from(start), i64::from(end))
+    }
+
+    pub(super) fn relative_share(&self, delta: i32) -> Option<u16> {
+        let requested = self.basis_points();
+        if let Some(metrics) = &self.metrics {
+            return metrics.read()?.step(requested, delta);
+        }
+        let share = (i32::from(requested) + delta).clamp(0, 10_000) as u16;
+        (share != requested).then_some(share)
+    }
+
+    #[cfg(feature = "accessibility")]
+    pub(super) fn ax_state(&self, node: &mut accesskit::Node) {
+        use accesskit::Action;
+        let requested = self.basis_points();
+        let (value, min, max, increase, decrease) = if let Some(metrics) = &self.metrics {
+            let Some(geometry) = metrics.read() else {
+                return;
+            };
+            let Some((min, max)) = geometry.accessible_range() else {
+                return;
+            };
+            let arranged = geometry.arranged_share;
+            (
+                geometry.accessible_share(arranged),
+                min,
+                max,
+                geometry.step(arranged, 500).is_some(),
+                geometry.step(arranged, -500).is_some(),
+            )
+        } else {
+            node.set_numeric_value_step(500.);
+            (requested, 0, 10_000, requested < 10_000, requested > 0)
+        };
+        node.set_numeric_value(f64::from(value));
+        node.set_min_numeric_value(f64::from(min));
+        node.set_max_numeric_value(f64::from(max));
+        // An absolute request can repair an empty queued grip even at a
+        // measured limit where no relative step is available.
+        node.add_action(Action::SetValue);
+        if increase {
+            node.add_action(Action::Increment);
+        }
+        if decrease {
+            node.add_action(Action::Decrement);
+        }
+    }
+
+    #[cfg(feature = "accessibility")]
+    pub(super) fn ax_set_share(&self, desired: u16) -> Option<u16> {
+        if let Some(metrics) = &self.metrics {
+            metrics
+                .read()?
+                .set_visible_share(self.basis_points(), desired)
+        } else {
+            Some(desired)
+        }
+    }
+
+    fn raw_span(&self, bounds: RectPx, container: RectPx) -> (i64, i64) {
+        let (start, end) = self.edges(bounds);
+        let (origin, limit) = self.edges(container);
+        (origin, limit - origin - (end - start))
+    }
+
+    fn drag_share(&self, bounds: RectPx, container: RectPx, desired: i64) -> Option<u16> {
+        let (start, _) = self.edges(bounds);
+        if let Some(metrics) = &self.metrics {
+            return metrics.read()?.drag(start, desired, self.basis_points());
+        }
+        let (origin, available) = self.raw_span(bounds, container);
+        (available > 0 && desired != start).then(|| share_at(desired - origin, available))
+    }
+
     pub(super) fn input(
         &mut self,
         node: NodeId,
@@ -53,25 +162,9 @@ impl Splitter {
         container: RectPx,
         input: Input,
         pointer: Option<PointPx>,
-        captured: bool,
+        captured: Option<u64>,
     ) -> Option<WidgetMessage> {
-        let (origin, extent, divider) = match self.axis {
-            StripAxis::Horizontal => (
-                container.left,
-                container.right.abs_diff(container.left),
-                bounds.right.abs_diff(bounds.left),
-            ),
-            StripAxis::Vertical => (
-                container.top,
-                container.bottom.abs_diff(container.top),
-                bounds.bottom.abs_diff(bounds.top),
-            ),
-        };
-        let start = if self.axis == StripAxis::Horizontal {
-            bounds.left
-        } else {
-            bounds.top
-        };
+        let (start, _) = self.edges(bounds);
         let coordinate = |p: PointPx| {
             i64::from(if self.axis == StripAxis::Horizontal {
                 p.x
@@ -79,27 +172,24 @@ impl Splitter {
                 p.y
             })
         };
-        let available = i64::from(extent.saturating_sub(divider));
-        if available == 0 {
-            self.grab_px = None;
-            return None;
-        }
-        let current = i64::from(start) - i64::from(origin);
-        let round = |offset: i64| {
-            ((offset.clamp(0, available) * 10_000 + available / 2) / available) as u16
-        };
         let basis_points = match input {
             Input::PointerButton {
                 button: PointerButton::Primary,
                 phase: Phase::Pressed,
-            } if captured => {
+            } => {
                 self.grab_px = pointer
                     .filter(|&p| bounds.contains(p))
-                    .map(|p| coordinate(p) - i64::from(start));
+                    .zip(captured)
+                    .map(|(p, version)| (coordinate(p) - start, version));
                 return None;
             }
-            Input::PointerMoved { .. } if captured => {
-                round(coordinate(pointer?) - self.grab_px? - i64::from(origin))
+            Input::PointerMoved { .. } => {
+                let (offset, version) = self.grab_px?;
+                if captured != Some(version) {
+                    self.grab_px = None;
+                    return None;
+                }
+                self.drag_share(bounds, container, coordinate(pointer?) - offset)?
             }
             Input::PointerButton {
                 button: PointerButton::Primary,
@@ -117,7 +207,16 @@ impl Splitter {
                     (StripAxis::Horizontal, Key::Right) | (StripAxis::Vertical, Key::Down) => 500,
                     _ => return None,
                 };
-                (i32::from(round(current)) + direction).clamp(0, 10_000) as u16
+                if self.metrics.is_some() {
+                    self.relative_share(direction)?
+                } else {
+                    let (origin, available) = self.raw_span(bounds, container);
+                    if available <= 0 {
+                        return None;
+                    }
+                    (i32::from(share_at(start - origin, available)) + direction).clamp(0, 10_000)
+                        as u16
+                }
             }
             _ => return None,
         };
@@ -160,6 +259,10 @@ impl Splitter {
             pixel::fill(canvas, dot, clip, theme.muted_text);
         }
     }
+}
+
+fn share_at(offset: i64, available: i64) -> u16 {
+    ((offset.clamp(0, available) * 10_000 + available / 2) / available) as u16
 }
 
 impl Widgets {

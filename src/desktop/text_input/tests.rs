@@ -67,6 +67,271 @@ fn text(panel: &Panel, node: NodeId) -> &str {
 }
 
 #[test]
+fn a_guard_installed_during_a_stepper_press_blocks_release_without_disturbing_the_mark() {
+    use crate::{
+        controls::{ControlId, ControlKind, ControlSpec, SteppedValue},
+        input::{Phase, PointerButton},
+    };
+    let (mut panel, field, _) = fixture();
+    let scene = &mut panel.model.scene;
+    let bounds = RectPx {
+        left: 120,
+        top: 0,
+        right: 200,
+        bottom: 32,
+    };
+    let button = scene
+        .insert(NodeSpec {
+            parent: None,
+            bounds,
+            hit_testable: true,
+            focusable: false,
+            visible: true,
+            fill: Rgba {
+                red: 0,
+                green: 0,
+                blue: 0,
+                alpha: 0,
+            },
+        })
+        .unwrap();
+    let id = ControlId(77);
+    let widgets = &mut panel.widgets.as_mut().unwrap().widgets;
+    let kind = ControlKind::Stepper(SteppedValue {
+        min: 0,
+        max: 20,
+        step: 10,
+        value: 10,
+    });
+    widgets
+        .bind(
+            scene,
+            button,
+            Widget::Control {
+                id,
+                label: "Counter".into(),
+                skin: None,
+                spec: ControlSpec {
+                    kind,
+                    enabled: true,
+                },
+            },
+        )
+        .unwrap();
+    panel
+        .apply_input(Input::WindowFocused { focused: true })
+        .unwrap();
+    panel.model.scene.set_focus(Some(field)).unwrap();
+    panel.widgets.as_mut().unwrap().ime.focus(Some(field));
+    panel.editor_ime(Ime::Enabled);
+    panel.editor_ime(Ime::Preedit("候選".into(), None));
+    panel
+        .apply_input(Input::PointerMoved {
+            position: PointPx { x: 195, y: 16 },
+        })
+        .unwrap();
+    let primary = |phase| Input::PointerButton {
+        button: PointerButton::Primary,
+        phase,
+    };
+    for clear_before_release in [false, true] {
+        panel.apply_input(primary(Phase::Pressed)).unwrap();
+        assert_eq!(panel.model.scene.capture_owner(), Some(button));
+        let state = panel.widgets.as_mut().unwrap();
+        assert!(state.pending.is_none());
+        state
+            .widgets
+            .set_text_action_guards(&mut panel.model.scene, field, &[id])
+            .unwrap();
+        assert_eq!(panel.model.scene.capture_owner(), None);
+        if clear_before_release {
+            state
+                .widgets
+                .set_text_action_guards(&mut panel.model.scene, field, &[])
+                .unwrap();
+        }
+        panel.apply_input(primary(Phase::Released)).unwrap();
+        let state = panel.widgets.as_mut().unwrap();
+        assert_eq!(state.widgets.state(id).unwrap().kind, kind);
+        assert!(state.pending.is_none());
+        state
+            .widgets
+            .set_text_action_guards(&mut panel.model.scene, field, &[])
+            .unwrap();
+    }
+    assert_eq!(panel.model.scene.focus(), Some(field));
+    assert!(
+        panel
+            .widgets
+            .as_ref()
+            .unwrap()
+            .widgets
+            .text_field(field)
+            .unwrap()
+            .composing()
+    );
+    panel.apply_input(primary(Phase::Pressed)).unwrap();
+    panel.apply_input(primary(Phase::Released)).unwrap();
+    assert!(panel.widgets.as_mut().unwrap().pending.take().is_some());
+}
+
+#[test]
+fn primary_release_ends_text_drag_even_when_secondary_still_holds_capture() {
+    let (mut panel, _, field) = fixture();
+    panel
+        .widgets
+        .as_mut()
+        .unwrap()
+        .widgets
+        .edit_text(
+            &mut panel.model.scene,
+            field,
+            Edit::ReplaceAll("some selection text here"),
+        )
+        .unwrap();
+    panel
+        .apply_input(Input::WindowFocused { focused: true })
+        .unwrap();
+    let moved = |x| Input::PointerMoved {
+        position: PointPx { x, y: 20 },
+    };
+    let button = |button, phase| Input::PointerButton { button, phase };
+    panel.apply_input(moved(12)).unwrap();
+    panel
+        .apply_input(button(PointerButton::Primary, Phase::Pressed))
+        .unwrap();
+    assert!(panel.widgets.as_ref().unwrap().ime.drag.is_some());
+    panel
+        .apply_input(button(PointerButton::Secondary, Phase::Pressed))
+        .unwrap();
+    panel
+        .apply_input(button(PointerButton::Primary, Phase::Released))
+        .unwrap();
+    assert_eq!(panel.model.scene.capture_owner(), Some(field));
+    let selection = |panel: &Panel| {
+        panel
+            .widgets
+            .as_ref()
+            .unwrap()
+            .widgets
+            .text_editor(field)
+            .unwrap()
+            .selection()
+    };
+    let before = selection(&panel);
+    panel.apply_input(moved(130)).unwrap();
+    assert_eq!(selection(&panel), before);
+    assert!(panel.widgets.as_ref().unwrap().ime.drag.is_none());
+}
+
+#[cfg(feature = "desktop-services")]
+#[test]
+fn ordinary_clipboard_denial_and_empty_paste_preserve_the_document_and_history() {
+    use crate::{
+        desktop::{Capabilities, DesktopAccess, DesktopError, DesktopEvent},
+        text::TextClipboard,
+    };
+    struct Memory {
+        reads: usize,
+        writes: usize,
+        value: Result<Option<String>, DesktopError>,
+    }
+    impl TextClipboard for Memory {
+        type Error = DesktopError;
+        fn read_text(&mut self) -> Result<Option<String>, Self::Error> {
+            self.reads += 1;
+            std::mem::replace(&mut self.value, Ok(None))
+        }
+        fn write_text(&mut self, _: &str) -> Result<(), Self::Error> {
+            self.writes += 1;
+            Err(DesktopError::ClipboardTransfer)
+        }
+    }
+    let (mut panel, field, _) = fixture();
+    panel
+        .apply_input(Input::WindowFocused { focused: true })
+        .unwrap();
+    panel.model.scene.set_focus(Some(field)).unwrap();
+    let widgets = &mut panel.widgets.as_mut().unwrap().widgets;
+    widgets
+        .edit_text(&mut panel.model.scene, field, Edit::ReplaceAll("保留"))
+        .unwrap();
+    widgets
+        .edit_text(
+            &mut panel.model.scene,
+            field,
+            Edit::Select(Selection {
+                anchor: 0,
+                caret: "保留".len(),
+            }),
+        )
+        .unwrap();
+    let revision = |panel: &Panel| {
+        panel
+            .widgets
+            .as_ref()
+            .unwrap()
+            .widgets
+            .text_editor(field)
+            .unwrap()
+            .revision()
+    };
+    let before = revision(&panel);
+    let mut backend = Memory {
+        reads: 0,
+        writes: 0,
+        value: Err(DesktopError::ClipboardTransfer),
+    };
+    for letter in ['x', 'v', 'v'] {
+        let shortcut = Shortcut::new(letter, false).unwrap();
+        assert!(
+            panel
+                .keyboard_input(
+                    NativeKey::Character(letter.to_string().into()),
+                    None,
+                    ElementState::Pressed,
+                    false,
+                    Some(shortcut),
+                    true
+                )
+                .is_none()
+        );
+        let mut access = DesktopAccess {
+            capabilities: Capabilities {
+                text_clipboard: true,
+                file_drop: false,
+            },
+            clipboard: Some(&mut backend),
+            dialog: None,
+            new_window: None,
+            can_request: true,
+        };
+        let mut callback =
+            |_: DesktopEvent, _: &mut Scene, _: &mut Widgets, _: &mut DesktopAccess<'_>| {
+                panic!("failed clipboard request must not emit a callback")
+            };
+        assert!(
+            !panel
+                .dispatch_desktop(&mut callback, &mut access, |_, _| panic!(
+                    "unexpected picker"
+                ))
+                .unwrap()
+        );
+        assert_eq!(revision(&panel), before);
+        assert_eq!(text(&panel, field), "保留");
+    }
+    assert_eq!((backend.reads, backend.writes), (2, 1));
+    panel
+        .widgets
+        .as_mut()
+        .unwrap()
+        .widgets
+        .edit_text(&mut panel.model.scene, field, Edit::Undo)
+        .unwrap();
+    assert_eq!(text(&panel, field), "A");
+}
+
+#[test]
 fn basic_window_callbacks_cancel_old_mark_and_drop_while_draining() {
     let (mut panel, a, b) = fixture();
     assert_eq!(
@@ -119,12 +384,207 @@ fn clear_preedit_does_not_edit_the_document_or_undo_history() {
 }
 
 #[test]
+fn ordinary_keyboard_routes_save_with_idle_text_focus_but_never_during_a_mark() {
+    use crate::controls::{ButtonStyle, ControlChange, ControlId, ControlKind, ControlSpec};
+
+    let (mut panel, field, _) = fixture();
+    let scene = &mut panel.model.scene;
+    let button = scene
+        .insert(NodeSpec {
+            parent: None,
+            bounds: scene.widget_viewport(),
+            fill: Rgba {
+                red: 0,
+                green: 0,
+                blue: 0,
+                alpha: 0,
+            },
+            visible: true,
+            hit_testable: true,
+            focusable: true,
+        })
+        .unwrap();
+    let id = ControlId(77);
+    let widgets = &mut panel.widgets.as_mut().unwrap().widgets;
+    widgets
+        .bind(
+            scene,
+            button,
+            Widget::Control {
+                id,
+                label: "Save".into(),
+                skin: None,
+                spec: ControlSpec {
+                    kind: ControlKind::Button(ButtonStyle::Primary),
+                    enabled: true,
+                },
+            },
+        )
+        .unwrap();
+    let save = Shortcut::new('s', false).unwrap();
+    widgets.bind_shortcut(id, save).unwrap();
+    widgets.bind_text_submit(scene, field, Some(id)).unwrap();
+    panel
+        .apply_input(Input::WindowFocused { focused: true })
+        .unwrap();
+    let press = |panel: &mut Panel, state, repeat| {
+        if let Some(input) = panel.keyboard_input(
+            NativeKey::Character("s".into()),
+            None,
+            state,
+            repeat,
+            Some(save),
+            true,
+        ) {
+            panel.apply_input(input).unwrap();
+        }
+        panel.widgets.as_mut().unwrap().pending.take()
+    };
+    for focus in [button, field] {
+        panel.model.scene.set_focus(Some(focus)).unwrap();
+        assert!(
+            matches!(press(&mut panel, ElementState::Pressed, false),
+            Some(WidgetMessage::Control(event)) if event.control == id && event.change == ControlChange::Activated),
+            "focus {focus:?}"
+        );
+        assert!(press(&mut panel, ElementState::Pressed, true).is_none());
+        assert!(press(&mut panel, ElementState::Released, false).is_none());
+    }
+    let enter = |panel: &mut Panel, state, repeat| {
+        if let Some(input) = panel.keyboard_input(
+            NativeKey::Named(NamedKey::Enter),
+            None,
+            state,
+            repeat,
+            None,
+            true,
+        ) {
+            panel.apply_input(input).unwrap();
+        }
+        panel.widgets.as_mut().unwrap().pending.take()
+    };
+    assert!(
+        matches!(enter(&mut panel, ElementState::Pressed, false), Some(WidgetMessage::Control(event)) if event.control == id && event.change == ControlChange::Activated)
+    );
+    assert!(enter(&mut panel, ElementState::Pressed, true).is_none());
+    assert!(enter(&mut panel, ElementState::Released, false).is_none());
+    panel.widgets.as_mut().unwrap().ime.focus(Some(field));
+    panel.editor_ime(Ime::Enabled);
+    panel.editor_ime(Ime::Preedit("候選".into(), None));
+    assert!(
+        panel
+            .widgets
+            .as_ref()
+            .unwrap()
+            .widgets
+            .text_field(field)
+            .unwrap()
+            .composing()
+    );
+    #[cfg(feature = "accessibility")]
+    {
+        use accesskit::{Action, NodeId as AxId};
+        let scene = &mut panel.model.scene;
+        let widgets = &mut panel.widgets.as_mut().unwrap().widgets;
+        let advertises = |widgets: &mut Widgets, scene: &mut Scene| {
+            let viewport = scene.widget_viewport();
+            let target = widgets
+                .ax_project(scene, "Draft", viewport, 1.)
+                .nodes
+                .into_iter()
+                .find(|(node, _)| *node == AxId(button.a11y_number()))
+                .unwrap()
+                .1;
+            (
+                target.supports_action(Action::Click),
+                target.supports_action(Action::Focus),
+            )
+        };
+        // The submit binding itself guards this button. Remove it to test
+        // installing and clearing an explicit guard on the same transaction.
+        scene.take_damage();
+        widgets.bind_text_submit(scene, field, None).unwrap();
+        assert!(scene.take_damage().is_some());
+        assert_eq!(advertises(widgets, scene), (true, true));
+        widgets.set_text_action_guards(scene, field, &[id]).unwrap();
+        assert!(scene.take_damage().is_some());
+        assert_eq!(advertises(widgets, scene), (false, false));
+        widgets.set_text_action_guards(scene, field, &[id]).unwrap();
+        assert!(scene.take_damage().is_none());
+        widgets.set_text_action_guards(scene, field, &[]).unwrap();
+        assert!(scene.take_damage().is_some());
+        assert_eq!(advertises(widgets, scene), (true, true));
+        widgets.bind_text_submit(scene, field, Some(id)).unwrap();
+        assert!(scene.take_damage().is_some());
+        assert_eq!(advertises(widgets, scene), (false, false));
+    }
+    assert!(press(&mut panel, ElementState::Pressed, false).is_none());
+    assert!(enter(&mut panel, ElementState::Pressed, false).is_none());
+    assert_eq!(text(&panel, field), "A");
+    panel.editor_ime(Ime::Preedit(String::new(), None));
+    assert!(press(&mut panel, ElementState::Pressed, false).is_some());
+    assert!(enter(&mut panel, ElementState::Pressed, false).is_some());
+    panel.editor_ime(Ime::Commit("新".into()));
+    assert!(
+        matches!(panel.widgets.as_mut().unwrap().pending.take(), Some(WidgetMessage::TextChanged { node, .. }) if node == field)
+    );
+    let undo = Shortcut::new('z', false).unwrap();
+    assert!(
+        panel
+            .keyboard_input(
+                NativeKey::Character("z".into()),
+                None,
+                ElementState::Pressed,
+                false,
+                Some(undo),
+                true
+            )
+            .is_none()
+    );
+}
+
+#[cfg(feature = "desktop-services")]
+#[test]
+fn clipboard_key_reservation_follows_the_runner_not_the_cargo_feature() {
+    let (mut panel, field, _) = fixture();
+    panel
+        .apply_input(Input::WindowFocused { focused: true })
+        .unwrap();
+    panel.model.scene.set_focus(Some(field)).unwrap();
+    let paste = Shortcut::new('v', false).unwrap();
+    let key = |panel: &mut Panel, services| {
+        panel.keyboard_input(
+            NativeKey::Character("v".into()),
+            None,
+            ElementState::Pressed,
+            false,
+            Some(paste),
+            services,
+        )
+    };
+    assert_eq!(
+        key(&mut panel, false),
+        Some(Input::Key {
+            key: Key::Command(paste),
+            phase: Phase::Pressed
+        })
+    );
+    assert!(panel.widgets.as_ref().unwrap().ime.clipboard.is_none());
+    assert_eq!(key(&mut panel, true), None);
+    assert_eq!(
+        panel.widgets.as_ref().unwrap().ime.clipboard,
+        Some((field, crate::text::ClipboardAction::Paste))
+    );
+    assert_eq!(text(&panel, field), "A");
+}
+
+#[test]
 fn selection_and_same_text_replacement_invalidate_context_without_text_changed() {
     let (mut panel, node, _) = fixture();
     let state = panel.widgets.as_mut().unwrap();
     let scene = &mut panel.model.scene;
     let before = state.widgets.text_editor(node).unwrap().revision();
-    assert!(state.editor_command(scene, node, Shortcut::new('a', false).unwrap()));
+    assert!(state.editor_command(scene, node, Shortcut::new('a', false).unwrap(), false));
     let selected = state.widgets.text_editor(node).unwrap();
     assert_ne!(selected.revision(), before);
     assert_eq!(
@@ -158,7 +618,7 @@ fn selection_and_same_text_replacement_invalidate_context_without_text_changed()
     assert!(
         matches!(state.pending.take(), Some(WidgetMessage::TextChanged { node: actual, revision }) if actual == node && revision == editor.revision())
     );
-    assert!(state.editor_command(scene, node, Shortcut::new('z', false).unwrap()));
+    assert!(state.editor_command(scene, node, Shortcut::new('z', false).unwrap(), false));
     assert!(
         matches!(state.pending.take(), Some(WidgetMessage::TextChanged { node: actual, .. }) if actual == node)
     );

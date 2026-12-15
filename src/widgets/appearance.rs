@@ -1,0 +1,91 @@
+//! Theme defaults, premultiplied images and nine-slice skins.
+
+use super::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Theme {
+    pub workspace: Rgb,
+    pub text: Rgba,
+    pub muted_text: Rgba,
+    pub surface: Rgba,
+    pub pressed: Rgba,
+    pub accent: Rgba,
+    pub track: Rgba,
+    pub disabled: Rgba,
+    pub font_size: u16,
+    pub padding: u16,
+    /// Pixel lettering: built-in 5×7 Latin letters and UI punctuation, or
+    /// Fusion Pixel for Latin and Han when `pixel-font-zh-hans` is enabled.
+    pub pixel_text: bool,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self {
+            workspace: Rgb {
+                red: 49,
+                green: 40,
+                blue: 51,
+            },
+            text: color(255, 240, 219),
+            muted_text: color(221, 199, 191),
+            surface: color(103, 86, 104),
+            pressed: color(79, 62, 84),
+            accent: color(244, 176, 128),
+            track: color(139, 116, 137),
+            disabled: color(70, 60, 72),
+            font_size: 12,
+            padding: 7,
+            pixel_text: true,
+        }
+    }
+}
+
+pub(super) const fn color(red: u8, green: u8, blue: u8) -> Rgba {
+    Rgba {
+        red,
+        green,
+        blue,
+        alpha: 255,
+    }
+}
+
+/// An owned, tightly packed premultiplied RGBA image.
+pub struct Image {
+    pub(super) extent: ExtentPx,
+    pixels: Vec<Pixel>,
+}
+
+impl Image {
+    pub fn new(extent: ExtentPx, pixels: Vec<Pixel>) -> Result<Self, WidgetError> {
+        Pixmap::new(&pixels, extent, extent.width as usize)?;
+        if extent.width == 0
+            || extent.height == 0
+            || u64::from(extent.width) * u64::from(extent.height) != pixels.len() as u64
+        {
+            return Err(WidgetError::InvalidImage);
+        }
+        Ok(Self { extent, pixels })
+    }
+
+    pub(super) fn pixmap(&self) -> Result<Pixmap<'_>, RasterError> {
+        Pixmap::new(&self.pixels, self.extent, self.extent.width as usize)
+    }
+}
+
+pub struct Skin {
+    pub(super) image: Image,
+    pub(super) insets: SliceInsetsPx,
+}
+
+impl Skin {
+    pub fn new(image: Image, insets: SliceInsetsPx) -> Result<Self, WidgetError> {
+        let extent = image.extent;
+        if u64::from(insets.left) + u64::from(insets.right) >= u64::from(extent.width)
+            || u64::from(insets.top) + u64::from(insets.bottom) >= u64::from(extent.height)
+        {
+            return Err(RasterError::InvalidInsets { extent, insets }.into());
+        }
+        Ok(Self { image, insets })
+    }
+}
