@@ -27,6 +27,7 @@ impl Panel {
             #[cfg(feature = "widgets")]
             if let Some(state) = &mut self.widgets {
                 state.widgets.reconcile_overlay(&mut self.model.scene);
+                state.widgets.sync_custom(&mut self.model.scene);
             }
             return Ok(());
         };
@@ -283,6 +284,7 @@ pub(super) fn arrange_frame(
     #[cfg(feature = "widgets")]
     if let Some(state) = widgets {
         state.widgets.reconcile_overlay(&mut model.scene);
+        state.widgets.sync_custom(&mut model.scene);
     }
     Ok(())
 }

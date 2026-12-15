@@ -201,6 +201,7 @@ impl Widgets {
         focused: bool,
     ) -> Result<(), WidgetError> {
         let Some(widget) = self.by_node.get(&item.node) else {
+            self.custom.paint(item, clip, scale, canvas, focused);
             return Ok(());
         };
         let theme = self.text_theme(item.node);

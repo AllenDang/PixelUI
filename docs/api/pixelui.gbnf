@@ -220,7 +220,7 @@ percent ::= (
 )
 
 compose-app ::= (
-    "use pixelui::" pixelui space ";" rust-items "fn main()" rust-header rust-block rust-items
+    "use pixelui::" pixelui space ";" rust-items "pub "? "fn main()" rust-header rust-block rust-items
 )
 
 pixelui ::= (
@@ -665,6 +665,14 @@ pixelui-widgets-export ::= (
   | "ColorEdit"
   | "ColumnKey"
   | "ControlHandle"
+  | "CustomAccessibility"
+  | "CustomAction"
+  | "CustomEvent"
+  | "CustomInput"
+  | "CustomPaint"
+  | "CustomResponse"
+  | "CustomRole"
+  | "CustomWidget"
   | "DialogOutcome"
   | "DropdownSpec"
   | "GridItem"
@@ -856,1070 +864,1114 @@ hex ::= (
 )
 
 # === BEGIN GENERATED PUBLIC API ===
-# Heading: public Rust path | target(s) | smallest tested Cargo feature set(s).
+# Heading: public Rust path|targets|smallest tested Cargo feature sets.
 # A type heading owns the following inherent methods or variants. Private fields are not literal inputs.
 # impl lists standard trait implementations, not additional PixelUI method declarations.
 # diagnostic is a doc-hidden public seam, not a supported ordinary runner.
-# @ pixelui | all | -
-#   fn run_blank_window(options:WindowOptions)->Result<(),Box<dyn std::error::Error>> — Run a native event loop on the main thread and present a solid CPU-rendered surface. Call at most once per process.
-#   mod controls — Backend-independent semantic actions for stateful controls.
-#   mod damage — Damage tracking in physical pixels, relative to confirmed surface submissions.
-#   mod desktop — Native desktop adapter. The retained scene and renderer do not depend on this module.
-#   mod input — Window-local input data and deterministic routing without platform event types.
-#   mod layout — Deterministic logical measurement and physical arrangement of retained node IDs.
-#   mod raster — Safe CPU raster primitives. Colors are byte-space premultiplied RGBA internally.
-#   mod scene — Retained tree, paint order, and input ownership for one window. No OS handles.
-#   struct WindowOptions{title:String,width:u32,height:u32} — Settings for the S0 window. Dimensions are in logical pixels.
-# @ pixelui | all | text-edit
-#   mod text — Bounded UTF-8 editor transactions and a revision-aware native text boundary.
-# @ pixelui | all | widgets
-#   mod widgets — Basic themed controls, driven by typed scene input and rendered in software.
-# @ pixelui::WindowOptions | all | -
-#   impl Debug, Default
-# @ pixelui::controls | all | -
-#   enum ButtonStyle — Pixel treatment for one command action; the action is independent of the style.
-#   enum ControlAction
-#   enum ControlChange
-#   enum ControlError
-#   enum ControlKind
-#   enum StepDirection {Decrease,Increase}
-#   struct ControlId(u32)
-#   struct ControlSpec{kind:ControlKind,enabled:bool}
-#   struct Controls{private fields}
-#   struct RadioGroup(u32)
-#   struct SteppedValue{min:i32,max:i32,step:u32,value:i32}
-# @ pixelui::controls::ButtonStyle | all | -
-#   Destructive
-#   Primary
-#   Secondary
-#   impl Clone, Copy, Debug, Default, Eq, PartialEq
-# @ pixelui::controls::ControlAction | all | -
-#   Activate
-#   SetEnabled(bool)
-#   SetValue(i32)
-#   Step(StepDirection)
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::controls::ControlChange | all | -
-#   Activated
-#   Checked(bool)
-#   Enabled(bool)
-#   Expanded(bool)
-#   LinkRequested
-#   Selected{previous:Option<ControlId>}
-#   Unchanged
-#   Value(i32)
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::controls::ControlError | all | -
-#   Disabled{control:ControlId}
-#   Duplicate{control:ControlId}
-#   InvalidRange{control:ControlId}
-#   InvalidValue{control:ControlId,value:i32}
-#   RadioConflict{group:RadioGroup,selected:ControlId}
-#   Unknown{control:ControlId}
-#   UnsupportedAction{control:ControlId}
-#   impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
-# @ pixelui::controls::ControlId | all | -
-#   impl Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd
-# @ pixelui::controls::ControlKind | all | -
-#   Button(ButtonStyle)
-#   Check{checked:bool}
-#   Disclosure{expanded:bool}
-#   Link — Emits LinkRequested; never opens a URL or runs a command itself.
-#   Radio{group:RadioGroup,selected:bool}
-#   Segment{group:RadioGroup,selected:bool} — A radio group member styled as a segment. The caller arranges contiguous nodes.
-#   Slider(SteppedValue)
-#   Stepper(SteppedValue)
-#   Tab{group:RadioGroup,selected:bool}
-#   Toggle{checked:bool}
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::controls::ControlSpec | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::controls::Controls | all | -
-#   fn apply(&mut self,control:ControlId,action:ControlAction)->Result<ControlChange,ControlError>
-#   fn choice(&self,group:RadioGroup)->Option<ControlId> — The selected control in this registry-local group, if any.
-#   fn clear_choice(&mut self,group:RadioGroup)->Option<ControlId> — Clears the current choice, without activating any member of the group.
-#   fn insert(&mut self,control:ControlId,spec:ControlSpec)->Result<(),ControlError>
-#   fn state(&self,control:ControlId)->Option<ControlSpec>
-#   impl Default
-# @ pixelui::controls::RadioGroup | all | -
-#   impl Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd
-# @ pixelui::controls::StepDirection | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::controls::SteppedValue | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::damage | all | -
-#   struct DamageJournal{private fields}
-#   struct FramePlan<'a>{private fields}
-# @ pixelui::damage::DamageJournal | all | -
-#   fn invalidate(&mut self)
-#   fn plan(&mut self,extent:ExtentPx,buffer_age:u8,change:Option<RectPx>)->Result<FramePlan<'_>,RasterError>
-#   impl Default
-# @ pixelui::damage::FramePlan | all | -
-#   fn confirm(self)
-#   fn repaint(&self)->Option<RectPx> — None means no pixel writes are required. The caller can still resubmit the buffer.
-# @ pixelui::desktop | all | -
-#   enum SceneAppError
-#   fn run_scene_windows(windows:Vec<SceneWindow>)->Result<(),SceneAppError>
-#   struct SceneWindow{options:WindowOptions,scene:Scene,layout:Option<MeasuredLayout>,background:Rgb} — Owns one retained scene. Window dimensions are logical; arranged scene bounds are physical.
-# @ pixelui::desktop | all | desktop-services
-#   enum DesktopError
-#   enum DesktopEvent
-#   enum FileChoice
-#   enum FileDialog
-#   enum FileEvent
-#   fn run_desktop_windows(windows:Vec<WidgetWindow>,on_event:impl FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>+'static)->Result<(),SceneAppError>
-#   struct Capabilities{text_clipboard:bool,file_drop:bool}
-#   struct DesktopAccess<'a>{private fields}
-#   struct DialogId(u32)
-# @ pixelui::desktop | all | widgets
-#   fn run_interactive_windows(windows:Vec<WidgetWindow>,on_event:impl FnMut(WidgetMessage,&mut Scene,&mut Widgets)->Result<(),WidgetError>+'static)->Result<(),SceneAppError>
-#   fn run_widget_windows(windows:Vec<WidgetWindow>,on_event:impl FnMut(WidgetEvent)+'static)->Result<(),SceneAppError>
-#   struct WidgetWindow{view:SceneWindow,widgets:Widgets}
-# @ pixelui::desktop | all | perf-tools | diagnostic
-#   mod pan_v1 — Versioned performance fixture; compiled only for the separate diagnostic example.
-# @ pixelui::desktop | linux | linux-native-shell-experiment | diagnostic
-#   struct NativeWidgetFrame{private fields}
-# @ pixelui::desktop | linux | linux-native-shell-experiment+desktop-services | diagnostic
-#   fn native_portal_file_uri(uri:&[u8])->Option<PathBuf>
-#   fn native_x11_drop_paths(payload:&[u8])->Vec<PathBuf>
-#   mod wayland_queue
-#   struct NativeDesktopHost{private fields}
-#   struct NativeInitialFrames(private)
-#   struct NativeWaylandSurface{private fields}
-#   struct NativeWaylandTransfer{private fields}
-#   struct NativeX11SystemClipboard(private)
-# @ pixelui::desktop | macos | macos-native-shell-experiment | diagnostic
-#   struct NativeDesktopHost{private fields}
-#   struct NativeInitialFrames(private)
-#   struct NativeWidgetFrame{private fields}
-# @ pixelui::desktop::Capabilities | all | desktop-services
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::desktop::DesktopAccess | all | desktop-services
-#   fn capabilities(&self)->Capabilities
-#   fn open_window(&mut self,window:WidgetWindow,on_event:impl FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>+'static)->Result<(),DesktopError>
-#   fn request_file(&mut self,id:DialogId,request:FileDialog)->Result<(),DesktopError>
-#   impl TextClipboard {type Error=DesktopError}
-# @ pixelui::desktop::DesktopError | all | desktop-services
-#   ClipboardLimit{max_bytes:usize}
-#   ClipboardTransfer
-#   ClipboardUnavailable
-#   DialogPending
-#   InvalidClipboardText
-#   InvalidDialogOptions
-#   InvalidWindowSize
-#   UnsupportedClipboard
-#   Widget(WidgetError)
-#   WindowPending
-#   impl Debug, Display, From<WidgetError>, std::error::Error
-# @ pixelui::desktop::DesktopEvent | all | desktop-services
-#   DialogComplete{id:DialogId,choice:FileChoice}
-#   File(FileEvent)
-#   Widget(WidgetMessage)
-#   impl Clone, Debug, Eq, PartialEq
-# @ pixelui::desktop::DialogId | all | desktop-services
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::desktop::FileChoice | all | desktop-services
-#   NoSelection — No path was selected. The platform picker does not distinguish cancellation from service failure.
-#   Selected(PathBuf)
-#   impl Clone, Debug, Eq, PartialEq
-# @ pixelui::desktop::FileDialog | all | desktop-services
-#   Open{title:String}
-#   Save{title:String,suggested_name:String}
-#   impl Clone, Debug, Eq, PartialEq
-# @ pixelui::desktop::FileEvent | all | desktop-services
-#   Dropped(PathBuf)
-#   HoverEnded
-#   Hovered(PathBuf)
-#   impl Clone, Debug, Eq, PartialEq
-# @ pixelui::desktop::NativeDesktopHost | linux | linux-native-shell-experiment+desktop-services | diagnostic
-#   fn choose_file(request:FileDialog,parent:&impl raw_window_handle::HasWindowHandle+raw_window_handle::HasDisplayHandle)->FileChoice — The shell retains the parent through the synchronous native chooser.
-#   fn dispatch_wayland(&mut self,frame:&mut NativeWidgetFrame,file:Option<FileEvent>,selection:Option<&mut dyn TextClipboard<Error=DesktopError>>,choose:impl FnOnce(FileDialog)->(FileChoice,bool))->Result<Option<Box<NativeWidgetFrame>>,SceneAppError>
-#   fn dispatch_x11(&mut self,frame:&mut NativeWidgetFrame,file:Option<FileEvent>,clipboard:&mut dyn TextClipboard<Error=DesktopError>,choose:impl FnOnce(FileDialog)->(FileChoice,bool))->Result<Option<Box<NativeWidgetFrame>>,SceneAppError>
-#   fn initial_windows(windows:Vec<WidgetWindow>,handler:Box<dyn FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>>)->Result<(Self,NativeInitialFrames),SceneAppError>
-#   fn open(window:WidgetWindow,handler:impl FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>+'static)->Result<Box<NativeWidgetFrame>,SceneAppError>
-#   impl Default
-# @ pixelui::desktop::NativeDesktopHost | macos | macos-native-shell-experiment | diagnostic
-#   fn appkit_windows(windows:Vec<WidgetWindow>,handler:Box<dyn FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>>)->Result<(Self,impl ExactSizeIterator<Item=Box<NativeWidgetFrame>>),SceneAppError>
-#   fn complete_appkit(&mut self,frame:&mut NativeWidgetFrame,id:DialogId,choice:FileChoice,clipboard:&mut dyn TextClipboard<Error=DesktopError>)->Result<Option<Box<NativeWidgetFrame>>,SceneAppError>
-#   fn dispatch_appkit(&mut self,frame:&mut NativeWidgetFrame,file:Option<FileEvent>,clipboard:&mut dyn TextClipboard<Error=DesktopError>)->Result<AppKitOutcome,SceneAppError>
-#   fn initial_windows(windows:Vec<WidgetWindow>,handler:Box<dyn FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>>)->Result<(Self,NativeInitialFrames),SceneAppError>
-#   fn open(window:WidgetWindow,handler:impl FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>+'static)->Result<Box<NativeWidgetFrame>,SceneAppError>
-#   impl Default
-# @ pixelui::desktop::NativeInitialFrames | linux | linux-native-shell-experiment+desktop-services | diagnostic
-#   impl ExactSizeIterator, Iterator {type Item=Box<NativeWidgetFrame>}
-# @ pixelui::desktop::NativeInitialFrames | macos | macos-native-shell-experiment | diagnostic
-#   impl ExactSizeIterator, Iterator {type Item=Box<NativeWidgetFrame>}
-# @ pixelui::desktop::NativeWaylandSurface | linux | linux-native-shell-experiment+desktop-services | diagnostic
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::desktop::NativeWaylandTransfer | linux | linux-native-shell-experiment+desktop-services | diagnostic
-#   fn bind(connection:&wayland_client::conn::Connection)->Option<Self>
-#   fn bind_with_globals<D>(connection:&wayland_client::conn::Connection,globals:&wayland_client::globals::GlobalList,queue:&wayland_client::event_queue::QueueHandle<D>)->Option<Self> where D:wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager,smithay_client_toolkit::globals::GlobalData>+wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_seat::WlSeat,u32>+wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice,u32>+'static — Bind data-device events on the private runner's own ordered queue.
-#   fn clipboard<'a,D>(self:&'a mut Self,key:NativeWaylandSurface,queue:&'a wayland_client::event_queue::QueueHandle<D>)->impl TextClipboard<Error=DesktopError>+'a where D:wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_source::WlDataSource,smithay_client_toolkit::data_device_manager::data_source::DataSourceData>+wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_callback::WlCallback,wayland_backend::sys::client::ObjectId>+'static
-#   fn pump(&mut self)->Result<(),DesktopError>
-#   fn record_input(&mut self,seat:u32,surface:Option<NativeWaylandSurface>,serial:Option<u32>,keyboard:bool)
-#   fn register(&mut self,surface:&wayland_client::protocol::wl_surface::WlSurface)->Option<NativeWaylandSurface>
-#   fn registry_event<D>(&mut self,registry:&wayland_client::protocol::wl_registry::WlRegistry,event:wl_registry::Event,queue:&wayland_client::event_queue::QueueHandle<D>) where D:wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_seat::WlSeat,u32>+wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice,u32>+'static
-#   fn supports(&self,key:NativeWaylandSurface)->bool
-#   fn take_drops(&mut self)->Vec<PendingFileDrop>
-#   fn unregister(&mut self,key:NativeWaylandSurface)
-#   impl wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_callback::WlCallback,wayland_backend::sys::client::ObjectId,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice,u32,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager,smithay_client_toolkit::globals::GlobalData,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_offer::WlDataOffer,OfferData,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_source::WlDataSource,smithay_client_toolkit::data_device_manager::data_source::DataSourceData,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_seat::WlSeat,u32,D>
-# @ pixelui::desktop::NativeWidgetFrame | linux | linux-native-shell-experiment | diagnostic
-#   fn cancel_preedit(&mut self)->bool
-#   fn candidate_anchor(&mut self)->Option<(RectPx,f64)> — Physical content bounds plus the device scale; the shell converts to protocol units.
-#   fn commit(&mut self,value:&str)->bool
-#   fn commit_surrounding(&mut self,node:NodeId,value:&str,range:VersionedRange)->Result<bool,TextError> — One native delete/commit transaction against the advertised revision.
-#   fn edit(&mut self,edit:Edit<'_>)->Result<bool,WidgetError>
-#   fn editor(&self)->Option<&TextEditor>
-#   fn ime_surrounding(&self,max_bytes:usize)->Option<SurroundingText<'_>>
-#   fn input(&mut self,input:Input,extend_selection:bool)->Result<(),SceneAppError>
-#   fn local_text_command(&mut self,command:Shortcut)->bool
-#   fn local_text_line_edge(&mut self,end:bool,extend:bool)
-#   fn local_text_navigation(&mut self,key:Key,extend:bool,repeat:bool)->bool — Plain local editing keys are separate from an IME commit or widget shortcut.
-#   fn new(window:WidgetWindow)->Result<Self,SceneAppError>
-#   fn options(&self)->&WindowOptions
-#   fn preedit(&mut self,value:&str,cursor:Option<(usize,usize)>)
-#   fn private_text_focus(&self)->bool
-#   fn resize(&mut self,extent:ExtentPx,scale:f64)->Result<(),SceneAppError>
-#   fn submit(&mut self,expose:Option<RectPx>,send:impl FnOnce(ExtentPx,&[u32],RectPx)->Result<(),Box<dyn std::error::Error>>)->Result<(),SceneAppError>
-#   fn text_node(&self)->Option<NodeId>
-#   fn tick(&mut self,now:Instant,visible:bool)->(Option<Instant>,bool) — Advance due presentation-only widget state without forcing idle frames.
-#   fn type_character(&mut self,ch:char)->bool
-# @ pixelui::desktop::NativeWidgetFrame | linux | linux-native-shell-experiment+accessibility+desktop-services | diagnostic
-#   fn accessibility_action(&mut self,request:accesskit::ActionRequest)
-#   fn accessibility_changed(&self)->bool
-#   fn accessibility_focused(&self)->bool
-#   fn accessibility_tree(&mut self)->Option<accesskit::TreeUpdate>
-# @ pixelui::desktop::NativeWidgetFrame | linux | linux-native-shell-experiment+desktop-services | diagnostic
-#   fn has_pending_desktop_event(&self)->bool — Used by a native driver to drain one event before applying the next input.
-# @ pixelui::desktop::NativeWidgetFrame | macos | macos-native-shell-experiment | diagnostic
-#   fn accessibility_action(&mut self,request:accesskit::ActionRequest)
-#   fn accessibility_tree(&mut self)->Option<accesskit::TreeUpdate>
-#   fn appkit_cancel(&mut self)->bool — Cancel even an active native transaction whose current mark is empty.
-#   fn appkit_editor_key(&mut self,key:Key,extend:bool,repeat:bool)->bool
-#   fn appkit_first_rect(&mut self,requested:Option<Utf16Range>)->Option<(RectPx,f64,Option<Utf16Range>)>
-#   fn appkit_index_at(&mut self,point:PointPx)->Option<usize>
-#   fn appkit_insert(&mut self,value:&str,replacement:Option<Utf16Range>)->Result<bool,TextError>
-#   fn appkit_mark(&mut self,value:&str,selected:Option<Utf16Range>,replacement:Option<Utf16Range>)->Result<bool,TextError>
-#   fn appkit_snapshot(&self)->Option<Snapshot>
-#   fn appkit_substring(&self,proposed:Utf16Range)->Option<(String,Utf16Range)>
-#   fn appkit_text_epoch(&self)->Option<u64> — An editor's native context expires on focus loss, even if a callback batch returns to it.
-#   fn appkit_unmark(&mut self)->Result<bool,TextError>
-#   fn candidate_anchor(&mut self)->Option<(RectPx,f64)> — Physical content bounds plus the device scale; the shell converts to protocol units.
-#   fn commit(&mut self,value:&str)->bool
-#   fn edit(&mut self,edit:Edit<'_>)->Result<bool,WidgetError>
-#   fn editor(&self)->Option<&TextEditor>
-#   fn input(&mut self,input:Input,extend_selection:bool)->Result<(),SceneAppError>
-#   fn local_text_line_edge(&mut self,end:bool,extend:bool)
-#   fn needs_redraw(&self)->bool
-#   fn new(window:WidgetWindow)->Result<Self,SceneAppError>
-#   fn options(&self)->&WindowOptions
-#   fn preedit(&mut self,value:&str,cursor:Option<(usize,usize)>)
-#   fn resize(&mut self,extent:ExtentPx,scale:f64)->Result<(),SceneAppError>
-#   fn submit(&mut self,expose:Option<RectPx>,send:impl FnOnce(ExtentPx,&[u32],RectPx)->Result<(),Box<dyn std::error::Error>>)->Result<(),SceneAppError>
-#   fn text_node(&self)->Option<NodeId>
-#   fn tick(&mut self,now:Instant,visible:bool)->(Option<Instant>,bool) — Advance due presentation-only widget state without forcing idle frames.
-#   fn type_character(&mut self,ch:char)->bool
-# @ pixelui::desktop::NativeX11SystemClipboard | linux | linux-native-shell-experiment+desktop-services | diagnostic
-#   impl Default, TextClipboard {type Error=DesktopError}
-# @ pixelui::desktop::SceneAppError | all | -
-#   EventLoop(Box<dyn std::error::Error>)
-#   FrameAllocation
-#   Layout(LayoutError)
-#   NoWindows
-#   OpenWindow(Box<dyn std::error::Error>)
-#   Raster(RasterError)
-#   Scene(SceneError)
-#   Surface(Box<dyn std::error::Error>)
-#   WindowSizeZero{index:usize}
-#   impl Debug, Display, std::error::Error
-# @ pixelui::desktop::SceneAppError | all | desktop-services
-#   Desktop(DesktopError)
-# @ pixelui::desktop::SceneAppError | all | perf-tools
-#   Benchmark(String)
-# @ pixelui::desktop::SceneAppError | all | widgets
-#   Widget(WidgetError)
-# @ pixelui::desktop::WidgetWindow | all | widgets
-#   fn validate(&self)->Result<(),WidgetError>
-# @ pixelui::desktop::pan_v1 | all | perf-tools | diagnostic
-#   enum Size {Hd,Uhd}
-#   enum Work {Verify,Measure,Idle,PassiveIdle,PassiveMeasure}
-#   fn run(size:Size,work:Work)->Result<(),SceneAppError> — Diagnostic entry point. Normal example/binary entry points never call it.
-#   fn verify_offscreen(size:Size)->Result<(),SceneAppError> — Software diagnostic only. Uses the normal retained path, not a display or a presenter.
-#   fn write_fixture(path:&Path)->Result<()>
-# @ pixelui::desktop::pan_v1::Size | all | perf-tools | diagnostic
-#   impl Clone, Copy
-# @ pixelui::desktop::pan_v1::Work | all | perf-tools | diagnostic
-#   impl Clone, Copy
-# @ pixelui::desktop::wayland_queue | linux | linux-native-shell-experiment+desktop-services | diagnostic
-#   re-export DataSourceData = smithay_client_toolkit::data_device_manager::data_source::DataSourceData
-#   re-export GlobalData = smithay_client_toolkit::globals::GlobalData
-#   struct OfferData(private)
-#   trait TransferHost:Sized+'static
-# @ pixelui::desktop::wayland_queue::OfferData | linux | linux-native-shell-experiment+desktop-services | diagnostic
-#   impl Clone, Default
-# @ pixelui::desktop::wayland_queue::TransferHost | linux | linux-native-shell-experiment+desktop-services | diagnostic
-#   fn enqueue_transfer(&mut self,event:impl FnOnce(&mut NativeWaylandTransfer)+'static)
-# @ pixelui::input | all | -
-#   enum Input — Normalized non-text events for one window. Native IME and text are not synthetic keys.
-#   enum Key
-#   enum Phase {Pressed,Released}
-#   enum PointerButton {Primary,Secondary,Middle}
-#   struct InputState{private fields}
-#   struct Routing{target:Option<NodeId>,focus:Option<NodeId>,focus_changed:bool,released_capture:Option<NodeId>}
-#   struct Shortcut{private fields} — A window-local Command (macOS) or Ctrl (other desktops) plus an ASCII letter.
-# @ pixelui::input::Input | all | -
-#   Key{key:Key,phase:Phase}
-#   PointerButton{button:PointerButton,phase:Phase}
-#   PointerLeft
-#   PointerMoved{position:PointPx}
-#   Scroll{delta_x_px:i32,delta_y_px:i32} — Positive values scroll toward the right/bottom; units are physical pixels.
-#   WindowFocused{focused:bool}
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::input::InputState | all | -
-#   fn apply(&mut self,scene:&mut Scene,input:Input)->Routing
-#   impl Default
-# @ pixelui::input::Key | all | -
-#   Backspace
-#   Command(Shortcut)
-#   Context
-#   Delete
-#   Down
-#   Enter
-#   Escape
-#   Help
-#   Left
-#   Right
-#   Space
-#   Tab(FocusDirection)
-#   Up
-#   ZoomIn
-#   ZoomOut
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::input::Phase | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::input::PointerButton | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::input::Routing | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::input::Shortcut | all | -
-#   fn new(letter:char,shift:bool)->Option<Self>
-#   impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
-# @ pixelui::layout | all | -
-#   enum LayoutError
-#   enum LayoutNode<'a>
-#   enum StripAxis {Horizontal,Vertical}
-#   struct LogicalRect{left:u32,top:u32,right:u32,bottom:u32} — Half-open logical coordinates relative to the window's content origin.
-#   struct LogicalSize{width:u32,height:u32}
-#   struct MeasuredLayout{private fields} — The measurement is independent of window size and is reusable on resize/scale changes.
-#   struct Placement{node:NodeId,bounds:RectPx}
-#   struct Scale(private)
-#   struct SplitPosition(private)
-# @ pixelui::layout::LayoutError | all | -
-#   DuplicateNode{node:NodeId}
-#   GeometryOverflow
-#   InvalidScale
-#   InvalidSplitDivider
-#   InvalidSplitShare
-#   InvalidStretchChild{index:usize,children:usize}
-#   InvertedRect
-#   SharedSplitPosition
-#   TooDeep
-#   ZeroGridColumns
-#   impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
-# @ pixelui::layout::LayoutNode | all | -
-#   Column{children:&'a [Self],gap:u32}
-#   Flow{children:&'a [Self],column_gap:u32,row_gap:u32}
-#   Grid{children:&'a [Self],columns:u32,gap:u32} — Children fill tracks row-first; one gap size is used on both axes.
-#   Layer{children:&'a [Self]}
-#   Leaf{node:NodeId,preferred:LogicalSize}
-#   Row{children:&'a [Self],gap:u32}
-#   Split{axis:StripAxis,children:&'a [Self;3],position:&'a SplitPosition,minimum:[u32;2]}
-#   Strip{axis:StripAxis,children:&'a [Self],gap:u32,stretch_child:usize}
-# @ pixelui::layout::LogicalRect | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::layout::LogicalSize | all | -
-#   impl Clone, Copy, Debug, Default, Eq, PartialEq
-# @ pixelui::layout::MeasuredLayout | all | -
-#   fn arrange(&self,viewport:LogicalSize,scale:Scale)->Result<Vec<Placement>,LayoutError>
-#   fn measure(root:&LayoutNode<'_>)->Result<Self,LayoutError>
-#   fn needs_arrangement(&self)->bool — Whether a shared split position changed since the last successful arrangement.
-#   fn preferred(&self)->LogicalSize
-# @ pixelui::layout::Placement | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::layout::Scale | all | -
-#   fn logical_size(self,extent:ExtentPx)->Result<LogicalSize,LayoutError>
-#   fn new(factor:f64)->Result<Self,LayoutError>
-#   fn pixel_rect(self,rect:LogicalRect)->Result<RectPx,LayoutError> — Rounds each absolute edge, not each width. Adjacent rects share a pixel edge.
-#   impl Clone, Copy, Debug, PartialEq
-# @ pixelui::layout::SplitPosition | all | -
-#   fn basis_points(&self)->u16
-#   fn new(leading_basis_points:u16)->Result<Self,LayoutError>
-#   fn set_basis_points(&self,leading_basis_points:u16)->Result<bool,LayoutError> — Changes the requested ratio. A window host must request layout after a change.
-#   impl Clone, Debug
-# @ pixelui::layout::StripAxis | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::raster | all | -
-#   enum RasterError
-#   struct Canvas<'a>{private fields} — Borrowed raster target. Drawing clips to its actual extent; row padding is not touched.
-#   struct ExtentPx{width:u32,height:u32}
-#   struct Pixel(private) — One premultiplied RGBA8 pixel. Raw fields are private to preserve alpha invariants.
-#   struct Pixmap<'a>{private fields} — Borrowed pixel source. stride is in pixels, not bytes.
-#   struct Rgb{red:u8,green:u8,blue:u8}
-#   struct SliceInsetsPx{left:u32,top:u32,right:u32,bottom:u32} — Physical border thickness in source texels; the center must be at least one texel on each axis.
-# @ pixelui::raster::Canvas | all | -
-#   fn blit_nearest(&mut self,source:&Pixmap<'_>,destination:RectPx,clip:RectPx)
-#   fn blit_nine_slice(&mut self,source:&Pixmap<'_>,destination:RectPx,insets:SliceInsetsPx,clip:RectPx)->Result<(),RasterError>
-#   fn clear(&mut self,area:RectPx) — Replaces the area with transparent black; does not blend.
-#   fn fill(&mut self,area:RectPx,color:Rgba) — Source-over fill using a straight-alpha color.
-#   fn new(pixels:&'a mut [Pixel],extent:ExtentPx,stride:usize)->Result<Self,RasterError>
-#   fn write_xrgb(&self,area:RectPx,background:Rgb,pixels:&mut [u32],stride:usize)->Result<(),RasterError>
-# @ pixelui::raster::ExtentPx | all | -
-#   fn bounds(self)->Result<RectPx,RasterError>
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::raster::Pixel | all | -
-#   const TRANSPARENT:Self=_
-#   fn from_straight(color:Rgba)->Self
-#   fn rgba(self)->[u8;4] — Returns premultiplied red, green, blue, alpha.
-#   impl Clone, Copy, Debug, Default, Eq, PartialEq
-# @ pixelui::raster::Pixmap | all | -
-#   fn new(pixels:&'a [Pixel],extent:ExtentPx,stride:usize)->Result<Self,RasterError>
-# @ pixelui::raster::RasterError | all | -
-#   ExtentTooLarge
-#   InvalidInsets{extent:ExtentPx,insets:SliceInsetsPx}
-#   PixelCountOverflow
-#   SliceTooShort{minimum:usize,actual:usize}
-#   StrideTooSmall{minimum:usize,actual:usize}
-#   impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
-# @ pixelui::raster::Rgb | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::raster::SliceInsetsPx | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::scene | all | -
-#   enum FocusDirection {Forward,Backward}
-#   enum SceneError
-#   struct FillRect{node:NodeId,layout_bounds:RectPx,bounds:RectPx,color:Rgba} — An ordered rectangle fill, preclipped to the viewport and the ancestor chain.
-#   struct NodeId(private) — A live node identity belongs to exactly one scene; removed identities never recur.
-#   struct NodeSpec{parent:Option<NodeId>,bounds:RectPx,fill:Rgba,visible:bool,hit_testable:bool,focusable:bool} — Already arranged node. Child bounds are window-local, not parent-relative.
-#   struct PointPx{x:i32,y:i32}
-#   struct RectPx{left:i32,top:i32,right:i32,bottom:i32} — Window-local, physical pixel edges. Right and bottom are exclusive.
-#   struct Rgba{red:u8,green:u8,blue:u8,alpha:u8} — Straight-alpha sRGB color, not a platform buffer word.
-#   struct Scene{private fields}
-# @ pixelui::scene::FillRect | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::scene::FocusDirection | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::scene::NodeId | all | -
-#   impl Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd
-# @ pixelui::scene::NodeSpec | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::scene::PointPx | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::scene::RectPx | all | -
-#   fn contains(self,point:PointPx)->bool
-#   fn intersect(self,other:Self)->Option<Self> — The shared pixels, or None if the rectangles touch only at an edge or either rectangle has no area.
-#   fn union(self,other:Self)->Self
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::scene::Rgba | all | -
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::scene::Scene | all | -
-#   fn capture_owner(&self)->Option<NodeId>
-#   fn contains_node(&self,id:NodeId)->bool
-#   fn focus(&self)->Option<NodeId>
-#   fn hit_test(&mut self,point:PointPx)->Option<NodeId> — The last painted hit-testable node whose clipped area contains the point.
-#   fn insert(&mut self,spec:NodeSpec)->Result<NodeId,SceneError>
-#   fn new(viewport:RectPx)->Result<Self,SceneError>
-#   fn paint_commands(&mut self)->impl ExactSizeIterator<Item=&FillRect> — Returns the stable back-to-front paint sequence, rebuilt only after mutation.
-#   fn pointer_target(&mut self,point:PointPx)->Option<NodeId> — Uses explicit pointer capture if present, including outside the viewport.
-#   fn remove(&mut self,id:NodeId)->Result<(),SceneError> — Removes this node and its entire subtree.
-#   fn set_bounds(&mut self,id:NodeId,bounds:RectPx)->Result<(),SceneError> — Moving a parent changes its clip; it does not translate window-local children.
-#   fn set_capture(&mut self,target:Option<NodeId>)->Result<(),SceneError>
-#   fn set_focus(&mut self,target:Option<NodeId>)->Result<(),SceneError>
-#   fn set_modal(&mut self,target:Option<NodeId>)->Result<(),SceneError>
-#   fn set_viewport(&mut self,viewport:RectPx)->Result<(),SceneError>
-#   fn set_visible(&mut self,id:NodeId,visible:bool)->Result<(),SceneError> — Hiding a node hides its subtree and revokes its input ownership.
-#   fn step_focus(&mut self,direction:FocusDirection)->Option<NodeId> — Steps through visible focusable nodes in paint order (or reverse), wrapping once.
-#   fn take_damage(&mut self)->Option<RectPx>
-# @ pixelui::scene::SceneError | all | -
-#   IdsExhausted
-#   InvertedRect{rect:RectPx}
-#   NotCapturable{node:NodeId}
-#   NotFocusable{node:NodeId}
-#   NotModalRoot{node:NodeId}
-#   UnknownNode{node:NodeId}
-#   impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
-# @ pixelui::text | all | appkit-client
-#   mod appkit — Pure UTF-16 translation for an AppKit text client. No Cocoa types or OS state.
-# @ pixelui::text | all | text-edit
-#   enum ClipboardAction {Copy,Cut,Paste}
-#   enum ClipboardError<E>
-#   enum Direction {Backward,Forward}
-#   enum Edit<'a>
-#   enum TextError
-#   enum TextMode {SingleLine,MultiLine}
-#   fn bytes_to_utf16(text:&str,range:ByteRange)->Result<Utf16Range,TextError>
-#   fn utf16_to_bytes(text:&str,range:Utf16Range)->Result<ByteRange,TextError> — Converts a native range without rounding through a surrogate pair.
-#   struct ByteRange{start:usize,end:usize}
-#   struct ImeSession(private)
-#   struct Revision{private fields}
-#   struct Selection{anchor:usize,caret:usize}
-#   struct SurroundingText<'a>{text:&'a str,base:usize,selection:ByteRange,revision:Revision} — Selection uses byte offsets relative to text. base maps that window into the document.
-#   struct TextDisplay<'a>{before:&'a str,marked:&'a str,after:&'a str,caret:Option<usize>,selection:ByteRange}
-#   struct TextEditor{private fields}
-#   struct TextOptions{mode:TextMode,max_document_bytes:usize,max_preedit_bytes:usize,undo_entries:usize,undo_bytes:usize,allow_context:bool}
-#   struct Utf16Range{location:usize,length:usize}
-#   struct VersionedRange{revision:Revision,range:ByteRange}
-#   trait TextClipboard — Desktop services implement this boundary. The editor does not access the OS globally.
-# @ pixelui::text::ByteRange | all | text-edit
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::text::ClipboardAction | all | text-edit
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::text::ClipboardError | all | text-edit
-#   Editor(TextError)
-#   Service(E)
-#   impl Debug, Display, Eq, PartialEq, std::error::Error
-# @ pixelui::text::Direction | all | text-edit
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::text::Edit | all | text-edit
-#   Delete(Direction)
-#   Insert(&'a str)
-#   Move{direction:Direction,extend:bool}
-#   Redo
-#   ReplaceAll(&'a str)
-#   Select(Selection)
-#   Undo
-# @ pixelui::text::ImeSession | all | text-edit
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::text::Revision | all | text-edit
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::text::Selection | all | text-edit
-#   fn range(self)->ByteRange
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::text::TextClipboard | all | text-edit
-#   fn read_text(&mut self)->Result<Option<String>,Self::Error>
-#   fn write_text(&mut self,text:&str)->Result<(),Self::Error>
-#   type Error
-# @ pixelui::text::TextEditor | all | text-edit
-#   fn apply(&mut self,edit:Edit<'_>)->Result<bool,TextError>
-#   fn begin_ime(&mut self)->Result<ImeSession,TextError> — Starts a native composition scope. Foreign and superseded tokens are rejected.
-#   fn cancel_ime(&mut self,session:ImeSession)->Result<(),TextError>
-#   fn clipboard<C:TextClipboard>(&mut self,action:ClipboardAction,clipboard:&mut C)->Result<bool,ClipboardError<C::Error>>
-#   fn commit_ime(&mut self,session:ImeSession,text:&str,replacement:Option<VersionedRange>)->Result<bool,TextError> — Commits once as a single undo unit. An explicit replacement is document-relative.
-#   fn context(&self,session:ImeSession,max_bytes:usize)->Result<SurroundingText<'_>,TextError>
-#   fn display(&self)->TextDisplay<'_>
-#   fn is_composing(&self)->bool
-#   fn mode(&self)->TextMode
-#   fn new(options:TextOptions,text:String)->Result<Self,TextError>
-#   fn preedit(&mut self,session:ImeSession,marked:&str,selection:Option<ByteRange>,replacement:Option<VersionedRange>)->Result<(),TextError> — selection uses UTF-8 offsets within marked, not the document. None hides the caret.
-#   fn revision(&self)->Revision — Identifies the current committed text and selection in this document.
-#   fn selection(&self)->Selection
-#   fn text(&self)->&str
-# @ pixelui::text::TextError | all | text-edit
-#   CompositionActive
-#   ContextUnavailable
-#   CounterExhausted
-#   InvalidByteRange{range:ByteRange}
-#   InvalidCharacter
-#   InvalidUtf16Range{range:Utf16Range}
-#   LimitExceeded{maximum:usize}
-#   NotGraphemeBoundary{index:usize}
-#   StaleRevision
-#   StaleSession
-#   impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
-# @ pixelui::text::TextMode | all | text-edit
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::text::TextOptions | all | text-edit
-#   impl Clone, Copy, Debug, Default, Eq, PartialEq
-# @ pixelui::text::Utf16Range | all | text-edit
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::text::VersionedRange | all | text-edit
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::text::appkit | all | appkit-client
-#   struct Client{private fields}
-#   struct Snapshot{text:String,selected:Utf16Range,marked:Option<Utf16Range>,caret_byte:Option<usize>} — AppKit queries the projected document, including the provisional marked text.
-# @ pixelui::text::appkit::Client | all | appkit-client
-#   fn cancel(&mut self) — Discard the active mark without committing it.
-#   fn committed(&self)->&str
-#   fn edit(&mut self,edit:Edit<'_>)->Result<bool,TextError>
-#   fn insert(&mut self,text:&str,replace:Option<Utf16Range>)->Result<bool,TextError>
-#   fn new(editor:TextEditor)->Self — Takes ownership of the editor, including any existing IME transaction.
-#   fn set_marked(&mut self,text:&str,selected:Option<Utf16Range>,replace:Option<Utf16Range>)->Result<(),TextError>
-#   fn snapshot(&self)->Snapshot
-#   fn substring(&self,range:Utf16Range)->Result<(String,Utf16Range),TextError>
-#   fn unmark(&mut self)->Result<bool,TextError> — Commit the current marked text. An empty mark is canceled without editing.
-# @ pixelui::widgets | all | text-widgets
-#   struct TextField{private fields}
-# @ pixelui::widgets | all | widgets
-#   const MAX_LABEL_BYTES:usize=4096
-#   enum CivilError {DateOutOfRange,TimeOutOfRange}
-#   enum ColorChange
-#   enum ColorChannel {Red,Green,Blue,Alpha}
-#   enum ColorEdit
-#   enum DialogOutcome {Accepted,Cancelled,Dismissed}
-#   enum GroupKind {Form,Section,TabStrip,TabPage,Toolbar} — A retained group panel; child geometry and interaction come from ordinary scene nodes.
-#   enum LabelAlign
-#   enum LabelOverflow
-#   enum ListRowKind {Item,Section}
-#   enum ListSelectionMode
-#   enum OutlineAction
-#   enum OutlineChange
-#   enum OutlineError
-#   enum OutlineUpdateError
-#   enum OverlayKind {Dialog,Alert,Sheet,Popup,Menu}
-#   enum OverlayPlacement
-#   enum PageAction
-#   enum PageChange
-#   enum PageMode {Tabs,Stack}
-#   enum ScrollAxis {Horizontal,Vertical}
-#   enum SortDirection {Ascending,Descending}
-#   enum StatusKind {Info,Success,Warning,Error,Empty} — A static status classification, separate from its application-supplied text.
-#   enum TableError
-#   enum TableOrdering
-#   enum TableUpdateError
-#   enum TextRole — Semantic text roles. All sizes are relative to the theme's UI size.
-#   enum Weekday {Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday}
-#   enum Widget
-#   enum WidgetError
-#   enum WidgetMessage
-#   struct CivilDate{private fields}
-#   struct CivilMonth{private fields} — A Gregorian month independent of time zone. Years 1 through 9999 inclusive.
-#   struct CivilTime{private fields} — A 24-hour clock value with minute precision. No leap seconds or DST rules.
-#   struct ColorDraft{private fields} — A reusable straight RGBA color transaction; no hidden color-space conversion.
-#   struct ColumnKey(u32)
-#   struct ControlHandle{private fields}
-#   struct DropdownSpec{trigger:ControlId,menu:NodeId,group:RadioGroup,row_height:u16}
-#   struct GridItem{key:RowKey,label:String,swatch:Option<Rgba>}
-#   struct Image{private fields} — An owned, tightly packed premultiplied RGBA image.
-#   struct LabelFormat{layout:LabelLayout,icon:Option<LabelIcon>}
-#   struct LabelIcon{image:Image,side:u16} — A decorative image, scaled to fit a square of side logical pixels.
-#   struct LabelLayout{align:LabelAlign,overflow:LabelOverflow}
-#   struct ListRow{key:RowKey,label:String,kind:ListRowKind}
-#   struct List{private fields}
-#   struct OutlineItem{key:RowKey,parent:Option<RowKey>,label:String,expanded:bool}
-#   struct OutlineModel{private fields}
-#   struct OutlineRow<'a>{key:RowKey,depth:u32,label:&'a str,expanded:Option<bool>,selected:bool}
-#   struct OutlineView{private fields}
-#   struct PageDeck{private fields}
-#   struct PageId(u32)
-#   struct PageSpec{id:PageId,root:NodeId}
-#   struct PixelCanvas{private fields}
-#   struct Progress{completed:u32,total:u32} — A determinate progress value in application-defined units, with completed <= total.
-#   struct RowIndex(usize)
-#   struct RowKey(u64)
-#   struct ScrollArea{private fields}
-#   struct ScrollOffsetPx{x:u64,y:u64}
-#   struct ScrollPort{private fields}
-#   struct ScrollSizePx{viewport:ExtentPx,content_width:u64,content_height:u64} — A virtual content extent can exceed a native surface and the scene's signed bounds.
-#   struct ScrollThumbPx{start:u32,length:u32} — An axis-local, half-open thumb span within the caller's physical track length.
-#   struct ScrollView{private fields} — An independently usable vertical scroll model. Coordinates are physical pixels.
-#   struct Skin{private fields}
-#   struct Splitter{private fields}
-#   struct TableColumn{key:ColumnKey,label:String,width:u16,min_width:u16,max_width:u16}
-#   struct TableModel{private fields}
-#   struct TableRow{key:RowKey,cells:Vec<String>}
-#   struct TableSort{column:ColumnKey,direction:SortDirection}
-#   struct TableView{private fields}
-#   struct Texel{x:u32,y:u32}
-#   struct Theme{workspace:Rgb,text:Rgba,muted_text:Rgba,surface:Rgba,pressed:Rgba,accent:Rgba,track:Rgba,disabled:Rgba,font_size:u16,padding:u16,pixel_text:bool}
-#   struct ToolbarItem{button:NodeId,overflow:NodeId,width:u16}
-#   struct ToolbarSpec{root:NodeId,more:NodeId,items:Vec<ToolbarItem>,more_width:u16,menu_width:u16,row_height:u16}
-#   struct VirtualGrid{private fields}
-#   struct WidgetEvent{node:NodeId,control:ControlId,change:ControlChange}
-#   struct Widgets{private fields}
-# @ pixelui::widgets::CivilDate | all | widgets
-#   const fn day(self)->u8
-#   const fn month(self)->CivilMonth
-#   fn new(month:CivilMonth,day:u8)->Result<Self,CivilError>
-#   fn with_month(self,month:CivilMonth)->Self — Move to another month, clamping the day (for example March 31 → February 28).
-#   impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
-# @ pixelui::widgets::CivilError | all | widgets
-#   impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
-# @ pixelui::widgets::CivilMonth | all | widgets
-#   const fn month(self)->u8
-#   const fn year(self)->u16
-#   fn cells(self,week_start:Weekday)->[Option<CivilDate>;42] — Six rows, seven columns, in the caller's weekday order. Empty cells are None.
-#   fn checked_add_months(self,delta:i32)->Option<Self>
-#   fn days(self)->u8
-#   fn new(year:u16,month:u8)->Result<Self,CivilError>
-#   impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
-# @ pixelui::widgets::CivilTime | all | widgets
-#   const fn hour(self)->u8
-#   const fn minute(self)->u8
-#   fn add_minutes(self,delta:i32)->(i32,Self) — Shift the clock and return the signed number of days crossed separately.
-#   fn new(hour:u8,minute:u8)->Result<Self,CivilError>
-#   impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
-# @ pixelui::widgets::ColorChange | all | widgets
-#   Cancelled(Rgba)
-#   Committed(Rgba)
-#   Preview(Rgba)
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::ColorChannel | all | widgets
-#   const fn value(self,color:Rgba)->u8
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::ColorDraft | all | widgets
-#   const fn new(color:Rgba)->Self
-#   fn apply(&mut self,edit:ColorEdit)->ColorChange
-# @ pixelui::widgets::ColorEdit | all | widgets
-#   Cancel
-#   Commit
-#   Pick(Rgba)
-#   SetChannel{channel:ColorChannel,value:u8}
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::ColumnKey | all | widgets
-#   impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
-# @ pixelui::widgets::ControlHandle | all | widgets
-#   impl Clone, Copy, Debug, Eq, Hash, PartialEq
-# @ pixelui::widgets::DialogOutcome | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::DropdownSpec | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::GridItem | all | widgets
-#   impl Debug, Eq, PartialEq
-# @ pixelui::widgets::GroupKind | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::Image | all | widgets
-#   fn new(extent:ExtentPx,pixels:Vec<Pixel>)->Result<Self,WidgetError>
-# @ pixelui::widgets::LabelAlign | all | widgets
-#   Center
-#   Left
-#   Right
-#   impl Clone, Copy, Debug, Default, Eq, PartialEq
-# @ pixelui::widgets::LabelFormat | all | widgets
-#   impl Default
-# @ pixelui::widgets::LabelLayout | all | widgets
-#   impl Clone, Copy, Debug, Default, Eq, PartialEq
-# @ pixelui::widgets::LabelOverflow | all | widgets
-#   Clip
-#   Ellipsis
-#   Wrap
-#   impl Clone, Copy, Debug, Default, Eq, PartialEq
-# @ pixelui::widgets::List | all | widgets
-#   fn from_rows(row_height_logical:u16,rows:Vec<ListRow>)->Result<Self,WidgetError> — Creates a sectioned list with declared stable keys and an initial display order.
-#   fn new(row_height_logical:u16,labels:Vec<String>)->Result<Self,WidgetError>
-#   fn with_ax_click_activation(self)->Self
-#   fn with_selection_mode(self,mode:ListSelectionMode)->Self
-# @ pixelui::widgets::ListRow | all | widgets
-#   fn item(key:RowKey,label:impl Into<String>)->Self
-#   fn section(key:RowKey,label:impl Into<String>)->Self
-#   impl Clone, Debug, Eq, PartialEq
-# @ pixelui::widgets::ListRowKind | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::ListSelectionMode | all | widgets
-#   Multiple
-#   Single
-#   impl Clone, Copy, Debug, Default, Eq, PartialEq
-# @ pixelui::widgets::OutlineAction | all | widgets
-#   Select(RowKey)
-#   SetExpanded{key:RowKey,expanded:bool}
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::OutlineChange | all | widgets
-#   Expanded{key:RowKey,expanded:bool,selection:Option<RowKey>}
-#   Selected(RowKey)
-#   Unchanged
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::OutlineError | all | widgets
-#   Cycle
-#   DuplicateKey(RowKey)
-#   HiddenKey(RowKey)
-#   InvalidLabel(RowKey)
-#   UnknownKey(RowKey)
-#   impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
-# @ pixelui::widgets::OutlineItem | all | widgets
-#   impl Debug, Eq, PartialEq
-# @ pixelui::widgets::OutlineModel | all | widgets
-#   const fn selected(&self)->Option<RowKey>
-#   fn apply(&mut self,action:OutlineAction)->Result<OutlineChange,OutlineError>
-#   fn new(items:Vec<OutlineItem>)->Result<Self,OutlineError> — Parent entries can appear anywhere in the input. Sibling order is insertion order.
-#   fn parent(&self,key:RowKey)->Option<RowKey>
-#   fn replace_items(&mut self,items:Vec<OutlineItem>)->Result<bool,OutlineError>
-#   fn visible_count(&self)->usize
-#   fn visible_index(&self,key:RowKey)->Option<usize>
-#   fn visible_rows(&self,display_range:Range<u64>)->impl ExactSizeIterator<Item=OutlineRow<'_>>
-# @ pixelui::widgets::OutlineRow | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::OutlineUpdateError | all | widgets
-#   Data(OutlineError)
-#   NotOutline{node:NodeId}
-#   UnknownNode{node:NodeId}
-#   impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
-# @ pixelui::widgets::OutlineView | all | widgets
-#   const fn model(&self)->&OutlineModel
-#   fn new(model:OutlineModel,row_height:u16)->Result<Self,WidgetError>
-# @ pixelui::widgets::OverlayKind | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::OverlayPlacement | all | widgets
-#   Anchor(NodeId) — Fit below the visible anchor or flip above; horizontally clamp to the viewport.
-#   Center
-#   Context(NodeId) — Anchor to a secondary click within this node, or to the focused node.
-#   Sheet — Attach a centered sheet to the top edge of this window's content.
-#   Side(NodeId) — Place a submenu to the side of its button, flipping at window edges.
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::PageAction | all | widgets
-#   Back
-#   Push(PageId)
-#   Select(PageId)
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::PageChange | all | widgets
-#   Shown{previous:PageId,current:PageId}
-#   Unchanged
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::PageDeck | all | widgets
-#   const fn active(&self)->PageId
-#   fn apply(&mut self,scene:&mut Scene,action:PageAction)->Result<PageChange,WidgetError>
-#   fn can_go_back(&self)->bool
-#   fn new(scene:&mut Scene,mode:PageMode,specs:&[PageSpec],initial:PageId)->Result<Self,WidgetError>
-# @ pixelui::widgets::PageId | all | widgets
-#   impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
-# @ pixelui::widgets::PageMode | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::PageSpec | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::PixelCanvas | all | widgets
-#   fn centered(image:Image,zoom:u8)->Result<Self,WidgetError>
-#   fn hit_texel(&self,viewport:RectPx,pointer:PointPx)->Option<Texel>
-#   fn hit_texel_at_scale(&self,viewport:RectPx,pointer:PointPx,scale:f64)->Option<Texel> — Use the display scale when hit testing an opted-in initial view.
-#   fn new(image:Image,zoom:u8,origin:PointPx)->Result<Self,WidgetError> — The image origin is relative to the viewport. Zoom is physical pixels per texel.
-#   fn with_scaled_initial_zoom(self)->Self
-# @ pixelui::widgets::Progress | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::RowIndex | all | widgets
-#   impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
-# @ pixelui::widgets::RowKey | all | widgets
-#   impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
-# @ pixelui::widgets::ScrollArea | all | widgets
-#   fn new(clip:NodeId,layout:MeasuredLayout)->Self
-#   fn with_stretched_height(self)->Self
-#   fn with_width_reflow(self,minimum_width:u32)->Self
-# @ pixelui::widgets::ScrollAxis | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::ScrollOffsetPx | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::ScrollPort | all | widgets
-#   fn drag_thumb(&mut self,axis:ScrollAxis,size:ScrollSizePx,track_px:u32,minimum_px:u32,start_px:i64)->bool
-#   fn offset(&self,size:ScrollSizePx)->ScrollOffsetPx
-#   fn place_child(&self,viewport:RectPx,size:ScrollSizePx,child:RectPx)->RectPx — Translate a content-local rectangle for a child parented to the clipping viewport.
-#   fn reveal(&mut self,axis:ScrollAxis,size:ScrollSizePx,span:Range<u64>)->bool
-#   fn scroll(&mut self,size:ScrollSizePx,delta_x:i64,delta_y:i64)->bool — Positive deltas move the viewport right/down. Both axes are always clamped.
-#   fn thumb(&self,axis:ScrollAxis,size:ScrollSizePx,track_px:u32,minimum_px:u32)->Option<ScrollThumbPx>
-#   fn visible_tracks(&self,axis:ScrollAxis,size:ScrollSizePx,track_px:NonZeroU32)->Range<u64>
-#   impl Default
-# @ pixelui::widgets::ScrollSizePx | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::ScrollThumbPx | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::ScrollView | all | widgets
-#   fn offset(&self,content:u64,viewport:u32)->u64
-#   fn place_child(&self,viewport:RectPx,content_height:u64,child:RectPx)->RectPx
-#   fn scroll(&mut self,delta_px:i64,content:u64,viewport:u32)->bool
-#   impl Default
-# @ pixelui::widgets::Skin | all | widgets
-#   fn new(image:Image,insets:SliceInsetsPx)->Result<Self,WidgetError>
-# @ pixelui::widgets::SortDirection | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::Splitter | all | widgets
-#   fn basis_points(&self)->u16 — The requested ratio, before measured layout applies its constraints.
-#   fn for_layout(container:NodeId,divider:NodeId,layout:&MeasuredLayout)->Result<Self,WidgetError>
-#   fn new(container:NodeId,axis:StripAxis,position:SplitPosition)->Self
-# @ pixelui::widgets::StatusKind | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::TableColumn | all | widgets
-#   impl Debug, Eq, PartialEq
-# @ pixelui::widgets::TableError | all | widgets
-#   DuplicateRow{row:RowKey}
-#   InvalidColumnCount
-#   InvalidColumn{column:ColumnKey}
-#   InvalidRow{row:RowKey}
-#   UnknownColumn{column:ColumnKey}
-#   UnknownRow{row:RowKey}
-#   impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
-# @ pixelui::widgets::TableModel | all | widgets
-#   const fn sort(&self)->Option<TableSort>
-#   fn column_ordering(&self,column:ColumnKey)->Result<TableOrdering,TableError>
-#   fn columns(&self)->&[TableColumn]
-#   fn display_index(&self,key:RowKey)->Option<usize>
-#   fn is_selected(&self,row:RowKey)->bool
-#   fn new(columns:Vec<TableColumn>,rows:Vec<TableRow>)->Result<Self,TableError>
-#   fn replace_rows(&mut self,rows:Vec<TableRow>)->Result<bool,TableError>
-#   fn resize_column(&mut self,key:ColumnKey,width:u16)->Result<bool,TableError> — Applies a desired logical width, clamped to the declared drag limits.
-#   fn row_count(&self)->usize
-#   fn set_cell(&mut self,row:RowKey,column:ColumnKey,text:impl Into<String>)->Result<bool,TableError> — Update one cell by row/column keys, resorting only when it is a sort key.
-#   fn set_column_ordering(&mut self,column:ColumnKey,ordering:TableOrdering)->Result<bool,TableError>
-#   fn set_selected(&mut self,row:RowKey,selected:bool)->Result<bool,TableError>
-#   fn set_sort(&mut self,sort:Option<TableSort>)->Result<bool,TableError>
-#   fn visible_rows(&self,display_range:Range<u64>)->impl ExactSizeIterator<Item=&TableRow>
-# @ pixelui::widgets::TableOrdering | all | widgets
-#   Lexical — Compare UTF-8 strings lexically, without locale rules.
-#   Natural
-#   impl Clone, Copy, Debug, Default, Eq, PartialEq
-# @ pixelui::widgets::TableRow | all | widgets
-#   impl Debug, Eq, PartialEq
-# @ pixelui::widgets::TableSort | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::TableUpdateError | all | widgets
-#   Data(TableError)
-#   NotTable{node:NodeId}
-#   UnknownNode{node:NodeId}
-#   impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
-# @ pixelui::widgets::TableView | all | widgets
-#   const fn model(&self)->&TableModel
-#   fn new(model:TableModel,row_height:u16)->Result<Self,WidgetError>
-#   fn try_with_stretched_column(self,column:ColumnKey)->Result<Self,TableError>
-#   fn with_stretched_column(self,column:ColumnKey)->Self
-# @ pixelui::widgets::Texel | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::TextField | all | text-widgets
-#   fn editor(&self)->&TextEditor
-#   fn new(options:TextOptions,value:String)->Result<Self,TextError>
-#   fn password(max_bytes:usize,value:String)->Result<Self,TextError>
-#   fn search(max_bytes:usize,value:String)->Result<Self,TextError> — A bounded single-line query. Enter submits; Escape clears a non-empty query.
-# @ pixelui::widgets::TextRole | all | widgets
-#   Body — Larger shaped text for content, including multilingual rows and editors.
-#   Heading — A slightly larger section title in the theme's lettering.
-#   Hint — Shaped secondary text in the theme's muted color at the normal UI size.
-#   Ui — Use the theme unchanged, including its pixel-lettering preference.
-#   impl Clone, Copy, Debug, Default, Eq, PartialEq
-# @ pixelui::widgets::Theme | all | widgets
-#   impl Clone, Copy, Debug, Default, Eq, PartialEq
-# @ pixelui::widgets::ToolbarItem | all | widgets
-#   impl Clone, Copy, Debug
-# @ pixelui::widgets::VirtualGrid | all | widgets
-#   fn new(tile:LogicalSize,gap:u16,items:Vec<GridItem>)->Result<Self,WidgetError>
-#   fn selected(&self)->Option<RowKey>
-# @ pixelui::widgets::Weekday | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::Widget | all | text-widgets
-#   TextField(Box<TextField>)
-# @ pixelui::widgets::Widget | all | widgets
-#   CommandItem{id:ControlId} — Another view of the same button, check, toggle, or radio command.
-#   Control{id:ControlId,spec:ControlSpec,label:String,skin:Option<Skin>}
-#   Group{label:String,kind:GroupKind}
-#   Image(Image)
-#   Label{text:String}
-#   List(List)
-#   Outline(Box<OutlineView>)
-#   Overlay(OverlayKind)
-#   PixelCanvas(PixelCanvas)
-#   Progress{label:String,value:Progress}
-#   ScrollArea(Box<ScrollArea>)
-#   Separator — Horizontal pixel rule. Bind to a noninteractive node.
-#   Spinner{label:String}
-#   Splitter(Splitter)
-#   Status{label:String,kind:StatusKind}
-#   Swatch{label:String,color:Rgba}
-#   Table(Box<TableView>)
-#   Tooltip{text:String}
-#   VirtualGrid(Box<VirtualGrid>)
-# @ pixelui::widgets::WidgetError | all | text-widgets
-#   InvalidSearchSuggestions{field:NodeId,list:NodeId}
-#   NotTextField{node:NodeId}
-#   Text(TextError)
-# @ pixelui::widgets::WidgetError | all | widgets
-#   Control(ControlError)
-#   DuplicateNode{node:NodeId} — A node was bound twice or is claimed by two measured geometry writers.
-#   FullPageHistory
-#   InvalidCommand{id:ControlId}
-#   InvalidDropdown{trigger:ControlId}
-#   InvalidGrid
-#   InvalidImage
-#   InvalidLabel
-#   InvalidList
-#   InvalidOverlayLayout{node:NodeId}
-#   InvalidPages
-#   InvalidProgress
-#   InvalidScrollArea{node:NodeId}
-#   InvalidSplitShare
-#   InvalidSplitter{node:NodeId}
-#   InvalidTableGeometry
-#   InvalidTheme
-#   InvalidToolbar{node:NodeId}
-#   InvalidTooltip{node:NodeId}
-#   InvalidZoom
-#   NotCanvas{node:NodeId}
-#   NotLabeled{node:NodeId}
-#   NotOverlay{node:NodeId}
-#   NotProgress{node:NodeId}
-#   NotSwatch{node:NodeId}
-#   OverlayBusy
-#   Raster(RasterError)
-#   Scene(SceneError)
-#   UnknownNode{node:NodeId}
-#   UnknownPage{page:PageId}
-#   WrongPageMode
-#   impl Debug, Display, From<ControlError>, From<RasterError>, From<SceneError>, std::error::Error
-# @ pixelui::widgets::WidgetEvent | all | widgets
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::WidgetMessage | all | text-widgets
-#   SearchSubmitted{node:NodeId}
-#   TextChanged{node:NodeId,revision:Revision}
-# @ pixelui::widgets::WidgetMessage | all | widgets
-#   CanvasPicked{node:NodeId,texel:Texel}
-#   Control(WidgetEvent)
-#   DialogResolved{node:NodeId,outcome:DialogOutcome}
-#   GridSelected{node:NodeId,key:RowKey}
-#   ListActivated{node:NodeId,row:RowIndex}
-#   ListReordered{node:NodeId,row:RowKey,before:Option<RowKey>}
-#   ListSelected{node:NodeId,row:RowIndex}
-#   ListSelectionChanged{node:NodeId,row:RowIndex,selected:bool}
-#   OutlineChanged{node:NodeId,change:OutlineChange}
-#   OverlayDismissed{node:NodeId,kind:OverlayKind}
-#   SplitChanged{node:NodeId,leading_basis_points:u16}
-#   TableSelected{node:NodeId,row:RowKey}
-#   TableSorted{node:NodeId,sort:TableSort}
-#   impl Clone, Copy, Debug, Eq, PartialEq
-# @ pixelui::widgets::Widgets | all | accessibility
-#   fn set_accessible_name(&mut self,scene:&mut Scene,node:NodeId,name:String)->Result<(),WidgetError> — Supply a semantic name for non-text widgets, or override the displayed label.
-# @ pixelui::widgets::Widgets | all | text-widgets
-#   fn bind_search_suggestions(&mut self,scene:&Scene,field:NodeId,list:NodeId)->Result<(),WidgetError>
-#   fn bind_text_submit(&mut self,scene:&mut Scene,field:NodeId,button:Option<ControlId>)->Result<(),WidgetError>
-#   fn edit_text(&mut self,scene:&mut Scene,node:NodeId,edit:Edit<'_>)->Result<bool,WidgetError>
-#   fn label_field(&mut self,scene:&mut Scene,field:NodeId,label:Option<NodeId>)->Result<(),WidgetError>
-#   fn set_text_action_guards(&mut self,scene:&mut Scene,field:NodeId,commands:&[ControlId])->Result<(),WidgetError>
-#   fn text_editor(&self,node:NodeId)->Option<&TextEditor>
-# @ pixelui::widgets::Widgets | all | widgets
-#   fn bind(&mut self,scene:&Scene,node:NodeId,widget:Widget)->Result<(),WidgetError>
-#   fn bind_context_menu(&mut self,scene:&Scene,anchor:NodeId,menu:NodeId)->Result<(),WidgetError>
-#   fn bind_dialog_button(&mut self,scene:&Scene,dialog:NodeId,button:NodeId,outcome:DialogOutcome)->Result<(),WidgetError>
-#   fn bind_disclosure_content(&mut self,scene:&mut Scene,id:ControlId,content:NodeId)->Result<(),WidgetError>
-#   fn bind_dropdown(&mut self,scene:&mut Scene,spec:DropdownSpec)->Result<(),WidgetError>
-#   fn bind_managed(&mut self,scene:&Scene,node:NodeId,widget:Widget)->Result<(),WidgetError>
-#   fn bind_menu_button(&mut self,scene:&Scene,button:NodeId,menu:NodeId)->Result<(),WidgetError>
-#   fn bind_shortcut(&mut self,id:ControlId,shortcut:Shortcut)->Result<(),WidgetError>
-#   fn bind_tab_pages(&mut self,scene:&mut Scene,group:RadioGroup,tabs:&[(ControlId,NodeId)])->Result<(),WidgetError>
-#   fn bind_toolbar(&mut self,scene:&Scene,spec:ToolbarSpec)->Result<(),WidgetError>
-#   fn bind_tooltip(&mut self,scene:&Scene,anchor:NodeId,tip:NodeId,size:LogicalSize)->Result<(),WidgetError>
-#   fn clear_choice(&mut self,scene:&mut Scene,group:RadioGroup)->Option<ControlId>
-#   fn close_overlay(&mut self,scene:&mut Scene,node:NodeId)->Result<(),WidgetError>
-#   fn control_handle(&self,scene:&Scene,id:ControlId)->Option<ControlHandle> — Resolve a window-local key to a handle for its live source control.
-#   fn edit_outline(&mut self,scene:&mut Scene,node:NodeId,action:OutlineAction)->Result<OutlineChange,OutlineUpdateError>
-#   fn focus_widget(&self,scene:&mut Scene,target:Option<NodeId>)->Result<(),WidgetError>
-#   fn format_label(&mut self,scene:&mut Scene,node:NodeId,format:LabelFormat)->Result<(),WidgetError> — Sets presentation on a bound Widget::Label. Pass the default to reset it.
-#   fn grid_selection(&self,node:NodeId)->Option<RowKey>
-#   fn layout_overlay(&mut self,scene:&Scene,root:NodeId,placement:OverlayPlacement,layout:MeasuredLayout)->Result<(),WidgetError>
-#   fn list_row_key(&self,node:NodeId,row:RowIndex)->Option<RowKey>
-#   fn list_selected_keys(&self,node:NodeId)->Option<Vec<RowKey>>
-#   fn list_selection(&self,node:NodeId)->Option<Vec<RowIndex>>
-#   fn move_list_row(&mut self,scene:&mut Scene,node:NodeId,row:RowKey,before:Option<RowKey>)->Result<Option<WidgetMessage>,WidgetError>
-#   fn new(theme:Theme)->Result<Self,WidgetError>
-#   fn open_overlay(&mut self,scene:&mut Scene,node:NodeId)->Result<(),WidgetError>
-#   fn outline_model(&self,node:NodeId)->Option<&OutlineModel>
-#   fn perform(&mut self,scene:&mut Scene,id:ControlId,action:ControlAction)->Result<WidgetEvent,WidgetError>
-#   fn perform_handle(&mut self,scene:&mut Scene,handle:ControlHandle,action:ControlAction)->Result<WidgetEvent,WidgetError>
-#   fn position_canvas(&mut self,scene:&mut Scene,node:NodeId,zoom:u8,origin:PointPx)->Result<bool,WidgetError> — Updates pan/zoom through the same retained damage path as physical input.
-#   fn replace_grid_items(&mut self,scene:&mut Scene,node:NodeId,items:Vec<GridItem>)->Result<bool,WidgetError>
-#   fn replace_list_rows(&mut self,scene:&mut Scene,node:NodeId,rows:Vec<ListRow>)->Result<bool,WidgetError>
-#   fn replace_outline_items(&mut self,scene:&mut Scene,node:NodeId,items:Vec<OutlineItem>)->Result<bool,OutlineUpdateError>
-#   fn replace_table_rows(&mut self,scene:&mut Scene,node:NodeId,rows:Vec<TableRow>)->Result<bool,TableUpdateError>
-#   fn set_grid_selection(&mut self,scene:&mut Scene,node:NodeId,key:Option<RowKey>)->Result<bool,WidgetError>
-#   fn set_label(&mut self,scene:&mut Scene,node:NodeId,label:String)->Result<(),WidgetError> — Replaces the displayed label, including its default accessibility name.
-#   fn set_list_selection_keys(&mut self,scene:&mut Scene,node:NodeId,keys:&[RowKey])->Result<bool,WidgetError>
-#   fn set_progress(&mut self,scene:&mut Scene,node:NodeId,value:Progress)->Result<(),WidgetError> — Updates a passive progress node and repaints it only if its value changed.
-#   fn set_split_share(&mut self,scene:&mut Scene,node:NodeId,basis_points:u16)->Result<Option<WidgetMessage>,WidgetError>
-#   fn set_swatch(&mut self,scene:&mut Scene,node:NodeId,color:Rgba)->Result<(),WidgetError> — Changes the preview color of a passive swatch.
-#   fn set_table_cell(&mut self,scene:&mut Scene,node:NodeId,row:RowKey,column:ColumnKey,text:impl Into<String>)->Result<bool,TableUpdateError>
-#   fn set_table_selection(&mut self,scene:&mut Scene,node:NodeId,key:Option<RowKey>)->Result<bool,TableUpdateError>
-#   fn set_table_sort(&mut self,scene:&mut Scene,node:NodeId,sort:Option<TableSort>)->Result<bool,TableUpdateError> — Change the bound table's sort with the same policy as its header.
-#   fn set_text_role(&mut self,scene:&mut Scene,node:NodeId,role:TextRole)->Result<(),WidgetError>
-#   fn state(&self,id:ControlId)->Option<ControlSpec>
-#   fn table_model(&self,node:NodeId)->Option<&TableModel> — Read the bound model, including current selection, widths and sort.
+# @ pixelui|all|-
+# fn run_blank_window(options:WindowOptions)->Result<(),Box<dyn std::error::Error>> — Run a native event loop on the main thread and present a solid CPU-rendered surface. Call at most once per process.
+# mod controls — Backend-independent semantic actions for stateful controls.
+# mod damage — Damage tracking in physical pixels, relative to confirmed surface submissions.
+# mod desktop — Native desktop adapter. The retained scene and renderer do not depend on this module.
+# mod input — Window-local input data and deterministic routing without platform event types.
+# mod layout — Deterministic logical measurement and physical arrangement of retained node IDs.
+# mod raster — Safe CPU raster primitives. Colors are byte-space premultiplied RGBA internally.
+# mod scene — Retained tree, paint order, and input ownership for one window. No OS handles.
+# struct WindowOptions{title:String,width:u32,height:u32} — Settings for the S0 window. Dimensions are in logical pixels.
+# @ pixelui|all|text-edit
+# mod text — Bounded UTF-8 editor transactions and a revision-aware native text boundary.
+# @ pixelui|all|widgets
+# mod widgets — Basic themed controls, driven by typed scene input and rendered in software.
+# @ pixelui::WindowOptions|all|-
+# impl Debug, Default
+# @ pixelui::controls|all|-
+# enum ButtonStyle — Pixel treatment for one command action; the action is independent of the style.
+# enum ControlAction
+# enum ControlChange
+# enum ControlError
+# enum ControlKind
+# enum StepDirection {Decrease,Increase}
+# struct ControlId(u32)
+# struct ControlSpec{kind:ControlKind,enabled:bool}
+# struct Controls{private fields}
+# struct RadioGroup(u32)
+# struct SteppedValue{min:i32,max:i32,step:u32,value:i32}
+# @ pixelui::controls::ButtonStyle|all|-
+# Destructive
+# Primary
+# Secondary
+# impl Clone, Copy, Debug, Default, Eq, PartialEq
+# @ pixelui::controls::ControlAction|all|-
+# Activate
+# SetEnabled(bool)
+# SetValue(i32)
+# Step(StepDirection)
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::controls::ControlChange|all|-
+# Activated
+# Checked(bool)
+# Enabled(bool)
+# Expanded(bool)
+# LinkRequested
+# Selected{previous:Option<ControlId>}
+# Unchanged
+# Value(i32)
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::controls::ControlError|all|-
+# Disabled{control:ControlId}
+# Duplicate{control:ControlId}
+# InvalidRange{control:ControlId}
+# InvalidValue{control:ControlId,value:i32}
+# RadioConflict{group:RadioGroup,selected:ControlId}
+# Unknown{control:ControlId}
+# UnsupportedAction{control:ControlId}
+# impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
+# @ pixelui::controls::ControlId|all|-
+# impl Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd
+# @ pixelui::controls::ControlKind|all|-
+# Button(ButtonStyle)
+# Check{checked:bool}
+# Disclosure{expanded:bool}
+# Link — Emits LinkRequested; never opens a URL or runs a command itself.
+# Radio{group:RadioGroup,selected:bool}
+# Segment{group:RadioGroup,selected:bool} — A radio group member styled as a segment. The caller arranges contiguous nodes.
+# Slider(SteppedValue)
+# Stepper(SteppedValue)
+# Tab{group:RadioGroup,selected:bool}
+# Toggle{checked:bool}
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::controls::ControlSpec|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::controls::Controls|all|-
+# fn apply(&mut self,control:ControlId,action:ControlAction)->Result<ControlChange,ControlError>
+# fn choice(&self,group:RadioGroup)->Option<ControlId> — The selected control in this registry-local group, if any.
+# fn clear_choice(&mut self,group:RadioGroup)->Option<ControlId> — Clears the current choice, without activating any member of the group.
+# fn insert(&mut self,control:ControlId,spec:ControlSpec)->Result<(),ControlError>
+# fn state(&self,control:ControlId)->Option<ControlSpec>
+# impl Default
+# @ pixelui::controls::RadioGroup|all|-
+# impl Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd
+# @ pixelui::controls::StepDirection|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::controls::SteppedValue|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::damage|all|-
+# struct DamageJournal{private fields}
+# struct FramePlan<'a>{private fields}
+# @ pixelui::damage::DamageJournal|all|-
+# fn invalidate(&mut self)
+# fn plan(&mut self,extent:ExtentPx,buffer_age:u8,change:Option<RectPx>)->Result<FramePlan<'_>,RasterError>
+# impl Default
+# @ pixelui::damage::FramePlan|all|-
+# fn confirm(self)
+# fn repaint(&self)->Option<RectPx> — None means no pixel writes are required. The caller can still resubmit the buffer.
+# @ pixelui::desktop|all|-
+# enum SceneAppError
+# fn run_scene_windows(windows:Vec<SceneWindow>)->Result<(),SceneAppError>
+# struct SceneWindow{options:WindowOptions,scene:Scene,layout:Option<MeasuredLayout>,background:Rgb} — Owns one retained scene. Window dimensions are logical; arranged scene bounds are physical.
+# @ pixelui::desktop|all|desktop-services
+# enum DesktopError
+# enum DesktopEvent
+# enum FileChoice
+# enum FileDialog
+# enum FileEvent
+# fn run_desktop_windows(windows:Vec<WidgetWindow>,on_event:impl FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>+'static)->Result<(),SceneAppError>
+# struct Capabilities{text_clipboard:bool,file_drop:bool}
+# struct DesktopAccess<'a>{private fields}
+# struct DialogId(u32)
+# @ pixelui::desktop|all|widgets
+# fn run_interactive_windows(windows:Vec<WidgetWindow>,on_event:impl FnMut(WidgetMessage,&mut Scene,&mut Widgets)->Result<(),WidgetError>+'static)->Result<(),SceneAppError>
+# fn run_widget_windows(windows:Vec<WidgetWindow>,on_event:impl FnMut(WidgetEvent)+'static)->Result<(),SceneAppError>
+# struct WidgetWindow{view:SceneWindow,widgets:Widgets}
+# @ pixelui::desktop|all|perf-tools|diagnostic
+# mod pan_v1 — Versioned performance fixture; compiled only for the separate diagnostic example.
+# @ pixelui::desktop|linux|linux-native-shell-experiment|diagnostic
+# struct NativeWidgetFrame{private fields}
+# @ pixelui::desktop|linux|linux-native-shell-experiment+desktop-services|diagnostic
+# fn native_portal_file_uri(uri:&[u8])->Option<PathBuf>
+# fn native_x11_drop_paths(payload:&[u8])->Vec<PathBuf>
+# mod wayland_queue
+# struct NativeDesktopHost{private fields}
+# struct NativeInitialFrames(private)
+# struct NativeWaylandSurface{private fields}
+# struct NativeWaylandTransfer{private fields}
+# struct NativeX11SystemClipboard(private)
+# @ pixelui::desktop|macos|macos-native-shell-experiment|diagnostic
+# struct NativeDesktopHost{private fields}
+# struct NativeInitialFrames(private)
+# struct NativeWidgetFrame{private fields}
+# @ pixelui::desktop::Capabilities|all|desktop-services
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::desktop::DesktopAccess|all|desktop-services
+# fn capabilities(&self)->Capabilities
+# fn open_window(&mut self,window:WidgetWindow,on_event:impl FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>+'static)->Result<(),DesktopError>
+# fn request_file(&mut self,id:DialogId,request:FileDialog)->Result<(),DesktopError>
+# impl TextClipboard {type Error=DesktopError}
+# @ pixelui::desktop::DesktopError|all|desktop-services
+# ClipboardLimit{max_bytes:usize}
+# ClipboardTransfer
+# ClipboardUnavailable
+# DialogPending
+# InvalidClipboardText
+# InvalidDialogOptions
+# InvalidWindowSize
+# UnsupportedClipboard
+# Widget(WidgetError)
+# WindowPending
+# impl Debug, Display, From<WidgetError>, std::error::Error
+# @ pixelui::desktop::DesktopEvent|all|desktop-services
+# DialogComplete{id:DialogId,choice:FileChoice}
+# File(FileEvent)
+# Widget(WidgetMessage)
+# impl Clone, Debug, Eq, PartialEq
+# @ pixelui::desktop::DialogId|all|desktop-services
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::desktop::FileChoice|all|desktop-services
+# NoSelection — No path was selected. The platform picker does not distinguish cancellation from service failure.
+# Selected(PathBuf)
+# impl Clone, Debug, Eq, PartialEq
+# @ pixelui::desktop::FileDialog|all|desktop-services
+# Open{title:String}
+# Save{title:String,suggested_name:String}
+# impl Clone, Debug, Eq, PartialEq
+# @ pixelui::desktop::FileEvent|all|desktop-services
+# Dropped(PathBuf)
+# HoverEnded
+# Hovered(PathBuf)
+# impl Clone, Debug, Eq, PartialEq
+# @ pixelui::desktop::NativeDesktopHost|linux|linux-native-shell-experiment+desktop-services|diagnostic
+# fn choose_file(request:FileDialog,parent:&impl raw_window_handle::HasWindowHandle+raw_window_handle::HasDisplayHandle)->FileChoice — The shell retains the parent through the synchronous native chooser.
+# fn dispatch_wayland(&mut self,frame:&mut NativeWidgetFrame,file:Option<FileEvent>,selection:Option<&mut dyn TextClipboard<Error=DesktopError>>,choose:impl FnOnce(FileDialog)->(FileChoice,bool))->Result<Option<Box<NativeWidgetFrame>>,SceneAppError>
+# fn dispatch_x11(&mut self,frame:&mut NativeWidgetFrame,file:Option<FileEvent>,clipboard:&mut dyn TextClipboard<Error=DesktopError>,choose:impl FnOnce(FileDialog)->(FileChoice,bool))->Result<Option<Box<NativeWidgetFrame>>,SceneAppError>
+# fn initial_windows(windows:Vec<WidgetWindow>,handler:Box<dyn FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>>)->Result<(Self,NativeInitialFrames),SceneAppError>
+# fn open(window:WidgetWindow,handler:impl FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>+'static)->Result<Box<NativeWidgetFrame>,SceneAppError>
+# impl Default
+# @ pixelui::desktop::NativeDesktopHost|macos|macos-native-shell-experiment|diagnostic
+# fn appkit_windows(windows:Vec<WidgetWindow>,handler:Box<dyn FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>>)->Result<(Self,impl ExactSizeIterator<Item=Box<NativeWidgetFrame>>),SceneAppError>
+# fn complete_appkit(&mut self,frame:&mut NativeWidgetFrame,id:DialogId,choice:FileChoice,clipboard:&mut dyn TextClipboard<Error=DesktopError>)->Result<Option<Box<NativeWidgetFrame>>,SceneAppError>
+# fn dispatch_appkit(&mut self,frame:&mut NativeWidgetFrame,file:Option<FileEvent>,clipboard:&mut dyn TextClipboard<Error=DesktopError>)->Result<AppKitOutcome,SceneAppError>
+# fn initial_windows(windows:Vec<WidgetWindow>,handler:Box<dyn FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>>)->Result<(Self,NativeInitialFrames),SceneAppError>
+# fn open(window:WidgetWindow,handler:impl FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>+'static)->Result<Box<NativeWidgetFrame>,SceneAppError>
+# impl Default
+# @ pixelui::desktop::NativeInitialFrames|linux|linux-native-shell-experiment+desktop-services|diagnostic
+# impl ExactSizeIterator, Iterator {type Item=Box<NativeWidgetFrame>}
+# @ pixelui::desktop::NativeInitialFrames|macos|macos-native-shell-experiment|diagnostic
+# impl ExactSizeIterator, Iterator {type Item=Box<NativeWidgetFrame>}
+# @ pixelui::desktop::NativeWaylandSurface|linux|linux-native-shell-experiment+desktop-services|diagnostic
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::desktop::NativeWaylandTransfer|linux|linux-native-shell-experiment+desktop-services|diagnostic
+# fn bind(connection:&wayland_client::conn::Connection)->Option<Self>
+# fn bind_with_globals<D>(connection:&wayland_client::conn::Connection,globals:&wayland_client::globals::GlobalList,queue:&wayland_client::event_queue::QueueHandle<D>)->Option<Self> where D:wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager,smithay_client_toolkit::globals::GlobalData>+wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_seat::WlSeat,u32>+wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice,u32>+'static — Bind data-device events on the private runner's own ordered queue.
+# fn clipboard<'a,D>(self:&'a mut Self,key:NativeWaylandSurface,queue:&'a wayland_client::event_queue::QueueHandle<D>)->impl TextClipboard<Error=DesktopError>+'a where D:wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_source::WlDataSource,smithay_client_toolkit::data_device_manager::data_source::DataSourceData>+wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_callback::WlCallback,wayland_backend::sys::client::ObjectId>+'static
+# fn pump(&mut self)->Result<(),DesktopError>
+# fn record_input(&mut self,seat:u32,surface:Option<NativeWaylandSurface>,serial:Option<u32>,keyboard:bool)
+# fn register(&mut self,surface:&wayland_client::protocol::wl_surface::WlSurface)->Option<NativeWaylandSurface>
+# fn registry_event<D>(&mut self,registry:&wayland_client::protocol::wl_registry::WlRegistry,event:wl_registry::Event,queue:&wayland_client::event_queue::QueueHandle<D>) where D:wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_seat::WlSeat,u32>+wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice,u32>+'static
+# fn supports(&self,key:NativeWaylandSurface)->bool
+# fn take_drops(&mut self)->Vec<PendingFileDrop>
+# fn unregister(&mut self,key:NativeWaylandSurface)
+# impl wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_callback::WlCallback,wayland_backend::sys::client::ObjectId,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice,u32,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager,smithay_client_toolkit::globals::GlobalData,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_offer::WlDataOffer,OfferData,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_source::WlDataSource,smithay_client_toolkit::data_device_manager::data_source::DataSourceData,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_seat::WlSeat,u32,D>
+# @ pixelui::desktop::NativeWidgetFrame|linux|linux-native-shell-experiment|diagnostic
+# fn cancel_preedit(&mut self)->bool
+# fn candidate_anchor(&mut self)->Option<(RectPx,f64)> — Physical content bounds plus the device scale; the shell converts to protocol units.
+# fn commit(&mut self,value:&str)->bool
+# fn commit_surrounding(&mut self,node:NodeId,value:&str,range:VersionedRange)->Result<bool,TextError> — One native delete/commit transaction against the advertised revision.
+# fn edit(&mut self,edit:Edit<'_>)->Result<bool,WidgetError>
+# fn editor(&self)->Option<&TextEditor>
+# fn ime_surrounding(&self,max_bytes:usize)->Option<SurroundingText<'_>>
+# fn input(&mut self,input:Input,extend_selection:bool)->Result<(),SceneAppError>
+# fn local_text_command(&mut self,command:Shortcut)->bool
+# fn local_text_line_edge(&mut self,end:bool,extend:bool)
+# fn local_text_navigation(&mut self,key:Key,extend:bool,repeat:bool)->bool — Plain local editing keys are separate from an IME commit or widget shortcut.
+# fn new(window:WidgetWindow)->Result<Self,SceneAppError>
+# fn options(&self)->&WindowOptions
+# fn preedit(&mut self,value:&str,cursor:Option<(usize,usize)>)
+# fn private_text_focus(&self)->bool
+# fn resize(&mut self,extent:ExtentPx,scale:f64)->Result<(),SceneAppError>
+# fn submit(&mut self,expose:Option<RectPx>,send:impl FnOnce(ExtentPx,&[u32],RectPx)->Result<(),Box<dyn std::error::Error>>)->Result<(),SceneAppError>
+# fn text_node(&self)->Option<NodeId>
+# fn tick(&mut self,now:Instant,visible:bool)->(Option<Instant>,bool) — Advance due presentation-only widget state without forcing idle frames.
+# fn type_character(&mut self,ch:char)->bool
+# @ pixelui::desktop::NativeWidgetFrame|linux|linux-native-shell-experiment+accessibility+desktop-services|diagnostic
+# fn accessibility_action(&mut self,request:accesskit::ActionRequest)
+# fn accessibility_changed(&self)->bool
+# fn accessibility_focused(&self)->bool
+# fn accessibility_tree(&mut self)->Option<accesskit::TreeUpdate>
+# @ pixelui::desktop::NativeWidgetFrame|linux|linux-native-shell-experiment+desktop-services|diagnostic
+# fn has_pending_desktop_event(&self)->bool — Used by a native driver to drain one event before applying the next input.
+# @ pixelui::desktop::NativeWidgetFrame|macos|macos-native-shell-experiment|diagnostic
+# fn accessibility_action(&mut self,request:accesskit::ActionRequest)
+# fn accessibility_tree(&mut self)->Option<accesskit::TreeUpdate>
+# fn appkit_cancel(&mut self)->bool — Cancel even an active native transaction whose current mark is empty.
+# fn appkit_editor_key(&mut self,key:Key,extend:bool,repeat:bool)->bool
+# fn appkit_first_rect(&mut self,requested:Option<Utf16Range>)->Option<(RectPx,f64,Option<Utf16Range>)>
+# fn appkit_index_at(&mut self,point:PointPx)->Option<usize>
+# fn appkit_insert(&mut self,value:&str,replacement:Option<Utf16Range>)->Result<bool,TextError>
+# fn appkit_mark(&mut self,value:&str,selected:Option<Utf16Range>,replacement:Option<Utf16Range>)->Result<bool,TextError>
+# fn appkit_snapshot(&self)->Option<Snapshot>
+# fn appkit_substring(&self,proposed:Utf16Range)->Option<(String,Utf16Range)>
+# fn appkit_text_epoch(&self)->Option<u64> — An editor's native context expires on focus loss, even if a callback batch returns to it.
+# fn appkit_unmark(&mut self)->Result<bool,TextError>
+# fn candidate_anchor(&mut self)->Option<(RectPx,f64)> — Physical content bounds plus the device scale; the shell converts to protocol units.
+# fn commit(&mut self,value:&str)->bool
+# fn edit(&mut self,edit:Edit<'_>)->Result<bool,WidgetError>
+# fn editor(&self)->Option<&TextEditor>
+# fn input(&mut self,input:Input,extend_selection:bool)->Result<(),SceneAppError>
+# fn local_text_line_edge(&mut self,end:bool,extend:bool)
+# fn needs_redraw(&self)->bool
+# fn new(window:WidgetWindow)->Result<Self,SceneAppError>
+# fn options(&self)->&WindowOptions
+# fn preedit(&mut self,value:&str,cursor:Option<(usize,usize)>)
+# fn resize(&mut self,extent:ExtentPx,scale:f64)->Result<(),SceneAppError>
+# fn submit(&mut self,expose:Option<RectPx>,send:impl FnOnce(ExtentPx,&[u32],RectPx)->Result<(),Box<dyn std::error::Error>>)->Result<(),SceneAppError>
+# fn text_node(&self)->Option<NodeId>
+# fn tick(&mut self,now:Instant,visible:bool)->(Option<Instant>,bool) — Advance due presentation-only widget state without forcing idle frames.
+# fn type_character(&mut self,ch:char)->bool
+# @ pixelui::desktop::NativeX11SystemClipboard|linux|linux-native-shell-experiment+desktop-services|diagnostic
+# impl Default, TextClipboard {type Error=DesktopError}
+# @ pixelui::desktop::SceneAppError|all|-
+# EventLoop(Box<dyn std::error::Error>)
+# FrameAllocation
+# Layout(LayoutError)
+# NoWindows
+# OpenWindow(Box<dyn std::error::Error>)
+# Raster(RasterError)
+# Scene(SceneError)
+# Surface(Box<dyn std::error::Error>)
+# WindowSizeZero{index:usize}
+# impl Debug, Display, std::error::Error
+# @ pixelui::desktop::SceneAppError|all|desktop-services
+# Desktop(DesktopError)
+# @ pixelui::desktop::SceneAppError|all|perf-tools
+# Benchmark(String)
+# @ pixelui::desktop::SceneAppError|all|widgets
+# Widget(WidgetError)
+# @ pixelui::desktop::WidgetWindow|all|widgets
+# fn validate(&self)->Result<(),WidgetError>
+# @ pixelui::desktop::pan_v1|all|perf-tools|diagnostic
+# enum Size {Hd,Uhd}
+# enum Work {Verify,Measure,Idle,PassiveIdle,PassiveMeasure}
+# fn run(size:Size,work:Work)->Result<(),SceneAppError> — Diagnostic entry point. Normal example/binary entry points never call it.
+# fn verify_offscreen(size:Size)->Result<(),SceneAppError> — Software diagnostic only. Uses the normal retained path, not a display or a presenter.
+# fn write_fixture(path:&Path)->Result<()>
+# @ pixelui::desktop::pan_v1::Size|all|perf-tools|diagnostic
+# impl Clone, Copy
+# @ pixelui::desktop::pan_v1::Work|all|perf-tools|diagnostic
+# impl Clone, Copy
+# @ pixelui::desktop::wayland_queue|linux|linux-native-shell-experiment+desktop-services|diagnostic
+# re-export DataSourceData = smithay_client_toolkit::data_device_manager::data_source::DataSourceData
+# re-export GlobalData = smithay_client_toolkit::globals::GlobalData
+# struct OfferData(private)
+# trait TransferHost:Sized+'static
+# @ pixelui::desktop::wayland_queue::OfferData|linux|linux-native-shell-experiment+desktop-services|diagnostic
+# impl Clone, Default
+# @ pixelui::desktop::wayland_queue::TransferHost|linux|linux-native-shell-experiment+desktop-services|diagnostic
+# fn enqueue_transfer(&mut self,event:impl FnOnce(&mut NativeWaylandTransfer)+'static)
+# @ pixelui::input|all|-
+# enum Input — Normalized non-text events for one window. Native IME and text are not synthetic keys.
+# enum Key
+# enum Phase {Pressed,Released}
+# enum PointerButton {Primary,Secondary,Middle}
+# struct InputState{private fields}
+# struct Routing{target:Option<NodeId>,focus:Option<NodeId>,focus_changed:bool,released_capture:Option<NodeId>}
+# struct Shortcut{private fields} — A window-local Command (macOS) or Ctrl (other desktops) plus an ASCII letter.
+# @ pixelui::input::Input|all|-
+# Key{key:Key,phase:Phase}
+# PointerButton{button:PointerButton,phase:Phase}
+# PointerLeft
+# PointerMoved{position:PointPx}
+# Scroll{delta_x_px:i32,delta_y_px:i32} — Positive values scroll toward the right/bottom; units are physical pixels.
+# WindowFocused{focused:bool}
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::input::InputState|all|-
+# fn apply(&mut self,scene:&mut Scene,input:Input)->Routing
+# impl Default
+# @ pixelui::input::Key|all|-
+# Backspace
+# Command(Shortcut)
+# Context
+# Delete
+# Down
+# Enter
+# Escape
+# Help
+# Left
+# Right
+# Space
+# Tab(FocusDirection)
+# Up
+# ZoomIn
+# ZoomOut
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::input::Phase|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::input::PointerButton|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::input::Routing|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::input::Shortcut|all|-
+# fn new(letter:char,shift:bool)->Option<Self>
+# impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
+# @ pixelui::layout|all|-
+# enum LayoutError
+# enum LayoutNode<'a>
+# enum StripAxis {Horizontal,Vertical}
+# struct LogicalRect{left:u32,top:u32,right:u32,bottom:u32} — Half-open logical coordinates relative to the window's content origin.
+# struct LogicalSize{width:u32,height:u32}
+# struct MeasuredLayout{private fields} — The measurement is independent of window size and is reusable on resize/scale changes.
+# struct Placement{node:NodeId,bounds:RectPx}
+# struct Scale(private)
+# struct SplitPosition(private)
+# @ pixelui::layout::LayoutError|all|-
+# DuplicateNode{node:NodeId}
+# GeometryOverflow
+# InvalidScale
+# InvalidSplitDivider
+# InvalidSplitShare
+# InvalidStretchChild{index:usize,children:usize}
+# InvertedRect
+# SharedSplitPosition
+# TooDeep
+# ZeroGridColumns
+# impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
+# @ pixelui::layout::LayoutNode|all|-
+# Column{children:&'a [Self],gap:u32}
+# Flow{children:&'a [Self],column_gap:u32,row_gap:u32}
+# Grid{children:&'a [Self],columns:u32,gap:u32} — Children fill tracks row-first; one gap size is used on both axes.
+# Layer{children:&'a [Self]}
+# Leaf{node:NodeId,preferred:LogicalSize}
+# Row{children:&'a [Self],gap:u32}
+# Split{axis:StripAxis,children:&'a [Self;3],position:&'a SplitPosition,minimum:[u32;2]}
+# Strip{axis:StripAxis,children:&'a [Self],gap:u32,stretch_child:usize}
+# @ pixelui::layout::LogicalRect|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::layout::LogicalSize|all|-
+# impl Clone, Copy, Debug, Default, Eq, PartialEq
+# @ pixelui::layout::MeasuredLayout|all|-
+# fn arrange(&self,viewport:LogicalSize,scale:Scale)->Result<Vec<Placement>,LayoutError>
+# fn measure(root:&LayoutNode<'_>)->Result<Self,LayoutError>
+# fn needs_arrangement(&self)->bool — Whether a shared split position changed since the last successful arrangement.
+# fn preferred(&self)->LogicalSize
+# @ pixelui::layout::Placement|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::layout::Scale|all|-
+# fn logical_size(self,extent:ExtentPx)->Result<LogicalSize,LayoutError>
+# fn new(factor:f64)->Result<Self,LayoutError>
+# fn pixel_rect(self,rect:LogicalRect)->Result<RectPx,LayoutError> — Rounds each absolute edge, not each width. Adjacent rects share a pixel edge.
+# impl Clone, Copy, Debug, PartialEq
+# @ pixelui::layout::SplitPosition|all|-
+# fn basis_points(&self)->u16
+# fn new(leading_basis_points:u16)->Result<Self,LayoutError>
+# fn set_basis_points(&self,leading_basis_points:u16)->Result<bool,LayoutError> — Changes the requested ratio. A window host must request layout after a change.
+# impl Clone, Debug
+# @ pixelui::layout::StripAxis|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::raster|all|-
+# enum RasterError
+# struct Canvas<'a>{private fields} — Borrowed raster target. Drawing clips to its actual extent; row padding is not touched.
+# struct ExtentPx{width:u32,height:u32}
+# struct Pixel(private) — One premultiplied RGBA8 pixel. Raw fields are private to preserve alpha invariants.
+# struct Pixmap<'a>{private fields} — Borrowed pixel source. stride is in pixels, not bytes.
+# struct Rgb{red:u8,green:u8,blue:u8}
+# struct SliceInsetsPx{left:u32,top:u32,right:u32,bottom:u32} — Physical border thickness in source texels; the center must be at least one texel on each axis.
+# @ pixelui::raster::Canvas|all|-
+# fn blit_nearest(&mut self,source:&Pixmap<'_>,destination:RectPx,clip:RectPx)
+# fn blit_nine_slice(&mut self,source:&Pixmap<'_>,destination:RectPx,insets:SliceInsetsPx,clip:RectPx)->Result<(),RasterError>
+# fn clear(&mut self,area:RectPx) — Replaces the area with transparent black; does not blend.
+# fn fill(&mut self,area:RectPx,color:Rgba) — Source-over fill using a straight-alpha color.
+# fn new(pixels:&'a mut [Pixel],extent:ExtentPx,stride:usize)->Result<Self,RasterError>
+# fn write_xrgb(&self,area:RectPx,background:Rgb,pixels:&mut [u32],stride:usize)->Result<(),RasterError>
+# @ pixelui::raster::ExtentPx|all|-
+# fn bounds(self)->Result<RectPx,RasterError>
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::raster::Pixel|all|-
+# const TRANSPARENT:Self=_
+# fn from_straight(color:Rgba)->Self
+# fn rgba(self)->[u8;4] — Returns premultiplied red, green, blue, alpha.
+# impl Clone, Copy, Debug, Default, Eq, PartialEq
+# @ pixelui::raster::Pixmap|all|-
+# fn new(pixels:&'a [Pixel],extent:ExtentPx,stride:usize)->Result<Self,RasterError>
+# @ pixelui::raster::RasterError|all|-
+# ExtentTooLarge
+# InvalidInsets{extent:ExtentPx,insets:SliceInsetsPx}
+# PixelCountOverflow
+# SliceTooShort{minimum:usize,actual:usize}
+# StrideTooSmall{minimum:usize,actual:usize}
+# impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
+# @ pixelui::raster::Rgb|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::raster::SliceInsetsPx|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::scene|all|-
+# enum FocusDirection {Forward,Backward}
+# enum SceneError
+# struct FillRect{node:NodeId,layout_bounds:RectPx,bounds:RectPx,color:Rgba} — An ordered rectangle fill, preclipped to the viewport and the ancestor chain.
+# struct NodeId(private) — A live node identity belongs to exactly one scene; removed identities never recur.
+# struct NodeSpec{parent:Option<NodeId>,bounds:RectPx,fill:Rgba,visible:bool,hit_testable:bool,focusable:bool} — Already arranged node. Child bounds are window-local, not parent-relative.
+# struct PointPx{x:i32,y:i32}
+# struct RectPx{left:i32,top:i32,right:i32,bottom:i32} — Window-local, physical pixel edges. Right and bottom are exclusive.
+# struct Rgba{red:u8,green:u8,blue:u8,alpha:u8} — Straight-alpha sRGB color, not a platform buffer word.
+# struct Scene{private fields}
+# @ pixelui::scene::FillRect|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::scene::FocusDirection|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::scene::NodeId|all|-
+# impl Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd
+# @ pixelui::scene::NodeSpec|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::scene::PointPx|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::scene::RectPx|all|-
+# fn contains(self,point:PointPx)->bool
+# fn intersect(self,other:Self)->Option<Self> — The shared pixels, or None if the rectangles touch only at an edge or either rectangle has no area.
+# fn union(self,other:Self)->Self
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::scene::Rgba|all|-
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::scene::Scene|all|-
+# fn capture_owner(&self)->Option<NodeId>
+# fn contains_node(&self,id:NodeId)->bool
+# fn focus(&self)->Option<NodeId>
+# fn hit_test(&mut self,point:PointPx)->Option<NodeId> — The last painted hit-testable node whose clipped area contains the point.
+# fn insert(&mut self,spec:NodeSpec)->Result<NodeId,SceneError>
+# fn new(viewport:RectPx)->Result<Self,SceneError>
+# fn paint_commands(&mut self)->impl ExactSizeIterator<Item=&FillRect> — Returns the stable back-to-front paint sequence, rebuilt only after mutation.
+# fn pointer_target(&mut self,point:PointPx)->Option<NodeId> — Uses explicit pointer capture if present, including outside the viewport.
+# fn remove(&mut self,id:NodeId)->Result<(),SceneError> — Removes this node and its entire subtree.
+# fn set_bounds(&mut self,id:NodeId,bounds:RectPx)->Result<(),SceneError> — Moving a parent changes its clip; it does not translate window-local children.
+# fn set_capture(&mut self,target:Option<NodeId>)->Result<(),SceneError>
+# fn set_focus(&mut self,target:Option<NodeId>)->Result<(),SceneError>
+# fn set_modal(&mut self,target:Option<NodeId>)->Result<(),SceneError>
+# fn set_viewport(&mut self,viewport:RectPx)->Result<(),SceneError>
+# fn set_visible(&mut self,id:NodeId,visible:bool)->Result<(),SceneError> — Hiding a node hides its subtree and revokes its input ownership.
+# fn step_focus(&mut self,direction:FocusDirection)->Option<NodeId> — Steps through visible focusable nodes in paint order (or reverse), wrapping once.
+# fn take_damage(&mut self)->Option<RectPx>
+# @ pixelui::scene::SceneError|all|-
+# IdsExhausted
+# InvertedRect{rect:RectPx}
+# NotCapturable{node:NodeId}
+# NotFocusable{node:NodeId}
+# NotModalRoot{node:NodeId}
+# UnknownNode{node:NodeId}
+# impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
+# @ pixelui::text|all|appkit-client
+# mod appkit — Pure UTF-16 translation for an AppKit text client. No Cocoa types or OS state.
+# @ pixelui::text|all|text-edit
+# enum ClipboardAction {Copy,Cut,Paste}
+# enum ClipboardError<E>
+# enum Direction {Backward,Forward}
+# enum Edit<'a>
+# enum TextError
+# enum TextMode {SingleLine,MultiLine}
+# fn bytes_to_utf16(text:&str,range:ByteRange)->Result<Utf16Range,TextError>
+# fn utf16_to_bytes(text:&str,range:Utf16Range)->Result<ByteRange,TextError> — Converts a native range without rounding through a surrogate pair.
+# struct ByteRange{start:usize,end:usize}
+# struct ImeSession(private)
+# struct Revision{private fields}
+# struct Selection{anchor:usize,caret:usize}
+# struct SurroundingText<'a>{text:&'a str,base:usize,selection:ByteRange,revision:Revision} — Selection uses byte offsets relative to text. base maps that window into the document.
+# struct TextDisplay<'a>{before:&'a str,marked:&'a str,after:&'a str,caret:Option<usize>,selection:ByteRange}
+# struct TextEditor{private fields}
+# struct TextOptions{mode:TextMode,max_document_bytes:usize,max_preedit_bytes:usize,undo_entries:usize,undo_bytes:usize,allow_context:bool}
+# struct Utf16Range{location:usize,length:usize}
+# struct VersionedRange{revision:Revision,range:ByteRange}
+# trait TextClipboard — Desktop services implement this boundary. The editor does not access the OS globally.
+# @ pixelui::text::ByteRange|all|text-edit
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::text::ClipboardAction|all|text-edit
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::text::ClipboardError|all|text-edit
+# Editor(TextError)
+# Service(E)
+# impl Debug, Display, Eq, PartialEq, std::error::Error
+# @ pixelui::text::Direction|all|text-edit
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::text::Edit|all|text-edit
+# Delete(Direction)
+# Insert(&'a str)
+# Move{direction:Direction,extend:bool}
+# Redo
+# ReplaceAll(&'a str)
+# Select(Selection)
+# Undo
+# @ pixelui::text::ImeSession|all|text-edit
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::text::Revision|all|text-edit
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::text::Selection|all|text-edit
+# fn range(self)->ByteRange
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::text::TextClipboard|all|text-edit
+# fn read_text(&mut self)->Result<Option<String>,Self::Error>
+# fn write_text(&mut self,text:&str)->Result<(),Self::Error>
+# type Error
+# @ pixelui::text::TextEditor|all|text-edit
+# fn apply(&mut self,edit:Edit<'_>)->Result<bool,TextError>
+# fn begin_ime(&mut self)->Result<ImeSession,TextError> — Starts a native composition scope. Foreign and superseded tokens are rejected.
+# fn cancel_ime(&mut self,session:ImeSession)->Result<(),TextError>
+# fn clipboard<C:TextClipboard>(&mut self,action:ClipboardAction,clipboard:&mut C)->Result<bool,ClipboardError<C::Error>>
+# fn commit_ime(&mut self,session:ImeSession,text:&str,replacement:Option<VersionedRange>)->Result<bool,TextError> — Commits once as a single undo unit. An explicit replacement is document-relative.
+# fn context(&self,session:ImeSession,max_bytes:usize)->Result<SurroundingText<'_>,TextError>
+# fn display(&self)->TextDisplay<'_>
+# fn is_composing(&self)->bool
+# fn mode(&self)->TextMode
+# fn new(options:TextOptions,text:String)->Result<Self,TextError>
+# fn preedit(&mut self,session:ImeSession,marked:&str,selection:Option<ByteRange>,replacement:Option<VersionedRange>)->Result<(),TextError> — selection uses UTF-8 offsets within marked, not the document. None hides the caret.
+# fn revision(&self)->Revision — Identifies the current committed text and selection in this document.
+# fn selection(&self)->Selection
+# fn text(&self)->&str
+# @ pixelui::text::TextError|all|text-edit
+# CompositionActive
+# ContextUnavailable
+# CounterExhausted
+# InvalidByteRange{range:ByteRange}
+# InvalidCharacter
+# InvalidUtf16Range{range:Utf16Range}
+# LimitExceeded{maximum:usize}
+# NotGraphemeBoundary{index:usize}
+# StaleRevision
+# StaleSession
+# impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
+# @ pixelui::text::TextMode|all|text-edit
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::text::TextOptions|all|text-edit
+# impl Clone, Copy, Debug, Default, Eq, PartialEq
+# @ pixelui::text::Utf16Range|all|text-edit
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::text::VersionedRange|all|text-edit
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::text::appkit|all|appkit-client
+# struct Client{private fields}
+# struct Snapshot{text:String,selected:Utf16Range,marked:Option<Utf16Range>,caret_byte:Option<usize>} — AppKit queries the projected document, including the provisional marked text.
+# @ pixelui::text::appkit::Client|all|appkit-client
+# fn cancel(&mut self) — Discard the active mark without committing it.
+# fn committed(&self)->&str
+# fn edit(&mut self,edit:Edit<'_>)->Result<bool,TextError>
+# fn insert(&mut self,text:&str,replace:Option<Utf16Range>)->Result<bool,TextError>
+# fn new(editor:TextEditor)->Self — Takes ownership of the editor, including any existing IME transaction.
+# fn set_marked(&mut self,text:&str,selected:Option<Utf16Range>,replace:Option<Utf16Range>)->Result<(),TextError>
+# fn snapshot(&self)->Snapshot
+# fn substring(&self,range:Utf16Range)->Result<(String,Utf16Range),TextError>
+# fn unmark(&mut self)->Result<bool,TextError> — Commit the current marked text. An empty mark is canceled without editing.
+# @ pixelui::widgets|all|text-widgets
+# struct TextField{private fields}
+# @ pixelui::widgets|all|widgets
+# const MAX_LABEL_BYTES:usize=4096
+# enum CivilError {DateOutOfRange,TimeOutOfRange}
+# enum ColorChange
+# enum ColorChannel {Red,Green,Blue,Alpha}
+# enum ColorEdit
+# enum CustomAction {Activate,Increment,Decrement}
+# enum CustomEvent
+# enum CustomResponse {Ignored,Handled,Changed}
+# enum CustomRole
+# enum DialogOutcome {Accepted,Cancelled,Dismissed}
+# enum GroupKind {Form,Section,TabStrip,TabPage,Toolbar} — A retained group panel; child geometry and interaction come from ordinary scene nodes.
+# enum LabelAlign
+# enum LabelOverflow
+# enum ListRowKind {Item,Section}
+# enum ListSelectionMode
+# enum OutlineAction
+# enum OutlineChange
+# enum OutlineError
+# enum OutlineUpdateError
+# enum OverlayKind {Dialog,Alert,Sheet,Popup,Menu}
+# enum OverlayPlacement
+# enum PageAction
+# enum PageChange
+# enum PageMode {Tabs,Stack}
+# enum ScrollAxis {Horizontal,Vertical}
+# enum SortDirection {Ascending,Descending}
+# enum StatusKind {Info,Success,Warning,Error,Empty} — A static status classification, separate from its application-supplied text.
+# enum TableError
+# enum TableOrdering
+# enum TableUpdateError
+# enum TextRole — Semantic text roles. All sizes are relative to the theme's UI size.
+# enum Weekday {Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday}
+# enum Widget
+# enum WidgetError
+# enum WidgetMessage
+# struct CivilDate{private fields}
+# struct CivilMonth{private fields} — A Gregorian month independent of time zone. Years 1 through 9999 inclusive.
+# struct CivilTime{private fields} — A 24-hour clock value with minute precision. No leap seconds or DST rules.
+# struct ColorDraft{private fields} — A reusable straight RGBA color transaction; no hidden color-space conversion.
+# struct ColumnKey(u32)
+# struct ControlHandle{private fields}
+# struct CustomAccessibility<'a>{name:&'a str,role:CustomRole}
+# struct CustomInput{input:Input,bounds:RectPx,clip:RectPx,scale:f64,pointer:Option<PointPx>,hit:bool,focused:bool,captured:bool}
+# struct CustomPaint<'a,'pixels>{private fields}
+# struct DropdownSpec{trigger:ControlId,menu:NodeId,group:RadioGroup,row_height:u16}
+# struct GridItem{key:RowKey,label:String,swatch:Option<Rgba>}
+# struct Image{private fields} — An owned, tightly packed premultiplied RGBA image.
+# struct LabelFormat{layout:LabelLayout,icon:Option<LabelIcon>}
+# struct LabelIcon{image:Image,side:u16} — A decorative image, scaled to fit a square of side logical pixels.
+# struct LabelLayout{align:LabelAlign,overflow:LabelOverflow}
+# struct ListRow{key:RowKey,label:String,kind:ListRowKind}
+# struct List{private fields}
+# struct OutlineItem{key:RowKey,parent:Option<RowKey>,label:String,expanded:bool}
+# struct OutlineModel{private fields}
+# struct OutlineRow<'a>{key:RowKey,depth:u32,label:&'a str,expanded:Option<bool>,selected:bool}
+# struct OutlineView{private fields}
+# struct PageDeck{private fields}
+# struct PageId(u32)
+# struct PageSpec{id:PageId,root:NodeId}
+# struct PixelCanvas{private fields}
+# struct Progress{completed:u32,total:u32} — A determinate progress value in application-defined units, with completed <= total.
+# struct RowIndex(usize)
+# struct RowKey(u64)
+# struct ScrollArea{private fields}
+# struct ScrollOffsetPx{x:u64,y:u64}
+# struct ScrollPort{private fields}
+# struct ScrollSizePx{viewport:ExtentPx,content_width:u64,content_height:u64} — A virtual content extent can exceed a native surface and the scene's signed bounds.
+# struct ScrollThumbPx{start:u32,length:u32} — An axis-local, half-open thumb span within the caller's physical track length.
+# struct ScrollView{private fields} — An independently usable vertical scroll model. Coordinates are physical pixels.
+# struct Skin{private fields}
+# struct Splitter{private fields}
+# struct TableColumn{key:ColumnKey,label:String,width:u16,min_width:u16,max_width:u16}
+# struct TableModel{private fields}
+# struct TableRow{key:RowKey,cells:Vec<String>}
+# struct TableSort{column:ColumnKey,direction:SortDirection}
+# struct TableView{private fields}
+# struct Texel{x:u32,y:u32}
+# struct Theme{workspace:Rgb,text:Rgba,muted_text:Rgba,surface:Rgba,pressed:Rgba,accent:Rgba,track:Rgba,disabled:Rgba,font_size:u16,padding:u16,pixel_text:bool}
+# struct ToolbarItem{button:NodeId,overflow:NodeId,width:u16}
+# struct ToolbarSpec{root:NodeId,more:NodeId,items:Vec<ToolbarItem>,more_width:u16,menu_width:u16,row_height:u16}
+# struct VirtualGrid{private fields}
+# struct WidgetEvent{node:NodeId,control:ControlId,change:ControlChange}
+# struct Widgets{private fields}
+# trait CustomWidget:Any+Send+Sync
+# @ pixelui::widgets::CivilDate|all|widgets
+# const fn day(self)->u8
+# const fn month(self)->CivilMonth
+# fn new(month:CivilMonth,day:u8)->Result<Self,CivilError>
+# fn with_month(self,month:CivilMonth)->Self — Move to another month, clamping the day (for example March 31 → February 28).
+# impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
+# @ pixelui::widgets::CivilError|all|widgets
+# impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
+# @ pixelui::widgets::CivilMonth|all|widgets
+# const fn month(self)->u8
+# const fn year(self)->u16
+# fn cells(self,week_start:Weekday)->[Option<CivilDate>;42] — Six rows, seven columns, in the caller's weekday order. Empty cells are None.
+# fn checked_add_months(self,delta:i32)->Option<Self>
+# fn days(self)->u8
+# fn new(year:u16,month:u8)->Result<Self,CivilError>
+# impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
+# @ pixelui::widgets::CivilTime|all|widgets
+# const fn hour(self)->u8
+# const fn minute(self)->u8
+# fn add_minutes(self,delta:i32)->(i32,Self) — Shift the clock and return the signed number of days crossed separately.
+# fn new(hour:u8,minute:u8)->Result<Self,CivilError>
+# impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
+# @ pixelui::widgets::ColorChange|all|widgets
+# Cancelled(Rgba)
+# Committed(Rgba)
+# Preview(Rgba)
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::ColorChannel|all|widgets
+# const fn value(self,color:Rgba)->u8
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::ColorDraft|all|widgets
+# const fn new(color:Rgba)->Self
+# fn apply(&mut self,edit:ColorEdit)->ColorChange
+# @ pixelui::widgets::ColorEdit|all|widgets
+# Cancel
+# Commit
+# Pick(Rgba)
+# SetChannel{channel:ColorChannel,value:u8}
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::ColumnKey|all|widgets
+# impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
+# @ pixelui::widgets::ControlHandle|all|widgets
+# impl Clone, Copy, Debug, Eq, Hash, PartialEq
+# @ pixelui::widgets::CustomAccessibility|all|widgets
+# impl Clone, Copy, Debug, PartialEq
+# @ pixelui::widgets::CustomAction|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::CustomEvent|all|widgets
+# Accessibility(CustomAction)
+# CaptureLost
+# FocusLost — Clear any armed keyboard action. Tab remains owned by the window.
+# Input(CustomInput)
+# PointerExited
+# impl Clone, Copy, Debug, PartialEq
+# @ pixelui::widgets::CustomInput|all|widgets
+# impl Clone, Copy, Debug, PartialEq
+# @ pixelui::widgets::CustomPaint|all|widgets
+# const fn bounds(&self)->RectPx
+# const fn clip(&self)->RectPx
+# const fn focused(&self)->bool
+# const fn scale(&self)->f64
+# fn blit_nearest(&mut self,source:&Pixmap<'_>,destination:RectPx) — The full destination determines sampling; clipping does not rescale it.
+# fn blit_nine_slice(&mut self,source:&Pixmap<'_>,destination:RectPx,insets:SliceInsetsPx)->Result<(),RasterError>
+# fn fill(&mut self,area:RectPx,color:Rgba)
+# @ pixelui::widgets::CustomResponse|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::CustomRole|all|widgets
+# Button
+# Canvas
+# Slider{min:f64,max:f64,value:f64} — Values must be finite with min < max and min <= value <= max.
+# impl Clone, Copy, Debug, PartialEq
+# @ pixelui::widgets::CustomWidget|all|widgets
+# fn accessibility(&self)->Option<CustomAccessibility<'_>> — Expose this node only. Do not supply private application data here.
+# fn event(&mut self,event:CustomEvent)->CustomResponse
+# fn hit_test(&self,position:PointPx,bounds:RectPx,scale:f64)->bool
+# fn paint(&self,paint:&mut CustomPaint<'_,'_>)
+# @ pixelui::widgets::DialogOutcome|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::DropdownSpec|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::GridItem|all|widgets
+# impl Debug, Eq, PartialEq
+# @ pixelui::widgets::GroupKind|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::Image|all|widgets
+# fn new(extent:ExtentPx,pixels:Vec<Pixel>)->Result<Self,WidgetError>
+# @ pixelui::widgets::LabelAlign|all|widgets
+# Center
+# Left
+# Right
+# impl Clone, Copy, Debug, Default, Eq, PartialEq
+# @ pixelui::widgets::LabelFormat|all|widgets
+# impl Default
+# @ pixelui::widgets::LabelLayout|all|widgets
+# impl Clone, Copy, Debug, Default, Eq, PartialEq
+# @ pixelui::widgets::LabelOverflow|all|widgets
+# Clip
+# Ellipsis
+# Wrap
+# impl Clone, Copy, Debug, Default, Eq, PartialEq
+# @ pixelui::widgets::List|all|widgets
+# fn from_rows(row_height_logical:u16,rows:Vec<ListRow>)->Result<Self,WidgetError> — Creates a sectioned list with declared stable keys and an initial display order.
+# fn new(row_height_logical:u16,labels:Vec<String>)->Result<Self,WidgetError>
+# fn with_ax_click_activation(self)->Self
+# fn with_selection_mode(self,mode:ListSelectionMode)->Self
+# @ pixelui::widgets::ListRow|all|widgets
+# fn item(key:RowKey,label:impl Into<String>)->Self
+# fn section(key:RowKey,label:impl Into<String>)->Self
+# impl Clone, Debug, Eq, PartialEq
+# @ pixelui::widgets::ListRowKind|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::ListSelectionMode|all|widgets
+# Multiple
+# Single
+# impl Clone, Copy, Debug, Default, Eq, PartialEq
+# @ pixelui::widgets::OutlineAction|all|widgets
+# Select(RowKey)
+# SetExpanded{key:RowKey,expanded:bool}
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::OutlineChange|all|widgets
+# Expanded{key:RowKey,expanded:bool,selection:Option<RowKey>}
+# Selected(RowKey)
+# Unchanged
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::OutlineError|all|widgets
+# Cycle
+# DuplicateKey(RowKey)
+# HiddenKey(RowKey)
+# InvalidLabel(RowKey)
+# UnknownKey(RowKey)
+# impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
+# @ pixelui::widgets::OutlineItem|all|widgets
+# impl Debug, Eq, PartialEq
+# @ pixelui::widgets::OutlineModel|all|widgets
+# const fn selected(&self)->Option<RowKey>
+# fn apply(&mut self,action:OutlineAction)->Result<OutlineChange,OutlineError>
+# fn new(items:Vec<OutlineItem>)->Result<Self,OutlineError> — Parent entries can appear anywhere in the input. Sibling order is insertion order.
+# fn parent(&self,key:RowKey)->Option<RowKey>
+# fn replace_items(&mut self,items:Vec<OutlineItem>)->Result<bool,OutlineError>
+# fn visible_count(&self)->usize
+# fn visible_index(&self,key:RowKey)->Option<usize>
+# fn visible_rows(&self,display_range:Range<u64>)->impl ExactSizeIterator<Item=OutlineRow<'_>>
+# @ pixelui::widgets::OutlineRow|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::OutlineUpdateError|all|widgets
+# Data(OutlineError)
+# NotOutline{node:NodeId}
+# UnknownNode{node:NodeId}
+# impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
+# @ pixelui::widgets::OutlineView|all|widgets
+# const fn model(&self)->&OutlineModel
+# fn new(model:OutlineModel,row_height:u16)->Result<Self,WidgetError>
+# @ pixelui::widgets::OverlayKind|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::OverlayPlacement|all|widgets
+# Anchor(NodeId) — Fit below the visible anchor or flip above; horizontally clamp to the viewport.
+# Center
+# Context(NodeId) — Anchor to a secondary click within this node, or to the focused node.
+# Sheet — Attach a centered sheet to the top edge of this window's content.
+# Side(NodeId) — Place a submenu to the side of its button, flipping at window edges.
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::PageAction|all|widgets
+# Back
+# Push(PageId)
+# Select(PageId)
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::PageChange|all|widgets
+# Shown{previous:PageId,current:PageId}
+# Unchanged
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::PageDeck|all|widgets
+# const fn active(&self)->PageId
+# fn apply(&mut self,scene:&mut Scene,action:PageAction)->Result<PageChange,WidgetError>
+# fn can_go_back(&self)->bool
+# fn new(scene:&mut Scene,mode:PageMode,specs:&[PageSpec],initial:PageId)->Result<Self,WidgetError>
+# @ pixelui::widgets::PageId|all|widgets
+# impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
+# @ pixelui::widgets::PageMode|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::PageSpec|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::PixelCanvas|all|widgets
+# fn centered(image:Image,zoom:u8)->Result<Self,WidgetError>
+# fn hit_texel(&self,viewport:RectPx,pointer:PointPx)->Option<Texel>
+# fn hit_texel_at_scale(&self,viewport:RectPx,pointer:PointPx,scale:f64)->Option<Texel> — Use the display scale when hit testing an opted-in initial view.
+# fn new(image:Image,zoom:u8,origin:PointPx)->Result<Self,WidgetError> — The image origin is relative to the viewport. Zoom is physical pixels per texel.
+# fn with_scaled_initial_zoom(self)->Self
+# @ pixelui::widgets::Progress|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::RowIndex|all|widgets
+# impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
+# @ pixelui::widgets::RowKey|all|widgets
+# impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd
+# @ pixelui::widgets::ScrollArea|all|widgets
+# fn new(clip:NodeId,layout:MeasuredLayout)->Self
+# fn with_stretched_height(self)->Self
+# fn with_width_reflow(self,minimum_width:u32)->Self
+# @ pixelui::widgets::ScrollAxis|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::ScrollOffsetPx|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::ScrollPort|all|widgets
+# fn drag_thumb(&mut self,axis:ScrollAxis,size:ScrollSizePx,track_px:u32,minimum_px:u32,start_px:i64)->bool
+# fn offset(&self,size:ScrollSizePx)->ScrollOffsetPx
+# fn place_child(&self,viewport:RectPx,size:ScrollSizePx,child:RectPx)->RectPx — Translate a content-local rectangle for a child parented to the clipping viewport.
+# fn reveal(&mut self,axis:ScrollAxis,size:ScrollSizePx,span:Range<u64>)->bool
+# fn scroll(&mut self,size:ScrollSizePx,delta_x:i64,delta_y:i64)->bool — Positive deltas move the viewport right/down. Both axes are always clamped.
+# fn thumb(&self,axis:ScrollAxis,size:ScrollSizePx,track_px:u32,minimum_px:u32)->Option<ScrollThumbPx>
+# fn visible_tracks(&self,axis:ScrollAxis,size:ScrollSizePx,track_px:NonZeroU32)->Range<u64>
+# impl Default
+# @ pixelui::widgets::ScrollSizePx|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::ScrollThumbPx|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::ScrollView|all|widgets
+# fn offset(&self,content:u64,viewport:u32)->u64
+# fn place_child(&self,viewport:RectPx,content_height:u64,child:RectPx)->RectPx
+# fn scroll(&mut self,delta_px:i64,content:u64,viewport:u32)->bool
+# impl Default
+# @ pixelui::widgets::Skin|all|widgets
+# fn new(image:Image,insets:SliceInsetsPx)->Result<Self,WidgetError>
+# @ pixelui::widgets::SortDirection|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::Splitter|all|widgets
+# fn basis_points(&self)->u16 — The requested ratio, before measured layout applies its constraints.
+# fn for_layout(container:NodeId,divider:NodeId,layout:&MeasuredLayout)->Result<Self,WidgetError>
+# fn new(container:NodeId,axis:StripAxis,position:SplitPosition)->Self
+# @ pixelui::widgets::StatusKind|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::TableColumn|all|widgets
+# impl Debug, Eq, PartialEq
+# @ pixelui::widgets::TableError|all|widgets
+# DuplicateRow{row:RowKey}
+# InvalidColumnCount
+# InvalidColumn{column:ColumnKey}
+# InvalidRow{row:RowKey}
+# UnknownColumn{column:ColumnKey}
+# UnknownRow{row:RowKey}
+# impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
+# @ pixelui::widgets::TableModel|all|widgets
+# const fn sort(&self)->Option<TableSort>
+# fn column_ordering(&self,column:ColumnKey)->Result<TableOrdering,TableError>
+# fn columns(&self)->&[TableColumn]
+# fn display_index(&self,key:RowKey)->Option<usize>
+# fn is_selected(&self,row:RowKey)->bool
+# fn new(columns:Vec<TableColumn>,rows:Vec<TableRow>)->Result<Self,TableError>
+# fn replace_rows(&mut self,rows:Vec<TableRow>)->Result<bool,TableError>
+# fn resize_column(&mut self,key:ColumnKey,width:u16)->Result<bool,TableError> — Applies a desired logical width, clamped to the declared drag limits.
+# fn row_count(&self)->usize
+# fn set_cell(&mut self,row:RowKey,column:ColumnKey,text:impl Into<String>)->Result<bool,TableError> — Update one cell by row/column keys, resorting only when it is a sort key.
+# fn set_column_ordering(&mut self,column:ColumnKey,ordering:TableOrdering)->Result<bool,TableError>
+# fn set_selected(&mut self,row:RowKey,selected:bool)->Result<bool,TableError>
+# fn set_sort(&mut self,sort:Option<TableSort>)->Result<bool,TableError>
+# fn visible_rows(&self,display_range:Range<u64>)->impl ExactSizeIterator<Item=&TableRow>
+# @ pixelui::widgets::TableOrdering|all|widgets
+# Lexical — Compare UTF-8 strings lexically, without locale rules.
+# Natural
+# impl Clone, Copy, Debug, Default, Eq, PartialEq
+# @ pixelui::widgets::TableRow|all|widgets
+# impl Debug, Eq, PartialEq
+# @ pixelui::widgets::TableSort|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::TableUpdateError|all|widgets
+# Data(TableError)
+# NotTable{node:NodeId}
+# UnknownNode{node:NodeId}
+# impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error
+# @ pixelui::widgets::TableView|all|widgets
+# const fn model(&self)->&TableModel
+# fn new(model:TableModel,row_height:u16)->Result<Self,WidgetError>
+# fn try_with_stretched_column(self,column:ColumnKey)->Result<Self,TableError>
+# fn with_stretched_column(self,column:ColumnKey)->Self
+# @ pixelui::widgets::Texel|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::TextField|all|text-widgets
+# fn editor(&self)->&TextEditor
+# fn new(options:TextOptions,value:String)->Result<Self,TextError>
+# fn password(max_bytes:usize,value:String)->Result<Self,TextError>
+# fn search(max_bytes:usize,value:String)->Result<Self,TextError> — A bounded single-line query. Enter submits; Escape clears a non-empty query.
+# @ pixelui::widgets::TextRole|all|widgets
+# Body — Larger shaped text for content, including multilingual rows and editors.
+# Heading — A slightly larger section title in the theme's lettering.
+# Hint — Shaped secondary text in the theme's muted color at the normal UI size.
+# Ui — Use the theme unchanged, including its pixel-lettering preference.
+# impl Clone, Copy, Debug, Default, Eq, PartialEq
+# @ pixelui::widgets::Theme|all|widgets
+# impl Clone, Copy, Debug, Default, Eq, PartialEq
+# @ pixelui::widgets::ToolbarItem|all|widgets
+# impl Clone, Copy, Debug
+# @ pixelui::widgets::VirtualGrid|all|widgets
+# fn new(tile:LogicalSize,gap:u16,items:Vec<GridItem>)->Result<Self,WidgetError>
+# fn selected(&self)->Option<RowKey>
+# @ pixelui::widgets::Weekday|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::Widget|all|text-widgets
+# TextField(Box<TextField>)
+# @ pixelui::widgets::Widget|all|widgets
+# CommandItem{id:ControlId} — Another view of the same button, check, toggle, or radio command.
+# Control{id:ControlId,spec:ControlSpec,label:String,skin:Option<Skin>}
+# Group{label:String,kind:GroupKind}
+# Image(Image)
+# Label{text:String}
+# List(List)
+# Outline(Box<OutlineView>)
+# Overlay(OverlayKind)
+# PixelCanvas(PixelCanvas)
+# Progress{label:String,value:Progress}
+# ScrollArea(Box<ScrollArea>)
+# Separator — Horizontal pixel rule. Bind to a noninteractive node.
+# Spinner{label:String}
+# Splitter(Splitter)
+# Status{label:String,kind:StatusKind}
+# Swatch{label:String,color:Rgba}
+# Table(Box<TableView>)
+# Tooltip{text:String}
+# VirtualGrid(Box<VirtualGrid>)
+# @ pixelui::widgets::WidgetError|all|text-widgets
+# InvalidSearchSuggestions{field:NodeId,list:NodeId}
+# NotTextField{node:NodeId}
+# Text(TextError)
+# @ pixelui::widgets::WidgetError|all|widgets
+# Control(ControlError)
+# DuplicateNode{node:NodeId} — A node was bound twice or is claimed by two measured geometry writers.
+# FullPageHistory
+# InvalidCommand{id:ControlId}
+# InvalidDropdown{trigger:ControlId}
+# InvalidGrid
+# InvalidImage
+# InvalidLabel
+# InvalidList
+# InvalidOverlayLayout{node:NodeId}
+# InvalidPages
+# InvalidProgress
+# InvalidScrollArea{node:NodeId}
+# InvalidSplitShare
+# InvalidSplitter{node:NodeId}
+# InvalidTableGeometry
+# InvalidTheme
+# InvalidToolbar{node:NodeId}
+# InvalidTooltip{node:NodeId}
+# InvalidZoom
+# NotCanvas{node:NodeId}
+# NotLabeled{node:NodeId}
+# NotOverlay{node:NodeId}
+# NotProgress{node:NodeId}
+# NotSwatch{node:NodeId}
+# OverlayBusy
+# Raster(RasterError)
+# Scene(SceneError)
+# UnknownNode{node:NodeId}
+# UnknownPage{page:PageId}
+# WrongPageMode
+# impl Debug, Display, From<ControlError>, From<RasterError>, From<SceneError>, std::error::Error
+# @ pixelui::widgets::WidgetEvent|all|widgets
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::WidgetMessage|all|text-widgets
+# SearchSubmitted{node:NodeId}
+# TextChanged{node:NodeId,revision:Revision}
+# @ pixelui::widgets::WidgetMessage|all|widgets
+# CanvasPicked{node:NodeId,texel:Texel}
+# Control(WidgetEvent)
+# DialogResolved{node:NodeId,outcome:DialogOutcome}
+# GridSelected{node:NodeId,key:RowKey}
+# ListActivated{node:NodeId,row:RowIndex}
+# ListReordered{node:NodeId,row:RowKey,before:Option<RowKey>}
+# ListSelected{node:NodeId,row:RowIndex}
+# ListSelectionChanged{node:NodeId,row:RowIndex,selected:bool}
+# OutlineChanged{node:NodeId,change:OutlineChange}
+# OverlayDismissed{node:NodeId,kind:OverlayKind}
+# SplitChanged{node:NodeId,leading_basis_points:u16}
+# TableSelected{node:NodeId,row:RowKey}
+# TableSorted{node:NodeId,sort:TableSort}
+# impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::Widgets|all|accessibility
+# fn set_accessible_name(&mut self,scene:&mut Scene,node:NodeId,name:String)->Result<(),WidgetError> — Supply a semantic name for non-text widgets, or override the displayed label.
+# @ pixelui::widgets::Widgets|all|text-widgets
+# fn bind_search_suggestions(&mut self,scene:&Scene,field:NodeId,list:NodeId)->Result<(),WidgetError>
+# fn bind_text_submit(&mut self,scene:&mut Scene,field:NodeId,button:Option<ControlId>)->Result<(),WidgetError>
+# fn edit_text(&mut self,scene:&mut Scene,node:NodeId,edit:Edit<'_>)->Result<bool,WidgetError>
+# fn label_field(&mut self,scene:&mut Scene,field:NodeId,label:Option<NodeId>)->Result<(),WidgetError>
+# fn set_text_action_guards(&mut self,scene:&mut Scene,field:NodeId,commands:&[ControlId])->Result<(),WidgetError>
+# fn text_editor(&self,node:NodeId)->Option<&TextEditor>
+# @ pixelui::widgets::Widgets|all|widgets
+# fn bind(&mut self,scene:&Scene,node:NodeId,widget:Widget)->Result<(),WidgetError>
+# fn bind_context_menu(&mut self,scene:&Scene,anchor:NodeId,menu:NodeId)->Result<(),WidgetError>
+# fn bind_custom(&mut self,scene:&mut Scene,node:NodeId,widget:impl CustomWidget)->Result<(),WidgetError>
+# fn bind_dialog_button(&mut self,scene:&Scene,dialog:NodeId,button:NodeId,outcome:DialogOutcome)->Result<(),WidgetError>
+# fn bind_disclosure_content(&mut self,scene:&mut Scene,id:ControlId,content:NodeId)->Result<(),WidgetError>
+# fn bind_dropdown(&mut self,scene:&mut Scene,spec:DropdownSpec)->Result<(),WidgetError>
+# fn bind_managed(&mut self,scene:&Scene,node:NodeId,widget:Widget)->Result<(),WidgetError>
+# fn bind_menu_button(&mut self,scene:&Scene,button:NodeId,menu:NodeId)->Result<(),WidgetError>
+# fn bind_shortcut(&mut self,id:ControlId,shortcut:Shortcut)->Result<(),WidgetError>
+# fn bind_tab_pages(&mut self,scene:&mut Scene,group:RadioGroup,tabs:&[(ControlId,NodeId)])->Result<(),WidgetError>
+# fn bind_toolbar(&mut self,scene:&Scene,spec:ToolbarSpec)->Result<(),WidgetError>
+# fn bind_tooltip(&mut self,scene:&Scene,anchor:NodeId,tip:NodeId,size:LogicalSize)->Result<(),WidgetError>
+# fn clear_choice(&mut self,scene:&mut Scene,group:RadioGroup)->Option<ControlId>
+# fn close_overlay(&mut self,scene:&mut Scene,node:NodeId)->Result<(),WidgetError>
+# fn control_handle(&self,scene:&Scene,id:ControlId)->Option<ControlHandle> — Resolve a window-local key to a handle for its live source control.
+# fn custom_widget<T:CustomWidget>(&self,scene:&Scene,node:NodeId)->Option<&T>
+# fn edit_custom<T:CustomWidget,R>(&mut self,scene:&mut Scene,node:NodeId,edit:impl FnOnce(&mut T)->R)->Option<R> — Edit a live typed primitive and invalidate its pixels and semantics.
+# fn edit_outline(&mut self,scene:&mut Scene,node:NodeId,action:OutlineAction)->Result<OutlineChange,OutlineUpdateError>
+# fn focus_widget(&self,scene:&mut Scene,target:Option<NodeId>)->Result<(),WidgetError>
+# fn format_label(&mut self,scene:&mut Scene,node:NodeId,format:LabelFormat)->Result<(),WidgetError> — Sets presentation on a bound Widget::Label. Pass the default to reset it.
+# fn grid_selection(&self,node:NodeId)->Option<RowKey>
+# fn layout_overlay(&mut self,scene:&Scene,root:NodeId,placement:OverlayPlacement,layout:MeasuredLayout)->Result<(),WidgetError>
+# fn list_row_key(&self,node:NodeId,row:RowIndex)->Option<RowKey>
+# fn list_selected_keys(&self,node:NodeId)->Option<Vec<RowKey>>
+# fn list_selection(&self,node:NodeId)->Option<Vec<RowIndex>>
+# fn move_list_row(&mut self,scene:&mut Scene,node:NodeId,row:RowKey,before:Option<RowKey>)->Result<Option<WidgetMessage>,WidgetError>
+# fn new(theme:Theme)->Result<Self,WidgetError>
+# fn open_overlay(&mut self,scene:&mut Scene,node:NodeId)->Result<(),WidgetError>
+# fn outline_model(&self,node:NodeId)->Option<&OutlineModel>
+# fn perform(&mut self,scene:&mut Scene,id:ControlId,action:ControlAction)->Result<WidgetEvent,WidgetError>
+# fn perform_handle(&mut self,scene:&mut Scene,handle:ControlHandle,action:ControlAction)->Result<WidgetEvent,WidgetError>
+# fn position_canvas(&mut self,scene:&mut Scene,node:NodeId,zoom:u8,origin:PointPx)->Result<bool,WidgetError> — Updates pan/zoom through the same retained damage path as physical input.
+# fn replace_grid_items(&mut self,scene:&mut Scene,node:NodeId,items:Vec<GridItem>)->Result<bool,WidgetError>
+# fn replace_list_rows(&mut self,scene:&mut Scene,node:NodeId,rows:Vec<ListRow>)->Result<bool,WidgetError>
+# fn replace_outline_items(&mut self,scene:&mut Scene,node:NodeId,items:Vec<OutlineItem>)->Result<bool,OutlineUpdateError>
+# fn replace_table_rows(&mut self,scene:&mut Scene,node:NodeId,rows:Vec<TableRow>)->Result<bool,TableUpdateError>
+# fn set_grid_selection(&mut self,scene:&mut Scene,node:NodeId,key:Option<RowKey>)->Result<bool,WidgetError>
+# fn set_label(&mut self,scene:&mut Scene,node:NodeId,label:String)->Result<(),WidgetError> — Replaces the displayed label, including its default accessibility name.
+# fn set_list_selection_keys(&mut self,scene:&mut Scene,node:NodeId,keys:&[RowKey])->Result<bool,WidgetError>
+# fn set_progress(&mut self,scene:&mut Scene,node:NodeId,value:Progress)->Result<(),WidgetError> — Updates a passive progress node and repaints it only if its value changed.
+# fn set_split_share(&mut self,scene:&mut Scene,node:NodeId,basis_points:u16)->Result<Option<WidgetMessage>,WidgetError>
+# fn set_swatch(&mut self,scene:&mut Scene,node:NodeId,color:Rgba)->Result<(),WidgetError> — Changes the preview color of a passive swatch.
+# fn set_table_cell(&mut self,scene:&mut Scene,node:NodeId,row:RowKey,column:ColumnKey,text:impl Into<String>)->Result<bool,TableUpdateError>
+# fn set_table_selection(&mut self,scene:&mut Scene,node:NodeId,key:Option<RowKey>)->Result<bool,TableUpdateError>
+# fn set_table_sort(&mut self,scene:&mut Scene,node:NodeId,sort:Option<TableSort>)->Result<bool,TableUpdateError> — Change the bound table's sort with the same policy as its header.
+# fn set_text_role(&mut self,scene:&mut Scene,node:NodeId,role:TextRole)->Result<(),WidgetError>
+# fn state(&self,id:ControlId)->Option<ControlSpec>
+# fn table_model(&self,node:NodeId)->Option<&TableModel> — Read the bound model, including current selection, widths and sort.
 # === END GENERATED PUBLIC API ===
 #
 # COMPOSE for other tasks: start with a `use pixelui::...;` import, then write
@@ -1949,6 +2001,15 @@ hex ::= (
 # with a measured split. MeasuredLayout::arrange emits physical leaf placements.
 # Scene focus/capture are retained logical state; InputState routes normalized
 # events. Don't synthesize OS input for app actions; call Widgets::perform.
+# Custom non-text primitive: implement CustomWidget for an owned Send+Sync
+# type, insert NodeSpec, then bind_custom(&mut scene,node,value). Use the
+# regular measured leaf and runner. CustomPaint clips to scene and damage;
+# draw from full bounds at physical scale, not from the changing clip. Refine
+# hit_test to pass through holes; captured drags can leave the shape. Handle
+# CaptureLost/FocusLost, let unused wheel events bubble via Ignored, and return
+# Changed to invalidate. edit_custom::<T,_> updates typed state from the app.
+# For native AX add accessibility; a Slider role uses the same state and
+# Increment/Decrement actions. One semantic node only; use TextField for IME.
 # For a custom host: normalize Input, call InputState::apply on the Scene, read
 # Scene::paint_commands in order, take_damage, then use FramePlan::repaint against
 # the actual buffer age. Age 0 means unknown. Confirm only after native submit.

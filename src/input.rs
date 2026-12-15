@@ -1,5 +1,6 @@
 //! Window-local input data and deterministic routing without platform event types.
 
+use crate::scene::FillRect;
 use crate::scene::{FocusDirection, NodeId, PointPx, Scene};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,6 +130,16 @@ impl InputState {
         input: Input,
         accepts_owner: impl Fn(&Scene, NodeId) -> bool,
     ) -> Routing {
+        self.apply_with_hits(scene, input, accepts_owner, |_, _| true)
+    }
+
+    pub(crate) fn apply_with_hits(
+        &mut self,
+        scene: &mut Scene,
+        input: Input,
+        accepts_owner: impl Fn(&Scene, NodeId) -> bool,
+        hit: impl Fn(&FillRect, PointPx) -> bool,
+    ) -> Routing {
         let previous_focus = scene.focus();
         let previous_capture = scene.capture_owner();
         if previous_focus.is_some_and(|node| !accepts_owner(scene, node)) {
@@ -145,7 +156,9 @@ impl InputState {
             Input::PointerMoved { position } => {
                 self.pointer = Some(position);
                 if self.focused {
-                    scene.pointer_target(position)
+                    scene
+                        .capture_owner()
+                        .or_else(|| scene.hit_test_filtered(position, |fill| hit(fill, position)))
                 } else {
                     None
                 }
@@ -160,9 +173,11 @@ impl InputState {
             }
             _ if !self.focused => None,
             Input::PointerButton { button, phase } => {
-                self.button(scene, button, phase, &accepts_owner)
+                self.button(scene, button, phase, &accepts_owner, &hit)
             }
-            Input::Scroll { .. } => self.pointer.and_then(|p| scene.hit_test(p)),
+            Input::Scroll { .. } => self
+                .pointer
+                .and_then(|p| scene.hit_test_filtered(p, |fill| hit(fill, p))),
             Input::Key { key, phase } => match (key, phase) {
                 (Key::Tab(direction), Phase::Pressed) => {
                     scene.step_focus_filtered(direction, accepts_owner)
@@ -212,10 +227,12 @@ impl InputState {
         button: PointerButton,
         phase: Phase,
         accepts_owner: &impl Fn(&Scene, NodeId) -> bool,
+        hit: &impl Fn(&FillRect, PointPx) -> bool,
     ) -> Option<NodeId> {
-        let target = scene
-            .capture_owner()
-            .or_else(|| self.pointer.and_then(|point| scene.hit_test(point)));
+        let target = scene.capture_owner().or_else(|| {
+            self.pointer
+                .and_then(|point| scene.hit_test_filtered(point, |fill| hit(fill, point)))
+        });
         let bit = button.bit();
         match phase {
             Phase::Pressed => {

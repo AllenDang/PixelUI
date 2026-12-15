@@ -13,6 +13,8 @@ impl Widgets {
         scale: f64,
     ) -> Result<Option<WidgetMessage>, WidgetError> {
         self.reconcile_overlay(scene);
+        self.custom
+            .before_input(scene, event, route, pointer, scale);
         match event {
             Input::PointerMoved { .. } => {
                 let target = route.target.filter(|&node| {
@@ -27,7 +29,7 @@ impl Widgets {
                 let target = route
                     .target
                     .and(pointer)
-                    .and_then(|point| scene.hit_test(point))
+                    .and_then(|point| self.widget_hit_test(scene, point, scale))
                     .filter(|&node| {
                         scene.capture_owner().is_none() && self.enabled(node).is_some()
                     });
@@ -82,8 +84,12 @@ impl Widgets {
             self.composite_capture = route
                 .target
                 .filter(|&node| {
+                    if self.custom.contains_key(&node) {
+                        return false;
+                    }
                     scene.capture_owner() == Some(node)
-                        && pointer.and_then(|point| scene.hit_test(point)) == Some(node)
+                        && pointer.and_then(|point| self.widget_hit_test(scene, point, scale))
+                            == Some(node)
                 })
                 .map(|node| (node, scene.capture_version()));
         }
@@ -151,6 +157,9 @@ impl Widgets {
         {
             return Ok(None);
         }
+        if self.custom.input(scene, event, route, pointer, scale) {
+            return Ok(None);
+        }
         if let Some(node) = route.target
             && let Some(bounds) = scene.widget_bounds(node)
         {
@@ -165,7 +174,7 @@ impl Widgets {
                             | Widget::VirtualGrid(_)
                     )
                 ) {
-                pointer.filter(|&p| scene.hit_test(p) == Some(node))
+                pointer.filter(|&p| self.widget_hit_test(scene, p, scale) == Some(node))
             } else {
                 None
             };

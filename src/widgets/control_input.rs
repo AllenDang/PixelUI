@@ -24,7 +24,7 @@ impl Widgets {
                 phase: Phase::Pressed,
             } => {
                 let pressed = pointer.and_then(|position| {
-                    let node = scene.hit_test(position)?;
+                    let node = self.widget_hit_test(scene, position, scale)?;
                     let (_, kind) = self.enabled(node)?;
                     if Some(node) != route.target || scene.capture_owner() != Some(node) {
                         return None;
@@ -76,7 +76,7 @@ impl Widgets {
                             || (route.released_capture == Some(p.node)
                                 && version == p.capture_version.wrapping_add(1)))
                 }) && let Some(position) =
-                    pointer.filter(|&p| scene.hit_test(p) == Some(press.node))
+                    pointer.filter(|&p| self.widget_hit_test(scene, p, scale) == Some(press.node))
                 {
                     if let Some(direction) = press.step {
                         if let Some((id, ControlKind::Stepper(_))) = self.enabled(press.node)

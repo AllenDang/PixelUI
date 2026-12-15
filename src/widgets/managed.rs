@@ -85,7 +85,9 @@ impl Widgets {
         target: Option<NodeId>,
     ) -> Result<(), WidgetError> {
         if let Some(node) = target {
-            if !self.by_node.contains_key(&node) || !scene.contains_node(node) {
+            if !(self.by_node.contains_key(&node) || self.custom.contains_key(&node))
+                || !scene.contains_node(node)
+            {
                 return Err(WidgetError::UnknownNode { node });
             }
             if !self.accepts_input_owner(scene, node) {

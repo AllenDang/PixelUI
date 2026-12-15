@@ -1,0 +1,430 @@
+//! Extension boundary for app-owned, non-text primitives. The retained scene
+//! remains the authority for geometry, clipping, input, and damage.
+
+use super::{WidgetError, Widgets};
+use crate::input::{Input, Key, Phase, PointerButton, Routing};
+use crate::raster::{Canvas, Pixmap, RasterError, SliceInsetsPx};
+use crate::scene::{NodeId, PointPx, RectPx, Rgba, Scene};
+use std::any::Any;
+use std::collections::BTreeMap;
+
+/// One app-defined primitive bound to a retained node by `Widgets::bind_custom`.
+/// Paint must reproduce the same pixels for the same state, even on partial
+/// repaint. Native text input and IME are not part of this extension boundary.
+pub trait CustomWidget: Any + Send + Sync {
+    fn paint(&self, paint: &mut CustomPaint<'_, '_>);
+
+    /// Refine the pointer shape within the already clipped node. Returning
+    /// false allows the node underneath to be hit. This must not mutate state.
+    fn hit_test(&self, position: PointPx, bounds: RectPx, scale: f64) -> bool {
+        let _ = (position, bounds, scale);
+        true
+    }
+
+    /// Return `Changed` when paint or accessibility properties have changed.
+    /// Update the same state for pointer, keyboard, and accessibility actions.
+    fn event(&mut self, event: CustomEvent) -> CustomResponse {
+        let _ = event;
+        CustomResponse::Ignored
+    }
+
+    /// Expose this node only. Do not supply private application data here.
+    fn accessibility(&self) -> Option<CustomAccessibility<'_>> {
+        None
+    }
+}
+
+/// Apply drawing only inside the intersection of the widget, ancestor clips,
+/// and current damage. Coordinates are window-local physical pixels.
+pub struct CustomPaint<'a, 'pixels> {
+    canvas: &'a mut Canvas<'pixels>,
+    bounds: RectPx,
+    clip: RectPx,
+    scale: f64,
+    focused: bool,
+}
+
+impl CustomPaint<'_, '_> {
+    pub const fn bounds(&self) -> RectPx {
+        self.bounds
+    }
+
+    pub const fn clip(&self) -> RectPx {
+        self.clip
+    }
+
+    pub const fn scale(&self) -> f64 {
+        self.scale
+    }
+
+    pub const fn focused(&self) -> bool {
+        self.focused
+    }
+
+    pub fn fill(&mut self, area: RectPx, color: Rgba) {
+        if let Some(area) = self.clip.intersect(area) {
+            self.canvas.fill(area, color);
+        }
+    }
+
+    /// The full destination determines sampling; clipping does not rescale it.
+    pub fn blit_nearest(&mut self, source: &Pixmap<'_>, destination: RectPx) {
+        self.canvas.blit_nearest(source, destination, self.clip);
+    }
+
+    pub fn blit_nine_slice(
+        &mut self,
+        source: &Pixmap<'_>,
+        destination: RectPx,
+        insets: SliceInsetsPx,
+    ) -> Result<(), RasterError> {
+        self.canvas
+            .blit_nine_slice(source, destination, insets, self.clip)
+    }
+}
+
+/// Geometry and routing for an input event. `hit` means the pointer actually
+/// hits this node; a captured drag can have `captured` true and `hit` false.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CustomInput {
+    pub input: Input,
+    pub bounds: RectPx,
+    pub clip: RectPx,
+    pub scale: f64,
+    pub pointer: Option<PointPx>,
+    pub hit: bool,
+    pub focused: bool,
+    pub captured: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CustomEvent {
+    Input(CustomInput),
+    /// Clear any armed keyboard action. Tab remains owned by the window.
+    FocusLost,
+    /// Cancel a primary drag rather than treating it as a release. Window blur,
+    /// hiding, or loss of capture can cause this. Removal instead drops the widget.
+    CaptureLost,
+    PointerExited,
+    Accessibility(CustomAction),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CustomResponse {
+    /// An unhandled wheel event can bubble to a containing scroll area.
+    Ignored,
+    Handled,
+    /// Handled; invalidate this node for pixels and accessibility.
+    Changed,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CustomAction {
+    Activate,
+    Increment,
+    Decrement,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CustomRole {
+    Canvas,
+    Button,
+    /// Values must be finite with `min < max` and `min <= value <= max`.
+    Slider {
+        min: f64,
+        max: f64,
+        value: f64,
+    },
+}
+
+/// Single-node semantics. Button promises `Activate`; Slider promises
+/// `Increment`/`Decrement` away from its bounds. Canvas has no custom action.
+/// Invalid labels or numeric ranges do not publish actionable semantics.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CustomAccessibility<'a> {
+    pub name: &'a str,
+    pub role: CustomRole,
+}
+
+#[derive(Default)]
+pub(super) struct CustomWidgets(BTreeMap<NodeId, Entry>);
+
+struct Entry {
+    widget: Box<dyn CustomWidget>,
+    focus: Option<u64>,
+    capture: Option<u64>,
+    hovered: bool,
+}
+
+impl Entry {
+    fn event(&mut self, scene: &mut Scene, node: NodeId, event: CustomEvent) -> CustomResponse {
+        let response = self.widget.event(event);
+        if response == CustomResponse::Changed {
+            scene.invalidate_content(node);
+        }
+        response
+    }
+}
+
+impl CustomWidgets {
+    pub(super) fn contains_key(&self, node: &NodeId) -> bool {
+        self.0.contains_key(node)
+    }
+
+    pub(super) fn keys(&self) -> impl Iterator<Item = &NodeId> {
+        self.0.keys()
+    }
+
+    fn sync(&mut self, scene: &mut Scene, release: Option<NodeId>) {
+        self.0.retain(|&node, entry| {
+            if !scene.contains_node(node) {
+                return false;
+            }
+            let focus = (scene.focus() == Some(node)).then(|| scene.focus_version());
+            if entry.focus.is_some() && entry.focus != focus {
+                entry.event(scene, node, CustomEvent::FocusLost);
+            }
+            entry.focus = focus;
+            if entry.capture.is_some_and(|version| {
+                !((scene.capture_owner() == Some(node) && scene.capture_version() == version)
+                    || (release == Some(node)
+                        && scene.capture_version() == version.wrapping_add(1)))
+            }) {
+                entry.capture = None;
+                entry.event(scene, node, CustomEvent::CaptureLost);
+            }
+            if entry.hovered && !scene.is_input_visible(node) {
+                entry.hovered = false;
+                entry.event(scene, node, CustomEvent::PointerExited);
+            }
+            true
+        });
+    }
+
+    pub(super) fn paint(
+        &self,
+        item: &crate::scene::FillRect,
+        clip: RectPx,
+        scale: f64,
+        canvas: &mut Canvas<'_>,
+        focused: bool,
+    ) {
+        if let Some(entry) = self.0.get(&item.node) {
+            entry.widget.paint(&mut CustomPaint {
+                canvas,
+                bounds: item.layout_bounds,
+                clip,
+                scale,
+                focused,
+            });
+        }
+    }
+
+    fn hit(&self, fill: &crate::scene::FillRect, point: PointPx, scale: f64) -> bool {
+        self.0
+            .get(&fill.node)
+            .is_none_or(|entry| entry.widget.hit_test(point, fill.layout_bounds, scale))
+    }
+
+    fn hit_at(&self, scene: &mut Scene, point: PointPx, scale: f64) -> Option<NodeId> {
+        scene.hit_test_filtered(point, |fill| self.hit(fill, point, scale))
+    }
+
+    pub(super) fn before_input(
+        &mut self,
+        scene: &mut Scene,
+        input: Input,
+        route: Routing,
+        pointer: Option<PointPx>,
+        scale: f64,
+    ) {
+        if self.0.is_empty() {
+            return;
+        }
+        let release = match input {
+            Input::PointerButton {
+                button: PointerButton::Primary,
+                phase: Phase::Released,
+            } if route.released_capture == route.target => route.target,
+            _ => None,
+        };
+        self.sync(scene, release);
+        if matches!(
+            input,
+            Input::PointerMoved { .. }
+                | Input::PointerLeft
+                | Input::WindowFocused { focused: false }
+        ) {
+            let hovered = route.target.filter(|node| {
+                self.0.contains_key(node)
+                    && pointer.and_then(|p| self.hit_at(scene, p, scale)) == Some(*node)
+            });
+            for (&node, entry) in &mut self.0 {
+                if entry.hovered && hovered != Some(node) {
+                    entry.event(scene, node, CustomEvent::PointerExited);
+                }
+                entry.hovered = hovered == Some(node);
+            }
+        }
+    }
+
+    /// True means no built-in control should process this event.
+    pub(super) fn input(
+        &mut self,
+        scene: &mut Scene,
+        input: Input,
+        route: Routing,
+        pointer: Option<PointPx>,
+        scale: f64,
+    ) -> bool {
+        let Some(node) = route.target else {
+            return false;
+        };
+        if !self.0.contains_key(&node) {
+            return false;
+        }
+        if !scene.is_input_visible(node)
+            || matches!(
+                input,
+                Input::WindowFocused { .. }
+                    | Input::Key {
+                        key: Key::Tab(_),
+                        ..
+                    }
+            )
+        {
+            return true;
+        }
+        let (Some(bounds), Some(clip)) = (scene.widget_bounds(node), scene.widget_clip(node))
+        else {
+            return true;
+        };
+        let hit = pointer.and_then(|point| self.hit_at(scene, point, scale)) == Some(node);
+        let entry = self.0.get_mut(&node).unwrap();
+        let captured = match input {
+            Input::PointerButton {
+                button: PointerButton::Primary,
+                phase: Phase::Pressed,
+            } => {
+                if !hit || scene.capture_owner() != Some(node) || entry.capture.is_some() {
+                    return true;
+                }
+                entry.capture = Some(scene.capture_version());
+                true
+            }
+            Input::PointerButton {
+                button: PointerButton::Primary,
+                phase: Phase::Released,
+            } => {
+                // The input router may already have cleared capture on this
+                // exact release. Never deliver an unarmed or stale release.
+                if entry.capture.take().is_none() {
+                    return true;
+                }
+                true
+            }
+            _ => entry.capture.is_some(),
+        };
+        let response = entry.event(
+            scene,
+            node,
+            CustomEvent::Input(CustomInput {
+                input,
+                bounds,
+                clip,
+                pointer,
+                scale,
+                hit,
+                captured,
+                focused: scene.focus() == Some(node),
+            }),
+        );
+        response != CustomResponse::Ignored || !matches!(input, Input::Scroll { .. })
+    }
+}
+
+impl Widgets {
+    /// Bind an external primitive to an existing live node. `NodeSpec` decides
+    /// whether it is pointer-eligible, keyboard-focusable, or decorative.
+    /// The registry owns it until the node is removed or the window closes.
+    pub fn bind_custom(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        widget: impl CustomWidget,
+    ) -> Result<(), WidgetError> {
+        if !scene.contains_node(node) {
+            return Err(WidgetError::UnknownNode { node });
+        }
+        if self.by_node.contains_key(&node) || self.custom.contains_key(&node) {
+            return Err(WidgetError::DuplicateNode { node });
+        }
+        self.custom.0.insert(
+            node,
+            Entry {
+                widget: Box::new(widget),
+                focus: None,
+                capture: None,
+                hovered: false,
+            },
+        );
+        scene.invalidate_content(node);
+        Ok(())
+    }
+
+    /// Read a live typed primitive; a different type, removed or foreign node
+    /// returns `None`. Hidden but retained nodes can still be read or edited.
+    pub fn custom_widget<T: CustomWidget>(&self, scene: &Scene, node: NodeId) -> Option<&T> {
+        if !scene.contains_node(node) {
+            return None;
+        }
+        let widget = self.custom.0.get(&node)?.widget.as_ref() as &dyn Any;
+        widget.downcast_ref()
+    }
+
+    /// Edit a live typed primitive and invalidate its pixels and semantics.
+    pub fn edit_custom<T: CustomWidget, R>(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        edit: impl FnOnce(&mut T) -> R,
+    ) -> Option<R> {
+        if !scene.contains_node(node) {
+            return None;
+        }
+        let widget = self.custom.0.get_mut(&node)?.widget.as_mut() as &mut dyn Any;
+        let widget = widget.downcast_mut::<T>()?;
+        scene.invalidate_content(node);
+        Some(edit(widget))
+    }
+
+    pub(crate) fn sync_custom(&mut self, scene: &mut Scene) {
+        self.custom.sync(scene, None);
+    }
+
+    pub(crate) fn custom_hit(
+        &self,
+        fill: &crate::scene::FillRect,
+        point: PointPx,
+        scale: f64,
+    ) -> bool {
+        self.custom.hit(fill, point, scale)
+    }
+
+    pub(super) fn widget_hit_test(
+        &self,
+        scene: &mut Scene,
+        point: PointPx,
+        scale: f64,
+    ) -> Option<NodeId> {
+        self.custom.hit_at(scene, point, scale)
+    }
+}
+
+#[cfg(feature = "accessibility")]
+#[path = "custom/ax.rs"]
+mod ax;
+
+#[cfg(test)]
+#[path = "custom/tests.rs"]
+mod tests;

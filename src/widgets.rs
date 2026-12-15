@@ -93,6 +93,11 @@ mod tooltip;
 /// an unbounded draft, so rejection need not discard the user's text.
 pub const MAX_LABEL_BYTES: usize = 4096;
 
+mod custom;
+pub use custom::{
+    CustomAccessibility, CustomAction, CustomEvent, CustomInput, CustomPaint, CustomResponse,
+    CustomRole, CustomWidget,
+};
 mod managed;
 mod model;
 mod page_bindings;
@@ -117,6 +122,7 @@ pub struct Widgets {
     registry_id: u64,
     theme: Theme,
     by_node: NodeMap<Widget>,
+    custom: custom::CustomWidgets,
     label_formats: Metadata<NodeId, LabelFormat>,
     text_roles: Metadata<NodeId, TextRole>,
     dropdowns: Metadata<ControlId, dropdown::Dropdown>,
@@ -163,6 +169,7 @@ impl Widgets {
             registry_id: managed::next_registry_id()?,
             theme,
             by_node: NodeMap::new(),
+            custom: custom::CustomWidgets::default(),
             label_formats: Metadata::new(),
             text_roles: Metadata::new(),
             dropdowns: Metadata::new(),
@@ -217,7 +224,7 @@ impl Widgets {
         {
             return Err(WidgetError::InvalidPages);
         }
-        if self.by_node.contains_key(&node) {
+        if self.by_node.contains_key(&node) || self.custom.contains_key(&node) {
             return Err(WidgetError::DuplicateNode { node });
         }
         match &widget {
@@ -545,7 +552,7 @@ impl Widgets {
     }
 
     pub(crate) fn verify_nodes(&self, scene: &Scene) -> Result<(), WidgetError> {
-        for &node in self.by_node.keys() {
+        for &node in self.by_node.keys().chain(self.custom.keys()) {
             if scene.widget_bounds(node).is_none() {
                 return Err(WidgetError::UnknownNode { node });
             }

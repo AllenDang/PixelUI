@@ -22,6 +22,7 @@ CASES = (
     ("quick-notes-consumer", ROOT / "examples/quick_notes.rs", ["text-widgets"]),
     ("workspace-consumer", FIXTURES / "workspace.rs", ["widgets"]),
     ("catalog-consumer", FIXTURES / "catalog.rs", ["widgets"]),
+    ("custom-primitive-consumer", ROOT / "tools/fixtures/gbnf/compose_custom.rs", ["widgets"]),
     ("styled-controls-consumer", PROBES / "widget_controls.rs", ["widgets"]),
     ("two-window-files-consumer", FIXTURES / "files.rs", ["text-widgets", "desktop-services"]),
     ("surface-consumer", FIXTURES / "surface.rs", []),

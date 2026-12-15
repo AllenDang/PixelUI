@@ -366,6 +366,14 @@ impl Scene {
 
     /// The last painted hit-testable node whose clipped area contains the point.
     pub fn hit_test(&mut self, point: PointPx) -> Option<NodeId> {
+        self.hit_test_filtered(point, |_| true)
+    }
+
+    pub(crate) fn hit_test_filtered(
+        &mut self,
+        point: PointPx,
+        accepts: impl Fn(&FillRect) -> bool,
+    ) -> Option<NodeId> {
         self.rebuild();
         self.placed
             .iter()
@@ -374,6 +382,7 @@ impl Scene {
                 node.hit_testable
                     && node.fill.bounds.contains(point)
                     && self.in_active_scope(node.fill.node)
+                    && accepts(&node.fill)
             })
             .map(|node| node.fill.node)
     }
@@ -586,7 +595,7 @@ impl Scene {
         }
     }
 
-    fn is_input_visible(&self, id: NodeId) -> bool {
+    pub(crate) fn is_input_visible(&self, id: NodeId) -> bool {
         self.in_active_scope(id) && self.clipped(id).is_some()
     }
 

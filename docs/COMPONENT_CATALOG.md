@@ -39,6 +39,10 @@ Reference: macOS-usable families in Apple's [SwiftUI overview](https://developer
 - Keep healthy low-end execution by using one CPU renderer, no compulsory bundled fonts, no mandatory GPU or hosted service, bounded caches, and lazy/virtual collections where needed. Measure representative pan and text cases again after behavior or backend changes.
 - For the final single GBNF, canonical means one typed creation/operation path per behavior. Write matching grammar fixtures when APIs change. Generic composition is allowed; separate required docs or invented no-op demonstration APIs are not.
 
+## External primitives
+
+An application crate can bind its own non-text CPU primitive without adding a built-in `Widget` variant. The [single API reference](api/pixelui.gbnf) gives the wiring contract. The [wave scrubber](../tools/fixtures/gbnf/compose_custom.rs) is an independent crate fixture for drawing, hit testing, focus/capture, and single-node accessibility; it is not a new C01 Gallery requirement. Native text editing and virtual AX children remain outside this extension boundary.
+
 ## Gallery acceptance
 
 Validate C01 using the complete ordinary `gallery`, not the smaller component demos. Keep built-in ASCII lettering and system fallback for CJK in the default build; report the optional `pixel-font-zh-hans` asset separately. See [Gallery evidence](evidence/Gallery.md) for the normal feature set and functional checks. Keep Q01 release inventory, Q02/Q03 performance, and native IME and desktop acceptance independent of C01.

@@ -377,15 +377,15 @@ def format_reference(snapshots):
         platform = "all" if len(platforms) == len(PLATFORMS) else "+".join(sorted(platforms))
         groups[owner, hidden, platform, features].append(decl)
     lines = [BEGIN.rstrip(),
-             "# Heading: public Rust path | target(s) | smallest tested Cargo feature set(s).",
+             "# Heading: public Rust path|targets|smallest tested Cargo feature sets.",
              "# A type heading owns the following inherent methods or variants. Private fields are not literal inputs.",
              "# impl lists standard trait implementations, not additional PixelUI method declarations.",
              "# diagnostic is a doc-hidden public seam, not a supported ordinary runner."]
     for (owner, hidden, platform, features), entries in sorted(groups.items()):
-        heading = f"# @ {owner} | {platform} | {features or '-'}"
+        heading = f"# @ {owner}|{platform}|{features or '-'}"
         if hidden:
-            heading += " | diagnostic"
-        lines += [heading, *("#   " + entry for entry in sorted(entries))]
+            heading += "|diagnostic"
+        lines += [heading, *("# " + entry for entry in sorted(entries))]
     lines.append(END.rstrip())
     return "\n".join(lines) + "\n"
 
@@ -401,11 +401,13 @@ def check_reference(snapshot, reference):
     actual = set()
     applies = False
     for line in reference.splitlines():
+        if line == END.rstrip():
+            break
         if line.startswith("# @ "):
-            owner, platforms, features, *hidden = line[4:].split(" | ")
+            owner, platforms, features, *hidden = line[4:].split("|")
             applies = platforms == "all" or snapshot["platform"] in platforms.split("+")
-        elif applies and line.startswith("#   "):
-            actual.add((owner, bool(hidden), line[4:], "" if features == "-" else features))
+        elif applies and line.startswith("# "):
+            actual.add((owner, bool(hidden), line[2:], "" if features == "-" else features))
     if actual != expected:
         for kind, difference in [("missing", expected - actual), ("stale", actual - expected)]:
             for record in sorted(difference)[:30]:

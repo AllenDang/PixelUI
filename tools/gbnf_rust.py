@@ -8,13 +8,14 @@ def import_rules(rule, q, reference):
     """Constrain the initial PixelUI import to exported paths, with Rust groups."""
     modules = {"pixelui"}
     declarations = defaultdict(set)
+    owner = None
     for line in reference.splitlines():
         if line.startswith("# @ "):
-            owner = line[4:].split(" | ", 1)[0]
-        elif line.startswith("#   mod "):
+            owner = line[4:].split("|", 1)[0]
+        elif owner and line.startswith("# mod "):
             modules.add(owner + "::" + line.split()[2])
-        elif line.startswith("#   ") and (item := re.match(
-            r"#   (?:(?:const|async|unsafe) )*(?:struct|enum|trait|fn|type|const|re-export) (\w+)", line,
+        elif owner and (item := re.match(
+            r"# (?:(?:const|async|unsafe) )*(?:struct|enum|trait|fn|type|const|re-export) (\w+)", line,
         )):
             declarations[owner].add(item[1])
 
@@ -50,7 +51,7 @@ def import_rules(rule, q, reference):
 def rust_rules(rule, literal, reference):
     q = literal
     return [
-        rule("compose-app", [q("use pixelui::"), "pixelui", "space", q(";"), "rust-items", q("fn main()"), "rust-header", "rust-block", "rust-items"]),
+        rule("compose-app", [q("use pixelui::"), "pixelui", "space", q(";"), "rust-items", q("pub ") + "?", q("fn main()"), "rust-header", "rust-block", "rust-items"]),
         *import_rules(rule, q, reference),
         rule("import-alias", [q(" as "), "rust-name"]),
         rule("space", [], [r"[ \t\n\r]", "space"]),
@@ -122,6 +123,15 @@ RECIPES = """\
 # with a measured split. MeasuredLayout::arrange emits physical leaf placements.
 # Scene focus/capture are retained logical state; InputState routes normalized
 # events. Don't synthesize OS input for app actions; call Widgets::perform.
+# Custom non-text primitive: implement CustomWidget for an owned Send+Sync
+# type, insert NodeSpec, then bind_custom(&mut scene,node,value). Use the
+# regular measured leaf and runner. CustomPaint clips to scene and damage;
+# draw from full bounds at physical scale, not from the changing clip. Refine
+# hit_test to pass through holes; captured drags can leave the shape. Handle
+# CaptureLost/FocusLost, let unused wheel events bubble via Ignored, and return
+# Changed to invalidate. edit_custom::<T,_> updates typed state from the app.
+# For native AX add accessibility; a Slider role uses the same state and
+# Increment/Decrement actions. One semantic node only; use TextField for IME.
 # For a custom host: normalize Input, call InputState::apply on the Scene, read
 # Scene::paint_commands in order, take_damage, then use FramePlan::repaint against
 # the actual buffer age. Age 0 means unknown. Confirm only after native submit.

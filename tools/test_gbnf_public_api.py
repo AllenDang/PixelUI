@@ -28,17 +28,17 @@ class PublicApiCoverage(unittest.TestCase):
                 check_reference(snapshot, self.reference)
             linux = self.snapshots[1]
             with self.assertRaisesRegex(SystemExit, "0 missing, 1 stale"):
-                check_reference(linux, self.reference.replace("| macos |", "| all |"))
+                check_reference(linux, self.reference.replace("|macos|", "|all|"))
 
     def test_removing_a_method_fails_even_when_the_component_is_listed(self):
         with contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(SystemExit, "1 missing, 0 stale"):
-                check_reference(self.snapshots[1], self.reference.replace("#   " + self.records[1][2] + "\n", ""))
+                check_reference(self.snapshots[1], self.reference.replace("# " + self.records[1][2] + "\n", ""))
 
     def test_wrong_feature_floor_is_missing_and_stale(self):
         with contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(SystemExit, "2 missing, 2 stale"):
-                check_reference(self.snapshots[1], self.reference.replace("| widgets", "| -"))
+                check_reference(self.snapshots[1], self.reference.replace("|widgets", "|-"))
 
     def test_only_minimal_sampled_feature_sets_are_printed(self):
         self.assertEqual(requirements(((), ("widgets",), ("all-features",))), "")

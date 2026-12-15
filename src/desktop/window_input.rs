@@ -236,11 +236,20 @@ pub(super) fn dispatch_input(
     #[cfg(feature = "text-widgets")] extend: bool,
 ) -> Result<bool, SceneAppError> {
     #[cfg(feature = "widgets")]
-    let routing = input_state.apply_filtered(scene, input, |scene, node| {
-        widgets
-            .as_ref()
-            .is_none_or(|state| state.widgets.accepts_input_owner(scene, node))
-    });
+    let routing = input_state.apply_with_hits(
+        scene,
+        input,
+        |scene, node| {
+            widgets
+                .as_ref()
+                .is_none_or(|state| state.widgets.accepts_input_owner(scene, node))
+        },
+        |fill, point| {
+            widgets
+                .as_ref()
+                .is_none_or(|state| state.widgets.custom_hit(fill, point, scale))
+        },
+    );
     #[cfg(not(feature = "widgets"))]
     let routing = input_state.apply(scene, input);
     let redraw = routing.focus_changed;

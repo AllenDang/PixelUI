@@ -28,7 +28,9 @@ impl Widgets {
         node: NodeId,
         name: String,
     ) -> Result<(), WidgetError> {
-        if scene.widget_bounds(node).is_none() || !self.by_node.contains_key(&node) {
+        if scene.widget_bounds(node).is_none()
+            || !(self.by_node.contains_key(&node) || self.custom.contains_key(&node))
+        {
             return Err(WidgetError::UnknownNode { node });
         }
         Self::check_label(&name)?;
@@ -219,7 +221,10 @@ impl Widgets {
                     }
                     result
                 }
-                None => Node::new(Role::GenericContainer),
+                None => self
+                    .custom
+                    .ax_node(id, name, spec.hit_testable || spec.focusable)
+                    .unwrap_or_else(|| Node::new(Role::GenericContainer)),
             };
             if let Some(spec) = self.tooltips.get(&id)
                 && let Some(Widget::Tooltip { text }) = self.by_node.get(&spec.tip)
@@ -438,11 +443,19 @@ impl Widgets {
             self.open_context_menu(scene, menu, None).ok()?;
             return None;
         }
-        let widget = self.by_node.get_mut(&node);
         if request.action == Action::Focus {
             let _ = scene.set_focus(Some(node));
             return None;
         }
+        if self.custom.ax_event(
+            scene,
+            node,
+            request.action,
+            spec.hit_testable || spec.focusable,
+        ) {
+            return None;
+        }
+        let widget = self.by_node.get_mut(&node);
         #[cfg(any(
             all(target_os = "linux", feature = "linux-native-shell-experiment"),
             all(target_os = "macos", feature = "macos-native-shell-experiment")
