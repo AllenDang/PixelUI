@@ -60,7 +60,9 @@ mod pages;
 pub use pages::{PageAction, PageChange, PageDeck, PageId, PageMode, PageSpec};
 mod paint;
 pub(crate) use paint::TextPainter;
+mod picker;
 mod pixel;
+pub use picker::{Picker, PickerChange, PickerSpec, PickerValue};
 mod row_selection;
 mod scroll;
 #[cfg(feature = "accessibility")]
@@ -127,6 +129,10 @@ pub struct Widgets {
     label_formats: Metadata<NodeId, LabelFormat>,
     text_roles: Metadata<NodeId, TextRole>,
     dropdowns: Metadata<ControlId, dropdown::Dropdown>,
+    pickers: Metadata<NodeId, picker::Mounted>,
+    picker_parts: Metadata<NodeId, (NodeId, picker::Part)>,
+    picker_groups: Metadata<crate::controls::RadioGroup, ()>,
+    next_picker_id: Option<u32>,
     dropdown_scale: f64,
     scroll_areas: Vec<NodeId>,
     layout_bindings_dirty: bool,
@@ -176,6 +182,10 @@ impl Widgets {
             label_formats: Metadata::new(),
             text_roles: Metadata::new(),
             dropdowns: Metadata::new(),
+            pickers: Metadata::new(),
+            picker_parts: Metadata::new(),
+            picker_groups: Metadata::new(),
+            next_picker_id: Some(u32::MAX),
             dropdown_scale: 1.,
             scroll_areas: Vec::new(),
             layout_bindings_dirty: false,
@@ -220,7 +230,7 @@ impl Widgets {
         }
         if let Widget::Control { spec, .. } = &widget
             && let Some((group, _)) = spec.kind.choice()
-            && self.tab_pages.contains_key(&group)
+            && (self.tab_pages.contains_key(&group) || self.picker_groups.contains_key(&group))
         {
             return Err(WidgetError::InvalidPages);
         }

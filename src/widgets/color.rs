@@ -50,6 +50,14 @@ impl ColorDraft {
         }
     }
 
+    pub(super) const fn current(&self) -> Rgba {
+        self.current
+    }
+
+    pub(super) const fn committed(&self) -> Rgba {
+        self.committed
+    }
+
     pub fn apply(&mut self, edit: ColorEdit) -> ColorChange {
         match edit {
             ColorEdit::Pick(color) => self.current = color,

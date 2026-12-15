@@ -69,6 +69,12 @@ impl<K: Ord, V> Metadata<K, V> {
         self.keys.iter().zip(&self.values)
     }
 
+    pub(super) fn iter_mut(
+        &mut self,
+    ) -> std::iter::Zip<std::slice::Iter<'_, K>, std::slice::IterMut<'_, V>> {
+        self.keys.iter().zip(&mut self.values)
+    }
+
     fn insertion(&self, key: &K) -> Result<usize, usize> {
         if self.keys.last().is_none_or(|last| last < key) {
             Err(self.keys.len())

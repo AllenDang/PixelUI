@@ -58,9 +58,9 @@ impl FilePicker {
             // The synchronous rfd call's raw handles never outlive these
             // owned handles, even if the panel drops its receiver or exits.
             worker(move || {
+                let _display = display;
                 let choice = request.choose(&*parent);
                 drop(parent);
-                drop(display);
                 choice
             })
             .await

@@ -141,72 +141,44 @@ RECIPES = """\
 # Scene::paint_commands in order, take_damage, then use FramePlan::repaint against
 # the actual buffer age. Age 0 means unknown. Confirm only after native submit.
 #
-# Controls/text: use typed ControlId, ControlKind, ControlSpec and ControlChange.
-# bind_managed checks interactive flags. A ControlHandle is registry-local;
-# ControlId alone is not a cross-window handle. Image and Skin wrap checked pixel
-# data; format_label/set_text_role control presentation. label_field names a text
-# field. TextField::new uses TextOptions; search/password are explicit modes.
-# Use Edit for document changes, check revision/range before surrounding edits,
-# and respect an active mark. Clipboard operations go through TextClipboard;
-# password owner reads are not redacted, so never route them to labels or logs.
-# Search suggestions: create a List, bind_search_suggestions, handle
-# SearchSubmitted/ListActivated, and use Edit::ReplaceAll for one undo step.
-# Keep UI-only preview separate from the committed text. Guards protect widget
-# commands, not arbitrary user callbacks; check is_composing before saving.
+# Use bind_managed for input flags and ControlHandle for registry-local identity.
+# format_label/set_text_role style labels; label_field names text fields.
+# TextField::new takes TextOptions; search/password have explicit modes.
+# For surrounding edits check revision/range; never overwrite an active mark.
+# Clipboard uses TextClipboard. Never display/log unredacted password reads.
+# Bind a List with bind_search_suggestions, handle SearchSubmitted/ListActivated,
+# and apply a choice with Edit::ReplaceAll (one undo). Keep previews separate;
+# check is_composing before saving; guards do not protect arbitrary app callbacks.
 #
-# Keyed collections: List::from_rows takes ListRow keyed by RowKey. Use
-# replace_list_rows for refresh and move_list_row for reorder; get a key with
-# list_row_key before keeping a RowIndex across updates. TableModel takes columns
-# keyed by ColumnKey and rows keyed by RowKey; TableView wraps it. Set explicit
-# TableOrdering when lexical sort is wrong; replace_table_rows preserves surviving
-# identities. OutlineModel links parent RowKeys; OutlineView wraps it and reports
-# OutlineChanged. VirtualGrid takes tile size, gap and GridItems, fits columns to
-# its viewport; refresh with replace_grid_items. Updates don't replay user events.
-# Table: TableView::new(TableModel::new(columns, rows)?, 22)? goes inside
-# Widget::Table(Box::new(view)). Wrap OutlineView and VirtualGrid likewise;
-# List and PixelCanvas take values directly. Read the typed message's node and
-# key, then update all views via the callback's &mut Scene and Widgets.
+# Use RowKey, not RowIndex, across refreshes. List::from_rows takes ListRow;
+# replace_list_rows refreshes and move_list_row reorders. TableModel uses
+# ColumnKey/RowKey; set TableOrdering explicitly if lexical ordering is wrong.
+# TableView::new(model, 22)? goes in Widget::Table(Box::new(view)). Box OutlineView
+# and VirtualGrid likewise. OutlineModel keys parent links; VirtualGrid fits
+# tiles to its viewport. Refreshes preserve surviving keys without replaying events.
 #
-# Navigation/overlays: bind_tab_pages and bind_disclosure_content couple controls
-# to content; raw PageDeck handles independent navigation. A ScrollArea owns its
-# clip and measured content; outside layout owns the viewport. Use a tracked
-# Splitter for measured layout. Widget::Overlay + layout_overlay place popup,
-# menu, sheet or alert; use typed bind_* relations and handle DialogResolved.
-# ToolbarSpec pairs visible buttons with overflow aliases. DropdownSpec binds
-# options to an anchor; restore the committed value/cancel separately. Tooltip
-# content is a hidden, non-focusable and non-hit-testable node; bind_tooltip owns its bounds.
-# Insert overlay root top-level and hidden, parent its measured children to it,
-# bind/layout the root separately from window layout, then open it from its
-# opener; attach Cancel/Accept via bind_dialog_button, not raw pointer tests.
-# For scrolling, use three distinct roles: viewport widget node, its clipping
-# descendant, and measured content below the clip. Keep content out of the outer
-# layout; with_width_reflow and with_stretched_height are explicit choices.
+# bind_tab_pages and bind_disclosure_content link controls to content; raw PageDeck
+# is independent. Use a tracked Splitter with measured layout. Create a hidden
+# top-level Widget::Overlay; layout_overlay owns its bounds and measured children.
+# Use bind_dialog_button for typed DialogResolved. ToolbarSpec pairs buttons with
+# overflow aliases. DropdownSpec anchors options; cancellation preserves the value.
+# bind_tooltip positions a hidden, noninteractive tip. For ScrollArea, measure
+# content below a separate clip; outer layout owns only the viewport node.
 #
-# Drawing/values: PixelCanvas owns view zoom/pan; CanvasPicked gives a source
-# Texel, not a physical window position. Image::new needs one premultiplied Pixel
-# per texel, made from straight Rgba. For a calendar, CivilMonth::cells returns
-# 42 optional dates in a chosen Weekday order: use seven layout columns, inert
-# blanks, selectable dates and separate month navigation. CivilTime::add_minutes
-# returns the day carry and new clock value. Time zones are app concerns.
-# For color, feed Pick or SetChannel into ColorDraft::apply, update a Swatch
-# from ColorChange, and save only on Commit. Cancel restores the original.
-# Combine Slider/Stepper with Progress/Status through typed ControlChange::Value.
-# Visible Spinner schedules work itself. For custom drawing use checked Canvas
-# and Pixmap strides in pixels; nine-slice preserves borders; write_xrgb composites
-# over the opaque Rgb background into the native word buffer.
+# Pickers: mount_picker(scene, parent, PickerSpec::{Date,Time,Color}) owns the
+# children; include only picker.layout() in outer layout. Handle PickerChanged
+# with the root node and typed change. Browsing months doesn't select. Save
+# ColorChange::Committed, not Preview; Cancel restores the saved RGBA. Dates and
+# times are civil values. set_picker_value doesn't replay user events.
+# CanvasPicked gives a source Texel. Image::new needs premultiplied Pixels.
+# Custom drawing uses clipped Canvas/Pixmap; write_xrgb composites onto opaque Rgb.
 #
-# Desktop/AX: handle matching DialogId and FileChoice::NoSelection. Path selection
-# or FileEvent::Dropped does not read or write; the app decides explicitly.
-# Use capabilities before attempting a service and handle failures anyway.
-# File picker results are asynchronous and window-local. Treat text writes as
-# queued until publish_text returns a confirmed receipt; do not delete on pending.
-# accessibility adds the bridge; names, relations and actions are retained, not
-# proof of native reader support. appkit-client is a pure UTF-16 owner-side
-# adapter; it does not install Cocoa callbacks and snapshots are not redacted.
-# Diagnostic entries above are not the ordinary application path.
-# Headless tasks don't need a window or unrelated imports. TableModel order:
-# new -> set_column_ordering(key, TableOrdering::Natural) -> set_sort(Some(sort))
-# -> set_selected(row, true) -> replace_rows; verify is_selected and display_index.
-# Surface order: plan -> repaint/fill/write_xrgb -> confirm only on success.
-# For an abandoned plan, drop it before calling plan again.
+# Match file results by DialogId. NoSelection and cancel are normal; selecting
+# or dropping a path does no I/O. Check capabilities and handle service errors.
+# Don't delete text on a pending clipboard transfer; wait for a confirmed receipt.
+# accessibility exports retained names/actions, not proof of reader support.
+# appkit-client is an owner-side UTF-16 adapter, not Cocoa callbacks or redaction.
+# Headless tasks need no runner. Table order: set_column_ordering -> set_sort ->
+# set_selected -> replace_rows; check is_selected and display_index.
+# Surface: plan -> repaint/write_xrgb -> confirm on success; drop abandoned plans.
 """
