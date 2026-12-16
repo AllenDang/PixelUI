@@ -1,5 +1,5 @@
 use super::*;
-use crate::text::{Edit, Revision, TextOptions};
+use crate::text::{Edit, TextOptions};
 
 const HINT: &str = "#RRGGBB or #RRGGBBAA";
 const INVALID: &str = "Invalid hex: 6 or 8 digits";
@@ -139,18 +139,11 @@ impl Builder<'_> {
 }
 
 impl Widgets {
-    pub(crate) fn text_edit_message(
+    pub(in crate::widgets) fn picker_hex_edited(
         &mut self,
         scene: &mut Scene,
-        field: NodeId,
-        revision: Revision,
+        node: NodeId,
     ) -> Option<WidgetMessage> {
-        let Some(&(node, Part::Hex)) = self.picker_parts.get(&field) else {
-            return Some(WidgetMessage::TextChanged {
-                node: field,
-                revision,
-            });
-        };
         let mut picker = self.pickers.remove(&node)?;
         let result = if picker.live(scene, node)
             && let Model::Color(color) = &mut picker.model

@@ -59,6 +59,10 @@ pub enum WidgetMessage {
         node: NodeId,
         change: PickerChange,
     },
+    #[cfg(feature = "text-widgets")]
+    SelectChanged {
+        node: NodeId,
+    },
     Custom {
         node: NodeId,
         code: u32,

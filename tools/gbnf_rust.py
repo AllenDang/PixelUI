@@ -96,78 +96,62 @@ def rust_rules(rule, literal, reference):
 
 
 RECIPES = """\
-# Compose: start with a public use pixelui::...; import, then ordinary Rust.
-# GBNF balances bodies; Cargo checks names, types and ownership. Combine features
-# as needed: scene/input/layout/raster need none; widgets adds controls; text-edit
-# adds a standalone editor; text-widgets adds editors to widgets. desktop-services
-# doesn't imply text-widgets. Add accessibility for the bridge. Search API headings
-# for owners and declarations; use constructors/Default for private fields.
-#
+# Compose: start with a public use pixelui::...; import. GBNF balances Rust;
+# Cargo checks types and ownership. API headings show owners and feature gates.
+# Use constructors/Default for private fields. desktop-services doesn't imply text-widgets.
 # WindowOptions -> SceneWindow; WidgetWindow adds Widgets. run_widget_windows
-# only delivers Control. run_interactive_windows delivers WidgetMessage;
-# run_desktop_windows delivers DesktopEvent and DesktopAccess. Use the passed scene.
+# only sends Control; run_interactive_windows sends WidgetMessage;
+# run_desktop_windows adds services via DesktopAccess and DesktopEvent.
 #
-# Scene/layout: insert NodeSpec with a real parent; never forge NodeId. Bind
-# widgets after insertion. Keep decorative nodes out of hit testing and focus.
-# LayoutNode::Leaf assigns preferred logical size, Row/Column stack them,
-# Grid uses columns, Flow wraps, Strip stretches one child, Layer shares bounds,
-# and Split uses a SplitPosition and a grip. Measure once; do not independently
-# assign the same bounds to multiple layout owners. Splitter::for_layout pairs
-# with a measured split. MeasuredLayout::arrange emits physical leaf placements.
-# Scene retains focus/capture; InputState routes normalized events. Perform app
-# actions, don't fake OS input. Read live built-ins with widget(scene,node);
-# handle perform's immediate return. TableColumnResized uses logical width.
-# Bind a Send+Sync CustomWidget to NodeSpec via bind_custom, then measure its leaf.
-# Paint from full physical bounds, clipped by CustomPaint. hit_test may pass
+# Insert NodeSpec and bind_managed. Decorative nodes are not focusable or hittable.
+# Leaf supplies preferred logical size; measure the tree once. Strip stretches,
+# Flow wraps, Layer shares bounds. Pair SplitPosition and grip with Splitter::for_layout.
+# MeasuredLayout::arrange returns physical placements; don't duplicate bounds owners.
+# Use widget(scene,node) to read live properties. Handle perform's result directly;
+# route normalized input instead of synthesizing OS events.
+#
+# CustomWidget: own Send+Sync data; insert NodeSpec, bind_custom, measure a leaf.
+# Paint from full physical bounds within the supplied clip. hit_test can pass
 # through holes; captured drags can leave bounds. Handle CaptureLost/FocusLost;
-# Ignored bubbles wheel, Changed invalidates. Use edit_custom::<T,_> to mutate.
-# Emit{code,changed} sends WidgetMessage::Custom{node,code}; read custom_widget::<T>
-# in the full runner. AX Slider actions share state. Use TextField for IME.
-# Custom host: InputState::apply -> paint_commands -> take_damage -> FramePlan::repaint
-# with actual buffer age (0 unknown). Confirm only after successful native submit.
+# Ignored bubbles a wheel; Changed invalidates. edit_custom::<T,_> mutates state.
+# Emit{code,changed} sends Custom{node,code}; read with custom_widget::<T>.
+# Custom AX has one node. Slider actions share state; use TextField for IME.
+# Custom host: apply normalized Input, read paint_commands/take_damage, then
+# FramePlan::repaint/write_xrgb with actual buffer age (0 unknown). Confirm only
+# after successful native submit; drop abandoned plans. Image::new needs premultiplied Pixels.
 #
-# Use bind_managed for input flags and ControlHandle for registry-local identity.
-# format_label/set_text_role style labels; label_field names text fields.
-# TextField::new takes TextOptions; search/password have explicit modes.
-# For surrounding edits check revision/range; never overwrite an active mark.
-# Clipboard uses TextClipboard. Never display/log unredacted password reads.
-# Bind a List with bind_search_suggestions, handle SearchSubmitted/ListActivated,
-# and apply a choice with Edit::ReplaceAll (one undo). Keep previews separate;
-# check is_composing before saving; guards do not protect arbitrary app callbacks.
+# format_label/set_text_role style labels. TextField modes: normal, search,
+# password. Check revision/range for surrounding edits; never replace a live mark.
+# bind_search_suggestions links a List; handle SearchSubmitted/ListActivated,
+# apply via Edit::ReplaceAll (one undo). Guards don't cover arbitrary callbacks.
+# Never log/display passwords; wait for a confirmed clipboard receipt before cut.
 #
-# Use RowKey, not RowIndex, across refreshes. List::from_rows takes ListRow;
-# replace_list_rows refreshes and move_list_row reorders. TableModel uses
-# ColumnKey/RowKey; set TableOrdering explicitly if lexical ordering is wrong.
-# TableView::new(model, 22)? goes in Widget::Table(Box::new(view)). Box OutlineView
-# and VirtualGrid likewise. OutlineModel keys parent links; VirtualGrid fits
-# tiles to its viewport. Refreshes preserve surviving keys without replaying events.
+# Use RowKey across refreshes; replace_list_rows/move_list_row for lists.
+# Box TableView, OutlineView, VirtualGrid. OutlineModel keys parent links.
+# Table: column ordering -> sort -> selection -> replace_rows; check is_selected
+# and display_index. TableColumnResized gives a clamped logical width.
 #
-# bind_tab_pages and bind_disclosure_content link controls to content; raw PageDeck
-# is independent. Use a tracked Splitter with measured layout. Create a hidden
-# top-level Widget::Overlay; layout_overlay owns its bounds and measured children.
-# Use bind_dialog_button for typed DialogResolved. ToolbarSpec pairs buttons with
-# overflow aliases. DropdownSpec anchors options; cancellation preserves the value.
-# bind_tooltip positions a hidden, noninteractive tip. For ScrollArea, measure
-# content below a separate clip; outer layout owns only the viewport node.
+# bind_tab_pages/bind_disclosure_content own visibility; raw PageDeck is separate.
+# layout_overlay owns a hidden top-level overlay and its children. bind_dialog_button
+# emits DialogResolved; ToolbarSpec links overflow aliases; DropdownSpec anchors menus.
+# bind_tooltip uses a hidden noninteractive node; ScrollArea lays out content under
+# its clip, with only the viewport node in outer layout.
 #
-# mount_picker owns children; lay out only picker.layout(). Browsing months doesn't select.
-# Save ColorChange::Committed, not Preview. ColorWithHex and ColorStudio need
-# text-widgets. #RRGGBB is opaque; #RRGGBBAA supplies alpha. Invalid text blocks
-# Apply; Enter saves and Escape cancels. ColorStudio adds HSV editing with unchanged alpha.
-# On CanvasPicked, read widget(scene,node) as Widget::PixelCanvas and call
-# sample_color(texel), then preview_picker_color(scene,picker.node,color). This
-# changes only the draft and returns a preview directly; Apply saves it.
-# Image::new needs premultiplied Pixels. write_xrgb composites onto opaque Rgb.
+# mount_picker and mount_select own their children; lay out only picker.layout().
+# PickerChanged carries typed changes. Browsing months doesn't select. Save
+# ColorChange::Committed, not Preview; Cancel restores RGBA. Dates/times are civil.
+# ColorWithHex and ColorStudio (text-widgets) preview #RRGGBB (opaque) or
+# #RRGGBBAA; invalid text blocks Apply. Enter saves, Escape cancels. Studio
+# adds HSV without changing alpha. On CanvasPicked, read Widget::PixelCanvas
+# with widget(scene,node), then sample_color(texel) and preview_picker_color.
+# The result is a preview, not a saved value or queued event.
+# SelectSpec: unique RowKeys, label search, no free text. Down enters results;
+# Single commits on activation; Multiple preserves draft across filters until Apply.
+# Dismissal cancels. On SelectChanged { node }, read select_keys(scene, node).
 #
-# Match file results by DialogId. NoSelection and cancel are normal; selecting
-# or dropping a path does no I/O. Check capabilities and handle service errors.
-# Don't delete text on a pending clipboard transfer; wait for a confirmed receipt.
-# accessibility exports retained names/actions, not proof of reader support.
-# appkit-client is an owner-side UTF-16 adapter, not Cocoa callbacks or redaction.
-# Headless tasks need no runner. Table order: set_column_ordering -> set_sort ->
-# set_selected -> replace_rows; check is_selected and display_index.
-# Surface: plan -> repaint/write_xrgb -> confirm on success; drop abandoned plans.
-# Async: run_interactive_windows_with_messages stays on the main thread. Clone
-# UiSender from Ready or Widget; try_send wakes that window. Update its model on
-# Message. Full/Closed return the payload. No async runtime or desktop services.
+# Match file results by DialogId. Cancellation is normal; a returned path does
+# no I/O. Check capabilities. AX export isn't proof of native reader support.
+# appkit-client adapts owner-side UTF-16, not Cocoa callbacks or redaction.
+# Async: clone UiSender from Ready/Widget; try_send wakes that window. Update
+# its model on Message; Full/Closed return payload. No runtime or services required.
 """

@@ -133,6 +133,10 @@ impl Widgets {
         if let Some(&(node, part)) = self.picker_parts.get(&event.node) {
             return self.picker_event(scene, node, part, event.change);
         }
+        #[cfg(feature = "text-widgets")]
+        if let Some(&(node, part)) = self.select_parts.get(&event.node) {
+            return self.select_control(scene, node, part, event.change);
+        }
         if event.change == crate::controls::ControlChange::Activated
             && let Some(source) = self.control_node(event.control)
             && let Some(&(node, outcome)) = self.dialog_buttons.get(&source)
@@ -320,6 +324,8 @@ impl Widgets {
         scale: f64,
     ) -> Result<(), WidgetError> {
         self.dropdown_scale = scale;
+        #[cfg(feature = "text-widgets")]
+        self.retire_selects(scene)?;
         self.reflow_scope(scene, None, scale)?;
         let mut index = 0;
         while let Some(parent) = self.menu_parents.get(index) {

@@ -447,3 +447,99 @@ fn outline_selection_and_keyboard_expansion_update_the_real_inspector() {
         Some(true)
     );
 }
+
+#[test]
+fn searchable_selects_commit_keyboard_and_ax_choices_without_losing_hidden_tags() {
+    use accesskit::{Action, ActionData, ActionRequest, TreeId};
+    use pixelui::input::Key;
+
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let observed = changes.clone();
+    let mut app = Gallery::observing(move |event| match event {
+        DesktopEvent::Widget(WidgetMessage::SelectChanged { node }) => {
+            observed.borrow_mut().push(*node)
+        }
+        DesktopEvent::Widget(WidgetMessage::TextChanged { .. }) => {
+            panic!("picker query is private")
+        }
+        _ => {}
+    });
+    app.frame
+        .resize(
+            ExtentPx {
+                width: 900,
+                height: 680,
+            },
+            1.,
+        )
+        .unwrap();
+    app.click(Role::Tab, "Text");
+    app.click(Role::ComboBox, "Brush preset");
+    app.frame.preedit("mo", Some((2, 2)));
+    assert!(app.has("Ink pen"));
+    app.press(Key::Enter);
+    assert!(changes.borrow().is_empty());
+    assert!(app.frame.commit("墨"));
+    assert!(app.has("墨笔"));
+    assert!(!app.has("Ink pen"));
+    app.press(Key::Down);
+    app.press(Key::Enter);
+    assert!(app.nodes().iter().any(|node| node.role() == Role::ComboBox
+        && node.label() == Some("Brush preset")
+        && node.value() == Some("墨笔")));
+
+    app.click(Role::ComboBox, "Asset tags");
+    app.click(Role::ListBoxOption, "Ink");
+    app.click(Role::SearchInput, "Search");
+    let query = app
+        .frame
+        .accessibility_tree()
+        .unwrap()
+        .nodes
+        .into_iter()
+        .find(|(_, node)| node.role() == Role::SearchInput && node.label() == Some("Search"))
+        .unwrap()
+        .0;
+    app.frame.accessibility_action(ActionRequest {
+        action: Action::SetValue,
+        target_tree: TreeId::ROOT,
+        target_node: query,
+        data: Some(ActionData::Value("Sk".into())),
+    });
+    app.dispatch_pending(None);
+    assert!(!app.has("Ink"));
+    let sky = app
+        .frame
+        .accessibility_tree()
+        .unwrap()
+        .nodes
+        .into_iter()
+        .find(|(_, node)| node.role() == Role::ListBoxOption && node.label() == Some("Sky"))
+        .unwrap()
+        .0;
+    app.frame.accessibility_action(ActionRequest {
+        action: Action::Click,
+        target_tree: TreeId::ROOT,
+        target_node: sky,
+        data: None,
+    });
+    app.dispatch_pending(None);
+    app.press(Key::Tab(pixelui::scene::FocusDirection::Forward));
+    app.press(Key::Enter);
+    assert!(app.nodes().iter().any(|node| node.role() == Role::ComboBox
+        && node.label() == Some("Asset tags")
+        && node.value() == Some("2 selected")));
+    assert_eq!(changes.borrow().len(), 2);
+
+    app.click(Role::ComboBox, "Asset tags");
+    app.click(Role::ListBoxOption, "Ink");
+    app.press(Key::Escape);
+    assert!(app.has("2 selected"));
+    assert_eq!(changes.borrow().len(), 2);
+
+    app.click(Role::ComboBox, "Asset tags");
+    app.click(Role::ListBoxOption, "Ink");
+    app.click_at(PointPx { x: 0, y: 0 });
+    assert!(app.has("2 selected"));
+    assert_eq!(changes.borrow().len(), 2);
+}

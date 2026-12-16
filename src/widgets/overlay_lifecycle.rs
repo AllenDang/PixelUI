@@ -178,6 +178,10 @@ impl Widgets {
             }
             if escape || outside {
                 self.close_overlay(scene, node)?;
+                #[cfg(feature = "text-widgets")]
+                if matches!(self.select_parts.get(&node), Some((_, select::Part::Popup))) {
+                    return Ok(ControlFlow::Break(None));
+                }
                 return Ok(ControlFlow::Break(Some(
                     if matches!(
                         kind,

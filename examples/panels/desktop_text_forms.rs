@@ -5,7 +5,8 @@ use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
 use pixelui::text::{Edit, TextError};
 use pixelui::widgets::{
-    List, Progress, TextField, TextRole, Theme, Widget, WidgetError, WidgetMessage, Widgets,
+    List, ListSelectionMode, Progress, RowKey, SelectOption, SelectSpec, TextField, TextRole,
+    Theme, Widget, WidgetError, WidgetMessage, Widgets,
 };
 
 const RECENT: [&str; 3] = ["PixelUI", "Calendar", "中文"];
@@ -33,7 +34,7 @@ pub fn build() -> Result<(WidgetWindow, DemoHandler), Box<dyn std::error::Error>
         WidgetWindow {
             view: super::panel_support::view(
                 "PixelUI — Text forms",
-                [284, 297],
+                [284, 330],
                 scene,
                 layout,
                 theme.workspace,
@@ -164,18 +165,65 @@ pub fn mount(
     } else {
         [0, 1, 2, 3, 4, 5, 6, 7]
     };
-    let children = order.map(|index| LayoutNode::Leaf {
-        node: rows[index],
-        preferred: LogicalSize {
-            width: 284,
-            height: if root.is_some() {
-                [20, 32, 66, 27, 27, 20, 32, 26][index]
-            } else if index == 2 {
-                66
-            } else {
-                31
+    let mut children = order
+        .into_iter()
+        .map(|index| LayoutNode::Leaf {
+            node: rows[index],
+            preferred: LogicalSize {
+                width: 284,
+                height: if root.is_some() {
+                    [20, 32, 66, 27, 27, 20, 32, 26][index]
+                } else if index == 2 {
+                    66
+                } else {
+                    31
+                },
             },
+        })
+        .collect::<Vec<_>>();
+    let brushes = ["Soft pencil", "Ink pen", "墨笔", "Pixel pen"]
+        .into_iter()
+        .map(str::to_owned)
+        .chain((1..=80).map(|i| format!("Brush {i:02}")))
+        .enumerate()
+        .map(|(i, label)| SelectOption {
+            key: RowKey(i as u64),
+            label,
+        })
+        .collect();
+    let mut preset = widgets.mount_select(
+        scene,
+        root,
+        SelectSpec {
+            label: "Brush preset".into(),
+            options: brushes,
+            selected: vec![RowKey(0)],
+            mode: ListSelectionMode::Single,
         },
+    )?;
+    let mut tags = widgets.mount_select(
+        scene,
+        root,
+        SelectSpec {
+            label: "Asset tags".into(),
+            selected: Vec::new(),
+            mode: ListSelectionMode::Multiple,
+            options: ["Ink", "Reference", "Sky", "Texture"]
+                .into_iter()
+                .enumerate()
+                .map(|(i, label)| SelectOption {
+                    key: RowKey(i as u64),
+                    label: label.into(),
+                })
+                .collect(),
+        },
+    )?;
+    preset.preferred.width = 140;
+    tags.preferred.width = 140;
+    let pickers = [preset.layout(), tags.layout()];
+    children.push(LayoutNode::Row {
+        children: &pickers,
+        gap: 2,
     });
     let layout = MeasuredLayout::measure(&LayoutNode::Column {
         children: &children,

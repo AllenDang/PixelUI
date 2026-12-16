@@ -327,6 +327,15 @@ impl WidgetPanel {
         key: Key,
         repeat: bool,
     ) -> bool {
+        if matches!(key, Key::Enter | Key::Escape)
+            && !repeat
+            && let Some(message) = self.widgets.select_query_key(scene, node, key)
+        {
+            if message.is_some() {
+                self.pending = message;
+            }
+            return true;
+        }
         let Some(field) = self
             .widgets
             .text_field_mut(node)

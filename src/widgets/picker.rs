@@ -252,17 +252,7 @@ struct Builder<'a> {
 
 impl Builder<'_> {
     fn allocate(&mut self) -> Result<ControlId, WidgetError> {
-        loop {
-            let raw = self
-                .widgets
-                .next_picker_id
-                .ok_or(crate::scene::SceneError::IdsExhausted)?;
-            self.widgets.next_picker_id = raw.checked_sub(1);
-            let id = ControlId(raw);
-            if self.widgets.state(id).is_none() {
-                return Ok(id);
-            }
-        }
+        self.widgets.allocate_picker_control()
     }
 
     fn group(&mut self) -> Result<RadioGroup, WidgetError> {
@@ -631,6 +621,19 @@ fn range(max: i32, value: u8) -> SteppedValue {
 }
 
 impl Widgets {
+    pub(super) fn allocate_picker_control(&mut self) -> Result<ControlId, WidgetError> {
+        loop {
+            let raw = self
+                .next_picker_id
+                .ok_or(crate::scene::SceneError::IdsExhausted)?;
+            self.next_picker_id = raw.checked_sub(1);
+            let id = ControlId(raw);
+            if self.state(id).is_none() {
+                return Ok(id);
+            }
+        }
+    }
+
     /// Mount a retained picker under `parent` and return a leaf for the caller's layout.
     /// It owns its children and uses private command IDs. Remove or hide its root as a unit.
     pub fn mount_picker(

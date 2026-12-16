@@ -158,6 +158,15 @@ impl Widgets {
                         OverlayKind::Popup => (Role::Group, "Popup"),
                         OverlayKind::Menu => (Role::Menu, "Menu"),
                     };
+                    #[cfg(feature = "text-widgets")]
+                    let (role, default) = if let Some(&(trigger, select::Part::Popup)) =
+                        self.select_parts.get(&id)
+                        && let Some(select) = self.selects.get(&trigger)
+                    {
+                        (Role::Dialog, select.label.as_str())
+                    } else {
+                        (role, default)
+                    };
                     let mut node = named(role, name.unwrap_or(default));
                     if overlay == Some(id) {
                         node.set_modal();
@@ -218,6 +227,14 @@ impl Widgets {
                         result.set_label(name.unwrap_or(&dropdown.name));
                         result.set_value(label);
                         result.set_expanded(overlay == Some(dropdown.spec.menu));
+                    }
+                    #[cfg(feature = "text-widgets")]
+                    if let Some(select) = self.selects.get(&widget_node) {
+                        result.set_role(Role::ComboBox);
+                        result.set_has_popup(accesskit::HasPopup::Dialog);
+                        result.set_label(name.unwrap_or(&select.label));
+                        result.set_value(label);
+                        result.set_expanded(overlay == Some(select.popup));
                     }
                     result
                 }
@@ -413,7 +430,11 @@ impl Widgets {
             let _ = scene.set_focus(Some(list_node));
             if list.is_multiple() {
                 scene.invalidate_content(list_node);
-                return list.toggle_row(list_node, row);
+                let message = list.toggle_row(list_node, row);
+                #[cfg(feature = "text-widgets")]
+                return self.select_list_message(scene, message).ok().flatten();
+                #[cfg(not(feature = "text-widgets"))]
+                return message;
             }
             let activate = list.activate_on_ax_click;
             #[cfg(feature = "text-widgets")]
@@ -427,10 +448,14 @@ impl Widgets {
                     });
                 }
             }
-            return Some(WidgetMessage::ListActivated {
+            let message = Some(WidgetMessage::ListActivated {
                 node: list_node,
                 row,
             });
+            #[cfg(feature = "text-widgets")]
+            return self.select_list_message(scene, message).ok().flatten();
+            #[cfg(not(feature = "text-widgets"))]
+            return message;
         }
         let node = NodeId::from_a11y_number(request.target_node.0);
         let spec = scene.accessible_node(node)?;

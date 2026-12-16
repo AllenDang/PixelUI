@@ -127,6 +127,8 @@ pub enum WidgetError {
     InvalidZoom,
     InvalidProgress,
     InvalidPicker,
+    #[cfg(feature = "text-widgets")]
+    InvalidSelect,
     NotProgress {
         node: NodeId,
     },
