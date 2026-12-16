@@ -486,11 +486,12 @@ impl Widgets {
             all(target_os = "macos", feature = "macos-native-shell-experiment")
         ))]
         if let Some(Widget::TextField(field)) = widget {
-            let event = text_value::replace(field, scene, node, request);
-            if event.is_some() && self.refresh_select_query(scene, node) {
-                return None;
-            }
-            return event;
+            return match text_value::replace(field, scene, node, request)? {
+                WidgetMessage::TextChanged { node, revision } => {
+                    self.text_edit_message(scene, node, revision)
+                }
+                message => Some(message),
+            };
         }
         if let Some(Widget::PixelCanvas(canvas)) = widget
             && request.action == Action::Click

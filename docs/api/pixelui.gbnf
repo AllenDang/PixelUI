@@ -1783,6 +1783,9 @@ hex ::= (
 # Date(CivilDate)
 # Time(CivilTime)
 # impl Clone, Copy, Debug, Eq, PartialEq
+# @ pixelui::widgets::PickerSpec|all|text-widgets
+# ColorStudio{value:Rgba,palette:&'a [(&'a str,Rgba)]} — An RGBA picker with Hex input, a saturation/value plane and HSV controls.
+# ColorWithHex{value:Rgba,palette:&'a [(&'a str,Rgba)]} — An RGBA picker with a #RRGGBB / #RRGGBBAA editor for the draft.
 # @ pixelui::widgets::PickerSpec|all|widgets
 # Color{value:Rgba,palette:&'a [(&'a str,Rgba)]}
 # Date{value:CivilDate,week_start:Weekday}
@@ -1799,6 +1802,7 @@ hex ::= (
 # fn hit_texel(&self,viewport:RectPx,pointer:PointPx)->Option<Texel>
 # fn hit_texel_at_scale(&self,viewport:RectPx,pointer:PointPx,scale:f64)->Option<Texel> — Use the display scale when hit testing an opted-in initial view.
 # fn new(image:Image,zoom:u8,origin:PointPx)->Result<Self,WidgetError> — The image origin is relative to the viewport. Zoom is physical pixels per texel.
+# fn sample_color(&self,texel:Texel)->Option<Rgba>
 # fn view(&self,scale:f64)->Option<CanvasView>
 # fn with_scaled_initial_zoom(self)->Self
 # @ pixelui::widgets::Progress|all|widgets
@@ -2049,6 +2053,7 @@ hex ::= (
 # fn perform_handle(&mut self,scene:&mut Scene,handle:ControlHandle,action:ControlAction)->Result<WidgetEvent,WidgetError>
 # fn picker_value(&self,scene:&Scene,node:NodeId)->Option<PickerValue>
 # fn position_canvas(&mut self,scene:&mut Scene,node:NodeId,zoom:u8,origin:PointPx)->Result<bool,WidgetError> — Updates pan/zoom through the same retained damage path as physical input.
+# fn preview_picker_color(&mut self,scene:&mut Scene,node:NodeId,value:Rgba)->Result<Option<ColorChange>,WidgetError>
 # fn replace_grid_items(&mut self,scene:&mut Scene,node:NodeId,items:Vec<GridItem>)->Result<bool,WidgetError>
 # fn replace_list_rows(&mut self,scene:&mut Scene,node:NodeId,rows:Vec<ListRow>)->Result<bool,WidgetError>
 # fn replace_outline_items(&mut self,scene:&mut Scene,node:NodeId,items:Vec<OutlineItem>)->Result<bool,OutlineUpdateError>
@@ -2088,7 +2093,8 @@ hex ::= (
 # Leaf supplies preferred logical size; measure the tree once. Strip stretches,
 # Flow wraps, Layer shares bounds. Pair SplitPosition and grip with Splitter::for_layout.
 # MeasuredLayout::arrange returns physical placements; don't duplicate bounds owners.
-# Use widget(scene,node) to read live properties. Handle perform's result directly.
+# Use widget(scene,node) to read live properties. Handle perform's result directly;
+# route normalized input instead of synthesizing OS events.
 #
 # CustomWidget: own Send+Sync data; insert NodeSpec, bind_custom, measure a leaf.
 # Paint from full physical bounds within the supplied clip. hit_test can pass
@@ -2098,8 +2104,7 @@ hex ::= (
 # Custom AX has one node. Slider actions share state; use TextField for IME.
 # Custom host: apply normalized Input, read paint_commands/take_damage, then
 # FramePlan::repaint/write_xrgb with actual buffer age (0 unknown). Confirm only
-# after successful native submit; drop abandoned plans. Image::new needs
-# premultiplied Pixels. CanvasPicked gives a source Texel.
+# after successful native submit; drop abandoned plans. Image::new needs premultiplied Pixels.
 #
 # format_label/set_text_role style labels. TextField modes: normal, search,
 # password. Check revision/range for surrounding edits; never replace a live mark.
@@ -2121,6 +2126,11 @@ hex ::= (
 # mount_picker and mount_select own their children; lay out only picker.layout().
 # PickerChanged carries typed changes. Browsing months doesn't select. Save
 # ColorChange::Committed, not Preview; Cancel restores RGBA. Dates/times are civil.
+# ColorWithHex and ColorStudio (text-widgets) preview #RRGGBB (opaque) or
+# #RRGGBBAA; invalid text blocks Apply. Enter saves, Escape cancels. Studio
+# adds HSV without changing alpha. On CanvasPicked, read Widget::PixelCanvas
+# with widget(scene,node), then sample_color(texel) and preview_picker_color.
+# The result is a preview, not a saved value or queued event.
 # SelectSpec: unique RowKeys, label search, no free text. Down enters results;
 # Single commits on activation; Multiple preserves draft across filters until Apply.
 # Dismissal cancels. On SelectChanged { node }, read select_keys(scene, node).

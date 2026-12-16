@@ -1,7 +1,7 @@
 use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::layout::MeasuredLayout;
 use pixelui::scene::{NodeId, Rgba, Scene};
-use pixelui::widgets::{PickerSpec, Theme, WidgetError, WidgetMessage, Widgets};
+use pixelui::widgets::{PickerSpec, Theme, Widget, WidgetError, WidgetMessage, Widgets};
 
 const INITIAL: Rgba = Rgba {
     red: 197,
@@ -35,11 +35,12 @@ pub fn build() -> Result<(WidgetWindow, DemoHandler), Box<dyn std::error::Error>
     let theme = Theme::default();
     let (mut scene, mut widgets) = super::panel_support::setup(theme)?;
     let (layout, handler) = mount(&mut scene, &mut widgets, None)?;
+    let size = layout.preferred();
     Ok((
         WidgetWindow {
             view: super::panel_support::view(
                 "PixelUI — Color picker",
-                [280, 228],
+                [size.width, size.height + 21],
                 scene,
                 layout,
                 theme.workspace,
@@ -55,16 +56,32 @@ pub fn mount(
     widgets: &mut Widgets,
     root: Option<NodeId>,
 ) -> Result<(MeasuredLayout, DemoHandler), Box<dyn std::error::Error>> {
-    let picker = widgets.mount_picker(
-        scene,
-        root,
-        PickerSpec::Color {
-            value: INITIAL,
-            palette: &PALETTE,
-        },
-    )?;
+    #[cfg(feature = "text-widgets")]
+    let spec = PickerSpec::ColorStudio {
+        value: INITIAL,
+        palette: &PALETTE,
+    };
+    #[cfg(not(feature = "text-widgets"))]
+    let spec = PickerSpec::Color {
+        value: INITIAL,
+        palette: &PALETTE,
+    };
+    let picker = widgets.mount_picker(scene, root, spec)?;
     Ok((
         MeasuredLayout::measure(&picker.layout())?,
-        Box::new(|_, _, _| Ok(())),
+        Box::new(move |event, scene, widgets| {
+            if let WidgetMessage::CanvasPicked { node, texel } = event
+                && let Some(Widget::PixelCanvas(canvas)) = widgets.widget(scene, node)
+                && let Some(color) = canvas.sample_color(texel)
+            {
+                match widgets.preview_picker_color(scene, picker.node, color) {
+                    Ok(_) => {}
+                    #[cfg(feature = "text-widgets")]
+                    Err(WidgetError::Text(pixelui::text::TextError::CompositionActive)) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            Ok(())
+        }),
     ))
 }

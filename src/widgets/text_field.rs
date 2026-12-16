@@ -416,6 +416,22 @@ impl Widgets {
         Ok(changed)
     }
 
+    // Retained composite editors publish their own events, not TextChanged.
+    pub(crate) fn text_edit_message(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        revision: crate::text::Revision,
+    ) -> Option<super::WidgetMessage> {
+        if let Some(&(picker, super::picker::Part::Hex)) = self.picker_parts.get(&node) {
+            return self.picker_hex_edited(scene, picker);
+        }
+        if self.refresh_select_query(scene, node) {
+            return None;
+        }
+        Some(super::WidgetMessage::TextChanged { node, revision })
+    }
+
     /// Associates an ordinary, nonempty-when-shown list with a search field. The
     /// app owns its rows and visibility, and handles `ListActivated` to apply a row.
     /// Down focuses the visible list; Escape returns focus to the query and hides it.

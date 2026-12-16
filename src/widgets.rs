@@ -564,7 +564,7 @@ impl Widgets {
             return false;
         }
         #[cfg(feature = "text-widgets")]
-        if self.suggestion_composition_active(node) {
+        if self.suggestion_composition_active(node) || self.picker_plane_composing(scene, node) {
             return false;
         }
         match self.by_node.get(&node) {

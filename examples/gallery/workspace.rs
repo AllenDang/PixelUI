@@ -152,24 +152,31 @@ pub(super) fn workspace(
                 area
             };
             widgets.bind(&scene, scroll, Widget::ScrollArea(Box::new(area)))?;
+            // Keep a scrollable color studio from dictating the Gallery startup size.
+            let panel_height = if entry.key == "color" {
+                size.height.min(260)
+            } else {
+                size.height
+            };
             // Give the pane all remaining height, not a fixed-size card.
             if entry.key == "pixel_canvas" {
                 canvas_slot = Some(columns.len());
             }
             columns.push([
                 leaf(title, size.width, 25),
-                leaf(scroll, size.width, size.height),
+                leaf(scroll, size.width, panel_height),
             ]);
             routes[category as usize].push((entry.key, handler));
         }
         // A narrower palette protects usable canvas space at 426 logical px.
+        // Leave room for its scroll gutter without clipping Apply or Cancel.
         // A one-panel grammar selection should still fill the whole page.
         let split = if let Some(canvas_slot) = canvas_slot.filter(|_| columns.len() == 2) {
             let gap = scene.panel_node(Some(page.root), EMPTY, [true, false, false], CLEAR)?;
             let (share, minima) = if canvas_slot == 0 {
-                (7_100, [252, 150])
+                (7_100, [244, 158])
             } else {
-                (2_900, [150, 252])
+                (2_900, [158, 244])
             };
             Some((SplitPosition::new(share)?, minima, gap))
         } else {

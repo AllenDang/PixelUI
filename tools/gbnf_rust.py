@@ -107,7 +107,8 @@ RECIPES = """\
 # Leaf supplies preferred logical size; measure the tree once. Strip stretches,
 # Flow wraps, Layer shares bounds. Pair SplitPosition and grip with Splitter::for_layout.
 # MeasuredLayout::arrange returns physical placements; don't duplicate bounds owners.
-# Use widget(scene,node) to read live properties. Handle perform's result directly.
+# Use widget(scene,node) to read live properties. Handle perform's result directly;
+# route normalized input instead of synthesizing OS events.
 #
 # CustomWidget: own Send+Sync data; insert NodeSpec, bind_custom, measure a leaf.
 # Paint from full physical bounds within the supplied clip. hit_test can pass
@@ -117,8 +118,7 @@ RECIPES = """\
 # Custom AX has one node. Slider actions share state; use TextField for IME.
 # Custom host: apply normalized Input, read paint_commands/take_damage, then
 # FramePlan::repaint/write_xrgb with actual buffer age (0 unknown). Confirm only
-# after successful native submit; drop abandoned plans. Image::new needs
-# premultiplied Pixels. CanvasPicked gives a source Texel.
+# after successful native submit; drop abandoned plans. Image::new needs premultiplied Pixels.
 #
 # format_label/set_text_role style labels. TextField modes: normal, search,
 # password. Check revision/range for surrounding edits; never replace a live mark.
@@ -140,6 +140,11 @@ RECIPES = """\
 # mount_picker and mount_select own their children; lay out only picker.layout().
 # PickerChanged carries typed changes. Browsing months doesn't select. Save
 # ColorChange::Committed, not Preview; Cancel restores RGBA. Dates/times are civil.
+# ColorWithHex and ColorStudio (text-widgets) preview #RRGGBB (opaque) or
+# #RRGGBBAA; invalid text blocks Apply. Enter saves, Escape cancels. Studio
+# adds HSV without changing alpha. On CanvasPicked, read Widget::PixelCanvas
+# with widget(scene,node), then sample_color(texel) and preview_picker_color.
+# The result is a preview, not a saved value or queued event.
 # SelectSpec: unique RowKeys, label search, no free text. Down enters results;
 # Single commits on activation; Multiple preserves draft across filters until Apply.
 # Dismissal cancels. On SelectChanged { node }, read select_keys(scene, node).

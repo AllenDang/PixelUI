@@ -64,3 +64,52 @@ fn manual_camera_keeps_physical_zoom_and_anchor_after_dpi_changes() {
     assert_eq!(canvas.zoom_for_scale(2.), 28);
     assert_eq!(canvas.hit_texel_at_scale(bounds, point, 2.), Some(texel));
 }
+
+#[test]
+fn samples_source_texels_with_rounded_alpha_recovery_and_no_background() {
+    let translucent = Rgba {
+        red: 251,
+        green: 63,
+        blue: 21,
+        alpha: 128,
+    };
+    let opaque = color(12, 34, 56);
+    let image = Image::new(
+        ExtentPx {
+            width: 2,
+            height: 2,
+        },
+        vec![
+            Pixel::from_straight(opaque),
+            Pixel::TRANSPARENT,
+            Pixel::from_straight(translucent),
+            Pixel::from_straight(color(90, 80, 70)),
+        ],
+    )
+    .unwrap();
+    let mut canvas = PixelCanvas::centered(image, 7)
+        .unwrap()
+        .with_scaled_initial_zoom();
+    assert!(canvas.pan(28, -47, 1.25));
+    assert_eq!(canvas.sample_color(Texel { x: 0, y: 0 }), Some(opaque));
+    assert_eq!(
+        canvas.sample_color(Texel { x: 1, y: 0 }),
+        Some(Rgba {
+            red: 0,
+            green: 0,
+            blue: 0,
+            alpha: 0
+        })
+    );
+    assert_eq!(
+        canvas.sample_color(Texel { x: 0, y: 1 }),
+        Some(Rgba {
+            blue: 22,
+            red: 251,
+            green: 64,
+            alpha: 128
+        })
+    );
+    assert_eq!(canvas.sample_color(Texel { x: 2, y: 0 }), None);
+    assert_eq!(canvas.sample_color(Texel { x: 0, y: u32::MAX }), None);
+}

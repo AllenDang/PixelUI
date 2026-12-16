@@ -435,10 +435,9 @@ impl WidgetPanel {
             && editor.last_document_edit() != before
         {
             let revision = editor.revision();
-            if self.widgets.refresh_select_query(scene, node) {
-                return;
+            if let Some(message) = self.widgets.text_edit_message(scene, node, revision) {
+                self.pending = Some(message);
             }
-            self.pending = Some(WidgetMessage::TextChanged { node, revision });
         }
     }
 

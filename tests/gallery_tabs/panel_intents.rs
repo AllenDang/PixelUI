@@ -73,6 +73,9 @@ fn drawing_pick_pan_and_palette_commit_cancel_reach_the_real_panel() {
     let ember = "#C55D3DFF";
     let mist = "#96C9FF80";
     assert_eq!(color(&mut app, "Saved"), ember);
+    assert_eq!(color(&mut app, "Draft"), "#FFCD81FF"); // Lantern source, not the checkerboard.
+    app.click(Role::Button, "Cancel");
+    assert_eq!(color(&mut app, "Draft"), ember);
     app.click(Role::Button, "Mist");
     assert_eq!(color(&mut app, "Draft"), mist);
     assert_eq!(color(&mut app, "Saved"), ember);
@@ -84,6 +87,24 @@ fn drawing_pick_pan_and_palette_commit_cancel_reach_the_real_panel() {
     app.click(Role::Button, "Cancel");
     assert_eq!(color(&mut app, "Draft"), mist);
     assert_eq!(color(&mut app, "Saved"), mist);
+    let palette = app.bounds("Mist");
+    app.send(Input::PointerMoved {
+        position: PointPx {
+            x: ((palette.x0 + palette.x1) / 2.) as i32,
+            y: ((palette.y0 + palette.y1) / 2.) as i32,
+        },
+    });
+    app.send(Input::Scroll {
+        delta_x_px: 0,
+        delta_y_px: 600,
+    });
+    assert!(
+        app.nodes()
+            .iter()
+            .any(|node| node.scroll_y().is_some_and(|y| y > 0.)),
+        "wheel must scroll the color pane"
+    );
+    app.capture("drawing-rgba-after-scroll");
     for (channel, expected) in [
         ("Red", 150.),
         ("Green", 201.),
@@ -97,6 +118,165 @@ fn drawing_pick_pan_and_palette_commit_cancel_reach_the_real_panel() {
             .and_then(|n| n.numeric_value());
         assert_eq!(value, Some(expected), "{channel}");
     }
+}
+
+#[test]
+fn studio_plane_and_keyboard_keep_alpha_and_synchronize_the_hex_draft() {
+    use pixelui::input::Key;
+    let mut app = Gallery::observing(|event| {
+        assert!(
+            !matches!(event, DesktopEvent::Widget(WidgetMessage::Custom { .. })),
+            "private plane event leaked"
+        );
+    });
+    app.frame
+        .resize(
+            ExtentPx {
+                width: 920,
+                height: 680,
+            },
+            1.,
+        )
+        .unwrap();
+    app.click(Role::Tab, "Drawing");
+    app.click(Role::Button, "Mist");
+    let plane = app.bounds("Saturation and value plane");
+    app.click_at(PointPx {
+        x: plane.x0 as i32,
+        y: plane.y0 as i32,
+    });
+    let value = |app: &mut Gallery, role, label: &str| {
+        app.nodes()
+            .into_iter()
+            .find(|node| node.role() == role && node.label() == Some(label))
+            .and_then(|node| node.value().map(str::to_owned))
+            .unwrap()
+    };
+    assert_eq!(value(&mut app, Role::TextInput, "Hex"), "#FFFFFF80");
+    assert_eq!(value(&mut app, Role::ColorWell, "Draft"), "#FFFFFF80");
+    assert_eq!(value(&mut app, Role::ColorWell, "Saved"), "#C55D3DFF");
+    app.press(Key::Right);
+    let next = value(&mut app, Role::ColorWell, "Draft");
+    assert_ne!(next, "#FFFFFF80");
+    assert!(next.ends_with("80"));
+    assert_eq!(value(&mut app, Role::TextInput, "Hex"), next);
+    app.click(Role::Button, "Apply");
+    assert_eq!(value(&mut app, Role::ColorWell, "Saved"), next);
+}
+
+#[test]
+fn color_hex_previews_only_complete_values_and_commits_through_apply_or_enter() {
+    use accesskit::{Action, ActionData, ActionRequest, TreeId};
+    use pixelui::{
+        input::Key,
+        scene::Rgba,
+        widgets::{ColorChange, PickerChange},
+    };
+
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let seen = changes.clone();
+    let mut app = Gallery::observing(move |event| match event {
+        DesktopEvent::Widget(WidgetMessage::PickerChanged {
+            change: PickerChange::Color(change),
+            ..
+        }) => {
+            seen.borrow_mut().push(*change);
+        }
+        DesktopEvent::Widget(WidgetMessage::TextChanged { .. }) => panic!("picker text is private"),
+        _ => {}
+    });
+    app.frame
+        .resize(
+            ExtentPx {
+                width: 533,
+                height: 438,
+            },
+            1.25,
+        )
+        .unwrap();
+    app.click(Role::Tab, "Drawing");
+    app.click(Role::TextInput, "Hex");
+    let field = app
+        .frame
+        .accessibility_tree()
+        .unwrap()
+        .nodes
+        .into_iter()
+        .find(|(_, node)| node.role() == Role::TextInput && node.label() == Some("Hex"))
+        .unwrap()
+        .0;
+    let set_hex = |app: &mut Gallery, text: &str| {
+        app.frame.accessibility_action(ActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: field,
+            data: Some(ActionData::Value(text.into())),
+        });
+        app.dispatch_pending(None);
+    };
+    let swatch = |app: &mut Gallery, label: &str| {
+        app.nodes()
+            .into_iter()
+            .find(|node| node.role() == Role::ColorWell && node.label() == Some(label))
+            .and_then(|node| node.value().map(str::to_owned))
+            .unwrap()
+    };
+    let applied = Rgba {
+        red: 0x12,
+        green: 0xAB,
+        blue: 0,
+        alpha: 0x80,
+    };
+    let ember = "#C55D3DFF";
+
+    set_hex(&mut app, "#12ab008");
+    assert_eq!(app.frame.editor().unwrap().text(), "#12ab008");
+    assert!(app.has("Invalid hex: 6 or 8 digits"));
+    assert_eq!(swatch(&mut app, "Draft"), ember);
+    assert!(
+        app.nodes()
+            .iter()
+            .any(|node| node.label() == Some("Apply") && node.is_disabled())
+    );
+    app.press(Key::Enter);
+    assert!(changes.borrow().is_empty());
+    app.press(Key::Escape);
+    assert_eq!(app.frame.editor().unwrap().text(), ember);
+    changes.borrow_mut().clear();
+
+    set_hex(&mut app, "#12ab008");
+    app.frame.preedit("0", Some((1, 1)));
+    app.press(Key::Enter);
+    assert_eq!(swatch(&mut app, "Draft"), ember);
+    assert!(changes.borrow().is_empty());
+    assert!(app.frame.commit("0"));
+    app.dispatch_pending(None);
+    assert_eq!(app.frame.editor().unwrap().text(), "#12ab0080");
+    assert_eq!(swatch(&mut app, "Draft"), "#12AB0080");
+    assert_eq!(swatch(&mut app, "Saved"), ember);
+    app.press(Key::Enter);
+    assert_eq!(swatch(&mut app, "Saved"), "#12AB0080");
+    assert_eq!(
+        *changes.borrow(),
+        [
+            ColorChange::Preview(applied),
+            ColorChange::Committed(applied)
+        ]
+    );
+
+    set_hex(&mut app, "#ABCDEF");
+    assert_eq!(swatch(&mut app, "Draft"), "#ABCDEFFF");
+    assert_eq!(swatch(&mut app, "Saved"), "#12AB0080");
+    app.click(Role::Button, "Cancel");
+    assert_eq!(swatch(&mut app, "Draft"), "#12AB0080");
+    assert_eq!(
+        changes.borrow().last(),
+        Some(&ColorChange::Cancelled(applied))
+    );
+
+    set_hex(&mut app, "#ABCDEF");
+    app.click(Role::Button, "Apply");
+    assert_eq!(swatch(&mut app, "Saved"), "#ABCDEFFF");
 }
 
 #[test]
@@ -270,15 +450,19 @@ fn outline_selection_and_keyboard_expansion_update_the_real_inspector() {
 
 #[test]
 fn searchable_selects_commit_keyboard_and_ax_choices_without_losing_hidden_tags() {
-    use accesskit::{Action, ActionRequest, TreeId};
+    use accesskit::{Action, ActionData, ActionRequest, TreeId};
     use pixelui::input::Key;
 
     let changes = Rc::new(RefCell::new(Vec::new()));
     let observed = changes.clone();
-    let mut app = Gallery::observing(move |event| {
-        if let DesktopEvent::Widget(WidgetMessage::SelectChanged { node }) = event {
-            observed.borrow_mut().push(*node);
+    let mut app = Gallery::observing(move |event| match event {
+        DesktopEvent::Widget(WidgetMessage::SelectChanged { node }) => {
+            observed.borrow_mut().push(*node)
         }
+        DesktopEvent::Widget(WidgetMessage::TextChanged { .. }) => {
+            panic!("picker query is private")
+        }
+        _ => {}
     });
     app.frame
         .resize(
@@ -307,8 +491,23 @@ fn searchable_selects_commit_keyboard_and_ax_choices_without_losing_hidden_tags(
     app.click(Role::ComboBox, "Asset tags");
     app.click(Role::ListBoxOption, "Ink");
     app.click(Role::SearchInput, "Search");
-    assert!(app.frame.type_character('S'));
-    assert!(app.frame.type_character('k'));
+    let query = app
+        .frame
+        .accessibility_tree()
+        .unwrap()
+        .nodes
+        .into_iter()
+        .find(|(_, node)| node.role() == Role::SearchInput && node.label() == Some("Search"))
+        .unwrap()
+        .0;
+    app.frame.accessibility_action(ActionRequest {
+        action: Action::SetValue,
+        target_tree: TreeId::ROOT,
+        target_node: query,
+        data: Some(ActionData::Value("Sk".into())),
+    });
+    app.dispatch_pending(None);
+    assert!(!app.has("Ink"));
     let sky = app
         .frame
         .accessibility_tree()

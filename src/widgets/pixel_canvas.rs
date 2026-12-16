@@ -36,6 +36,29 @@ impl PixelCanvas {
         &self.image
     }
 
+    /// Read a source texel as straight RGBA, independent of zoom, pan and the background.
+    /// Unpremultiplication is rounded; zero alpha returns transparent black.
+    pub fn sample_color(&self, texel: Texel) -> Option<Rgba> {
+        let extent = self.image.extent();
+        if texel.x >= extent.width || texel.y >= extent.height {
+            return None;
+        }
+        let index = texel.y as usize * extent.width as usize + texel.x as usize;
+        let [red, green, blue, alpha] = self.image.pixels()[index].rgba();
+        let channel = |premultiplied: u8| {
+            let alpha = u16::from(alpha);
+            (u16::from(premultiplied) * 255 + alpha / 2)
+                .checked_div(alpha)
+                .unwrap_or(0) as u8
+        };
+        Some(Rgba {
+            red: channel(red),
+            green: channel(green),
+            blue: channel(blue),
+            alpha,
+        })
+    }
+
     pub fn view(&self, scale: f64) -> Option<CanvasView> {
         (scale.is_finite() && scale > 0.).then(|| CanvasView {
             zoom: self.zoom_for_scale(scale),

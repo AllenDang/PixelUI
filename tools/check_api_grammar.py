@@ -20,6 +20,8 @@ INVALID = "Input string is invalid according to the grammar."
 
 COMPOSITIONS = {
     "compose_catalog": ("widgets",),
+    "compose_color_hex": TEXT_FEATURES,
+    "compose_color_studio": TEXT_FEATURES,
     "compose_custom": ("widgets",),
     "compose_palette": ("widgets",),
     "compose_pickers": ("widgets",),
