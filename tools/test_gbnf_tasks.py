@@ -8,7 +8,7 @@ from check_api_grammar import features_for_source
 from cold_start_pixelui import plan_for
 from emit_pixelui_app import expand
 from example_probes import ROOT
-from pixelui_grammar import PATH
+from pixelui_grammar import PATH, VERSION
 
 
 class ScriptedChoices:
@@ -25,6 +25,11 @@ class ScriptedChoices:
 
 
 class TaskFixtureTests(unittest.TestCase):
+    def test_published_version_matches_manifest(self):
+        grammar = PATH.read_text(encoding="utf-8")
+        self.assertTrue(grammar.startswith(f"# PixelUI {VERSION}. "))
+        self.assertIn(f'version = "={VERSION}" instead of path.', grammar)
+
     def test_task_plans_emit_the_expected_public_calls(self):
         grammar = PATH.read_text(encoding="utf-8")
         cases = {

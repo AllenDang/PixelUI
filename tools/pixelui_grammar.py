@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import tomllib
 from pathlib import Path
 
 from example_probes import ROOT
@@ -11,12 +12,13 @@ from gbnf_rust import RECIPES, rust_rules
 
 PATH = ROOT / "docs/api/pixelui.gbnf"
 MAX_BYTES = 96 * 1024
+VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
 
 HEADER = """\
-# PixelUI 0.2.0. Produce one UTF-8 Rust src/main.rs, without fences or prose.
+# PixelUI @VERSION@. Produce one UTF-8 Rust src/main.rs, without fences or prose.
 # Use Rust 1.95, edition 2024. Use the grammar bundled with your exact dependency.
 # For this checkout, use pixelui = { path = "/path/to/pixelui", default-features = false, features = [] }.
-# From a published package's own grammar, use version = "=0.2.0" instead of path.
+# From a published package's own grammar, use version = "=@VERSION@" instead of path.
 # seed-window: no features. guided-app and notes-app: ["text-widgets"].
 # chooser-app: ["desktop-services"]. Add "accessibility" for the native bridge.
 # "pixel-font-zh-hans" is optional, UI labels only; editors keep system shaping.
@@ -40,7 +42,7 @@ HEADER = """\
 # session-dependent services and handle errors even when a capability is present.
 # Run one loop on the main thread; use DesktopAccess::open_window for child windows.
 # Do not use diagnostic backends or test-only switches in ordinary applications.
-"""
+""".replace("@VERSION@", VERSION)
 
 SEED = '''fn main() -> Result<(), Box<dyn std::error::Error>> {
     pixelui::run_blank_window(pixelui::WindowOptions {
