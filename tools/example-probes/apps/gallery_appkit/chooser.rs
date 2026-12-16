@@ -49,6 +49,9 @@ impl Sheet {
                     panel.setNameFieldStringValue(&NSString::from_str(&suggested_name));
                     panel
                 }
+                FileDialog::Options { .. } => {
+                    unreachable!("experimental shell does not advertise dialog options")
+                }
             };
             panel.beginSheetModalForWindow_completionHandler(parent, &handler);
             panel

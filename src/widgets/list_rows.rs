@@ -8,6 +8,7 @@ use super::{RowIndex, RowKey, WidgetError};
 pub enum ListRowKind {
     Item,
     Section,
+    Disabled,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

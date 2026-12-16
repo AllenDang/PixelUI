@@ -27,7 +27,7 @@ TARGETS = {"apple-darwin": "macos", "unknown-linux-gnu": "linux", "pc-windows-ms
 PROFILES = (
     (), ("widgets",), ("text-edit",), ("text-widgets",), ("desktop-services",),
     ("accessibility",), ("accessibility", "text-widgets"), ("appkit-client",),
-    ("perf-tools",), ("pixel-font-zh-hans",),
+    ("perf-tools",), ("pixel-font-zh-hans",), ("time-zones",),
     ("appkit-client", "desktop-services", "accessibility", "text-widgets", "pixel-font-zh-hans"),
 )
 EXPERIMENTS = {
@@ -365,6 +365,34 @@ def capture(target=None):
     return {"platform": name, "records": sorted([owner, hidden, decl, requirements(tuple(specs))] for (owner, hidden, decl), specs in available.items())}
 
 
+# The legend is part of the grammar. Decode aliases before coverage comparison.
+FEATURE_CODES = {"w": "widgets", "te": "text-edit", "tw": "text-widgets", "ds": "desktop-services",
+                 "ax": "accessibility", "ak": "appkit-client", "perf": "perf-tools", "tz": "time-zones",
+                 "lx": "linux-native-shell-experiment", "mx": "macos-native-shell-experiment"}
+
+IMPL_CODES = {
+    "impl @value": "impl Clone, Copy, Debug, Eq, PartialEq",
+    "impl @default": "impl Clone, Copy, Debug, Default, Eq, PartialEq",
+    "impl @own": "impl Clone, Debug, Eq, PartialEq",
+    "impl @ordered": "impl Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd",
+    "impl @error": "impl Clone, Copy, Debug, Display, Eq, PartialEq, std::error::Error",
+}
+
+
+def feature_codes(features, aliases):
+    return re.sub(r"[a-z][a-z-]*", lambda match: aliases.get(match[0], match[0]), features)
+
+PATH_CODES = {"w": "widgets", "d": "desktop", "l": "layout", "s": "scene",
+              "t": "text", "c": "controls", "r": "raster", "i": "input"}
+
+
+def owner_path(name):
+    if name == "pixelui" or name.startswith("pixelui::"):
+        return name
+    first, separator, rest = name.partition("::")
+    return f"pixelui::{PATH_CODES.get(first, first)}{separator}{rest}"
+
+
 def format_reference(snapshots):
     if sorted(s["platform"] for s in snapshots) != sorted(PLATFORMS):
         raise ValueError("publishing the reference needs macOS, Linux GNU, and Windows MSVC inventories")
@@ -374,18 +402,26 @@ def format_reference(snapshots):
             availability[tuple(row)].add(snapshot["platform"])
     groups = defaultdict(list)
     for (owner, hidden, decl, features), platforms in availability.items():
-        platform = "all" if len(platforms) == len(PLATFORMS) else "+".join(sorted(platforms))
+        platform = "*" if len(platforms) == len(PLATFORMS) else "+".join(sorted(platforms))
         groups[owner, hidden, platform, features].append(decl)
     lines = [BEGIN.rstrip(),
-             "# Heading: public Rust path|targets|smallest tested Cargo feature sets.",
+             "# Heading: path relative to pixelui|targets (* = all)|Cargo feature floor.",
+             "# Path prefixes: " + ", ".join(f"{code}={module}" for code, module in PATH_CODES.items()) + ".",
+             "# Features: " + ", ".join(f"{code}={feature}" for code, feature in FEATURE_CODES.items()) + ".",
              "# A type heading owns the following inherent methods or variants. Private fields are not literal inputs.",
              "# impl lists standard trait implementations, not additional PixelUI method declarations.",
+             *(f"# {code} = {full.removeprefix('impl ')}" for code, full in IMPL_CODES.items()),
              "# diagnostic is a doc-hidden public seam, not a supported ordinary runner."]
+    codes = {feature: code for code, feature in FEATURE_CODES.items()}
+    impl_codes = {full: code for code, full in IMPL_CODES.items()}
+    path_codes = {module: code for code, module in PATH_CODES.items()}
     for (owner, hidden, platform, features), entries in sorted(groups.items()):
-        heading = f"# @ {owner}|{platform}|{features or '-'}"
+        first, separator, rest = owner.removeprefix("pixelui::").partition("::")
+        path = path_codes.get(first, first) + separator + rest
+        heading = f"# @ {path}|{platform}|{feature_codes(features, codes) or '-'}"
         if hidden:
             heading += "|diagnostic"
-        lines += [heading, *("# " + entry for entry in sorted(entries))]
+        lines += [heading, *("#" + impl_codes.get(entry, entry) for entry in sorted(entries))]
     lines.append(END.rstrip())
     return "\n".join(lines) + "\n"
 
@@ -405,9 +441,12 @@ def check_reference(snapshot, reference):
             break
         if line.startswith("# @ "):
             owner, platforms, features, *hidden = line[4:].split("|")
-            applies = platforms == "all" or snapshot["platform"] in platforms.split("+")
-        elif applies and line.startswith("# "):
-            actual.add((owner, bool(hidden), line[2:], "" if features == "-" else features))
+            owner = owner_path(owner)
+            features = feature_codes(features, FEATURE_CODES)
+            applies = platforms in {"*", "all"} or snapshot["platform"] in platforms.split("+")
+        elif applies and line.startswith("#"):
+            entry = line[1:].lstrip()
+            actual.add((owner, bool(hidden), IMPL_CODES.get(entry, entry), "" if features == "-" else features))
     if actual != expected:
         for kind, difference in [("missing", expected - actual), ("stale", actual - expected)]:
             for record in sorted(difference)[:30]:

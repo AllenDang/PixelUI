@@ -43,11 +43,22 @@ fn three_viewports_and_dpi_scales_keep_primary_work_reachable() {
                 match tab {
                     "Controls" => {
                         dimensions("Amount", 100., 24.);
-                        dimensions("Next", 40., 24.);
-                        dimensions("15", 24., 24.);
-                        dimensions("Min", 70., 24.);
+                        dimensions("Date", 140., 26.);
+                        dimensions("Time", 140., 26.);
+                        assert!(
+                            !nodes
+                                .iter()
+                                .any(|node| matches!(node.label(), Some("Next" | "Hr" | "Min")))
+                        );
                     }
                     "Text" => {
+                        let picks = dimensions("Searchable picks", 100., 16.);
+                        let palette = dimensions("Command palette", 42., 18.);
+                        assert!(picks.x1 <= palette.x0);
+                        let single = dimensions("Brush preset", 60., 24.);
+                        let multiple = dimensions("Asset tags", 60., 24.);
+                        assert!(picks.y1 <= single.y0 && single.y0 == multiple.y0);
+                        assert!(single.y1 <= dimensions("Search · Down for options", 125., 18.).y0);
                         dimensions("Password (no copy)", 120., 19.);
                         dimensions("Password", 130., 28.);
                         dimensions("Clear query", 130., 24.);
@@ -64,8 +75,13 @@ fn three_viewports_and_dpi_scales_keep_primary_work_reachable() {
                         dimensions("2D scroll · Drag bars", 150., 18.);
                     }
                     "Drawing" => {
-                        dimensions("Apply", 70., 24.);
-                        dimensions("Cancel", 70., 24.);
+                        dimensions("Color", 140., 26.);
+                        dimensions("Click to pick color", 120., 20.);
+                        assert!(
+                            !nodes
+                                .iter()
+                                .any(|node| matches!(node.label(), Some("Hex" | "Hue" | "Apply")))
+                        );
                         dimensions("Pixel canvas", 115., 130.);
                         dimensions("MENU  >", 95., 26.);
                     }

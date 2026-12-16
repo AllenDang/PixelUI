@@ -19,6 +19,15 @@ impl NativeWidgetFrame {
             return false;
         };
         let state = &mut self.widgets;
+        if !extend
+            && state
+                .widgets
+                .text_field(node)
+                .is_some_and(|field| !field.composing())
+            && state.composite_editor_key(&mut self.model.scene, node, key, repeat)
+        {
+            return true;
+        }
         let field = state
             .widgets
             .text_field_mut(node)

@@ -28,6 +28,8 @@ impl Widgets {
         if scene.modal_root().is_some() {
             return Err(WidgetError::OverlayBusy);
         }
+        #[cfg(feature = "text-widgets")]
+        self.dismiss_combo(scene)?;
         self.admit_layout_write(scene)?;
         let placed =
             scene.reflow(|scene| self.reflow_scope(scene, Some(node), self.dropdown_scale))?;
@@ -58,6 +60,20 @@ impl Widgets {
         }
         self.dialog_cancel_focus(scene, node);
         Ok(())
+    }
+
+    pub(super) fn open_anchored_popup(
+        &mut self,
+        scene: &mut Scene,
+        trigger: NodeId,
+        popup: NodeId,
+    ) -> Result<bool, WidgetError> {
+        if scene.modal_root().is_some() || scene.widget_clip(trigger).is_none() {
+            return Ok(false);
+        }
+        self.focus_widget(scene, Some(trigger))?;
+        self.open_overlay(scene, popup)?;
+        Ok(scene.modal_root() == Some(popup))
     }
 
     pub fn close_overlay(&mut self, scene: &mut Scene, node: NodeId) -> Result<(), WidgetError> {
@@ -177,6 +193,9 @@ impl Widgets {
                 }
             }
             if escape || outside {
+                if let Some(message) = self.dismiss_picker_popup(scene, node, escape)? {
+                    return Ok(ControlFlow::Break(message));
+                }
                 self.close_overlay(scene, node)?;
                 #[cfg(feature = "text-widgets")]
                 if matches!(self.select_parts.get(&node), Some((_, select::Part::Popup))) {

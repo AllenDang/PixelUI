@@ -19,14 +19,27 @@ VALID = "Input string is valid according to the grammar."
 INVALID = "Input string is invalid according to the grammar."
 
 COMPOSITIONS = {
+    "compose_asset_picker": TEXT_FEATURES,
     "compose_catalog": ("widgets",),
+    "compose_civil_entry": TEXT_FEATURES,
     "compose_color_hex": TEXT_FEATURES,
     "compose_color_studio": TEXT_FEATURES,
+    "compose_command_palette": TEXT_FEATURES,
     "compose_custom": ("widgets",),
+    "compose_file_dialogs": DESKTOP_FEATURES,
+    "compose_font_picker": TEXT_FEATURES,
+    "compose_gradient_picker": ("widgets",),
+    "compose_number_input": TEXT_FEATURES,
     "compose_palette": ("widgets",),
     "compose_pickers": ("widgets",),
+    "compose_range_slider": ("widgets",),
+    "compose_screen_color": ("screen-color",),
     "compose_select": TEXT_FEATURES,
+    "compose_shortcut_recorder": ("widgets",),
+    "compose_symbol_picker": TEXT_FEATURES,
     "compose_surface": (),
+    "compose_time_zone": ("time-zones",),
+    "compose_tree_picker": TEXT_FEATURES,
     "compose_ui_sender": ("widgets",),
 }
 

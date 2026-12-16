@@ -209,6 +209,12 @@ impl Widgets {
         let Some(clip) = bounds.intersect(clip) else {
             return Ok(());
         };
+        if self
+            .range_handle_geometry(item.node, bounds, scale)
+            .is_some()
+        {
+            return Ok(());
+        }
         let grid = unit(scale);
         let font = f32::from(theme.font_size) * scale as f32;
         let pad = ((f64::from(theme.padding) * scale).round() as i32).max(3 * grid);
@@ -221,6 +227,10 @@ impl Widgets {
         match widget {
             Widget::Label { text: label } => {
                 let mut area = contents;
+                if let Some(bottom) = self.paint_range_track(item.node, canvas, bounds, clip, scale)
+                {
+                    area.bottom = bottom;
+                }
                 let mut layout = LabelLayout::default();
                 if let Some(format) = self.label_formats.get(&item.node) {
                     layout = format.layout;
@@ -230,6 +240,45 @@ impl Widgets {
                         canvas.blit_nearest(&icon.image.pixmap()?, rect, clip);
                         area.left = left;
                     }
+                }
+                #[cfg(feature = "text-widgets")]
+                if let Some((size, attrs)) = self.picker_font_sample(item.node) {
+                    if let Some(clip) = clip.intersect(area) {
+                        text.backend.draw_shaped_label(
+                            canvas,
+                            label,
+                            area,
+                            clip,
+                            (f32::from(size) * scale as f32, theme.text, attrs),
+                            layout,
+                        );
+                    }
+                    return Ok(());
+                }
+                #[cfg(feature = "text-widgets")]
+                if let Some(image) = self.asset_preview(item.node) {
+                    let split = area
+                        .bottom
+                        .saturating_sub((font * 1.34).ceil() as i32)
+                        .max(area.top);
+                    super::grid::draw_image_fit(
+                        canvas,
+                        image,
+                        RectPx {
+                            bottom: split,
+                            ..area
+                        },
+                        clip,
+                    );
+                    text.label_text(
+                        canvas,
+                        label,
+                        RectPx { top: split, ..area },
+                        clip,
+                        typography(theme.text),
+                        layout,
+                    );
+                    return Ok(());
                 }
                 text.label_text(canvas, label, area, clip, typography(theme.text), layout);
             }
@@ -368,6 +417,7 @@ impl Widgets {
             Widget::List(list) => {
                 canvas.fill(clip, theme.surface);
                 let visible = list.visible_rows(bounds, clip, scale);
+                let chips = self.is_select_chip_list(item.node);
                 for index in visible.range.clone() {
                     let row = visible.rect(bounds, index);
                     let Some(row_index) = list.source_at(index as usize) else {
@@ -375,7 +425,17 @@ impl Widgets {
                     };
                     let section = list.is_section(row_index);
                     let selected = list.is_selected(row_index);
-                    if section {
+                    let label = list.label(row_index).expect("live list row");
+                    if chips {
+                        pixel::plate(
+                            canvas,
+                            inset(row, grid),
+                            clip,
+                            theme.surface,
+                            grid,
+                            selected,
+                        );
+                    } else if section {
                         fill(canvas, row, clip, tone(theme.surface, -24));
                     } else if selected {
                         fill(canvas, row, clip, theme.pressed);
@@ -389,18 +449,30 @@ impl Widgets {
                     } else if index % 2 != 0 {
                         fill(canvas, row, clip, tone(theme.surface, -7));
                     }
+                    let label = if chips {
+                        format!("× {label}").into()
+                    } else {
+                        std::borrow::Cow::Borrowed(label)
+                    };
                     text.line(
                         canvas,
-                        list.label(row_index).expect("live list row"),
+                        &label,
                         RectPx {
                             left: contents.left,
                             right: contents.right,
                             ..row
                         },
                         clip,
-                        typography(if section { theme.accent } else { theme.text }),
+                        typography(if section {
+                            theme.accent
+                        } else if list.is_disabled_row(row_index) {
+                            theme.muted_text
+                        } else {
+                            theme.text
+                        }),
                     );
-                    if focused && list.is_multiple() && list.selected == Some(row_index) {
+                    if focused && (chips || list.is_multiple()) && list.selected == Some(row_index)
+                    {
                         pixel::focus(canvas, row, clip, scale, theme.text);
                     }
                 }
@@ -432,6 +504,7 @@ impl Widgets {
                             tone(color(118, 51, 50), if down { -24 } else { 0 })
                         }
                         _ if down => theme.pressed,
+                        _ if self.picker_range_day(item.node) => tone(theme.accent, -83),
                         ControlKind::Segment { selected: true, .. } => tone(theme.accent, -113),
                         ControlKind::Tab { selected: true, .. } => tone(theme.surface, -6),
                         ControlKind::Tab {
@@ -575,15 +648,19 @@ impl Widgets {
                         } else {
                             theme.track
                         };
-                        area.bottom = slider(
-                            canvas,
-                            axis,
-                            clip,
-                            value,
-                            grid,
-                            [face, theme.track, accent],
-                            down,
-                        );
+                        area.bottom = if let Some(track) = self.picker_color_track(item.node) {
+                            pixel::color_slider(canvas, axis, clip, value, grid, face, track)
+                        } else {
+                            slider(
+                                canvas,
+                                axis,
+                                clip,
+                                value,
+                                grid,
+                                [face, theme.track, accent],
+                                down,
+                            )
+                        };
                     }
                     ControlKind::Segment { selected, .. } | ControlKind::Tab { selected, .. } => {
                         if selected {
@@ -628,8 +705,17 @@ impl Widgets {
                         }
                         if spec.kind == ControlKind::Link {
                             area.right = pixel::link_arrow(canvas, area, clip, grid, ink);
-                        } else if self.dropdowns.contains_key(&id) {
+                        } else if self.dropdowns.contains_key(&id)
+                            || self.picker_aliases.contains_key(&item.node)
+                        {
                             area.right = pixel::menu_chevron(canvas, area, clip, grid, ink);
+                        }
+                        if let Some(color) = self
+                            .picker_popup_swatch(item.node)
+                            .or_else(|| self.picker_palette_swatch(item.node))
+                        {
+                            area.left =
+                                pixel::swatch(canvas, area, clip, grid, theme.surface, color);
                         }
                     }
                 }

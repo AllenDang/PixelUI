@@ -113,7 +113,7 @@ pub fn mount(
         widgets,
         root,
         if compact {
-            "Drag pan · Wheel zoom"
+            "Click to pick color"
         } else {
             "DRAG: PAN   WHEEL: ZOOM"
         },

@@ -3,6 +3,8 @@ use crate::text::{Edit, TextOptions};
 
 const HINT: &str = "#RRGGBB or #RRGGBBAA";
 const INVALID: &str = "Invalid hex: 6 or 8 digits";
+const RGBA_HINT: &str = "R, G, B, A (0–255)";
+const RGBA_INVALID: &str = "Enter 4 bytes (0–255)";
 
 fn parse(text: &str) -> Option<Rgba> {
     let digits = text.trim().strip_prefix('#')?;
@@ -28,11 +30,31 @@ fn format(color: Rgba) -> String {
     format!("#{red:02X}{green:02X}{blue:02X}{alpha:02X}")
 }
 
+fn parse_rgba(text: &str) -> Option<Rgba> {
+    let mut parts = text.split(',');
+    let mut byte = || {
+        let digits = parts.next()?.trim();
+        if !(1..=3).contains(&digits.len()) || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        digits.parse::<u8>().ok()
+    };
+    let color = Rgba {
+        red: byte()?,
+        green: byte()?,
+        blue: byte()?,
+        alpha: byte()?,
+    };
+    parts.next().is_none().then_some(color)
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Hex {
     pub(super) field: NodeId,
     hint: NodeId,
     apply: ControlId,
+    format_button: Option<NodeId>,
+    rgba: bool,
 }
 
 impl Hex {
@@ -43,7 +65,18 @@ impl Hex {
     }
 
     pub(super) fn read(self, widgets: &Widgets) -> Option<Rgba> {
-        parse(widgets.text_editor(self.field)?.text())
+        let text = widgets.text_editor(self.field)?.text();
+        if self.rgba {
+            parse_rgba(text)
+        } else {
+            parse(text)
+        }
+    }
+
+    pub(super) fn toggle(&mut self) {
+        if self.format_button.is_some() {
+            self.rgba = !self.rgba;
+        }
     }
 
     pub(super) fn reset(
@@ -52,7 +85,32 @@ impl Hex {
         widgets: &mut Widgets,
         color: Rgba,
     ) -> Result<(), WidgetError> {
-        let text = format(color);
+        let text = if self.rgba {
+            let Rgba {
+                red,
+                green,
+                blue,
+                alpha,
+            } = color;
+            format!("{red}, {green}, {blue}, {alpha}")
+        } else {
+            format(color)
+        };
+        if let Some(button) = self.format_button {
+            let (name, switch) = if self.rgba {
+                ("RGBA", "RGBA ↔")
+            } else {
+                ("Hex", "Hex ↔")
+            };
+            widgets.set_label(scene, button, switch.into())?;
+            #[cfg(feature = "accessibility")]
+            {
+                widgets.set_accessible_name(scene, button, format!("Color format: {name}"))?;
+                widgets.set_accessible_name(scene, self.field, name.into())?;
+            }
+            #[cfg(not(feature = "accessibility"))]
+            let _ = name;
+        }
         if widgets
             .text_editor(self.field)
             .is_some_and(|editor| editor.text() != text)
@@ -68,11 +126,13 @@ impl Hex {
         widgets: &mut Widgets,
         valid: bool,
     ) -> Result<(), WidgetError> {
-        widgets.set_label(
-            scene,
-            self.hint,
-            (if valid { HINT } else { INVALID }).into(),
-        )?;
+        let hint = match (self.rgba, valid) {
+            (false, true) => HINT,
+            (false, false) => INVALID,
+            (true, true) => RGBA_HINT,
+            (true, false) => RGBA_INVALID,
+        };
+        widgets.set_label(scene, self.hint, hint.into())?;
         widgets.perform(scene, self.apply, ControlAction::SetEnabled(valid))?;
         Ok(())
     }
@@ -82,6 +142,7 @@ pub(super) struct Entry {
     pub(super) fields: [LayoutNode<'static>; 2],
     field: NodeId,
     hint: NodeId,
+    format_button: Option<NodeId>,
 }
 
 impl Entry {
@@ -99,6 +160,25 @@ impl Entry {
 impl Builder<'_> {
     pub(super) fn hex_entry(&mut self, value: Rgba) -> Result<Entry, WidgetError> {
         let (label, caption) = self.label("Hex", 38, 27)?;
+        self.widgets
+            .set_text_role(self.scene, label, TextRole::Hint)?;
+        let entry = self.color_entry(value, caption, None)?;
+        self.widgets
+            .label_field(self.scene, entry.field, Some(label))?;
+        Ok(entry)
+    }
+
+    pub(super) fn popup_color_entry(&mut self, value: Rgba) -> Result<Entry, WidgetError> {
+        let (mode, button) = self.control(Part::ColorFormat, "Hex ↔", button(), 64, 27)?;
+        self.color_entry(value, button, Some(mode.node))
+    }
+
+    fn color_entry(
+        &mut self,
+        value: Rgba,
+        caption: LayoutNode<'static>,
+        format_button: Option<NodeId>,
+    ) -> Result<Entry, WidgetError> {
         let editor = TextField::new(
             TextOptions {
                 max_document_bytes: 64,
@@ -107,8 +187,8 @@ impl Builder<'_> {
             format(value),
         )
         .map_err(WidgetError::Text)?;
-        let (field, leaf) = self.leaf(Widget::TextField(Box::new(editor)), 240, 27)?;
-        self.widgets.label_field(self.scene, field, Some(label))?;
+        // The strip grows this slot; a large preference would shrink the caption in narrow panes.
+        let (field, leaf) = self.leaf(Widget::TextField(Box::new(editor)), 100, 27)?;
         let (hint, _) = self.label(HINT, 280, 17)?;
         self.widgets
             .set_text_role(self.scene, hint, TextRole::Hint)?;
@@ -116,6 +196,7 @@ impl Builder<'_> {
             fields: [caption, leaf],
             field,
             hint,
+            format_button,
         })
     }
 
@@ -134,6 +215,8 @@ impl Builder<'_> {
             field: entry.field,
             hint: entry.hint,
             apply: apply.id,
+            format_button: entry.format_button,
+            rgba: false,
         })
     }
 }
@@ -153,10 +236,9 @@ impl Widgets {
             Ok(None)
         };
         self.pickers.insert(node, picker);
-        result
-            .ok()
-            .flatten()
-            .map(|change| WidgetMessage::PickerChanged { node, change })
+        let change = result.ok().flatten()?;
+        self.sync_picker_popup_label(scene, node).ok()?;
+        Some(self.rekey_picker_message(node, WidgetMessage::PickerChanged { node, change }))
     }
 
     fn preview_hex(
@@ -173,6 +255,11 @@ impl Widgets {
             return Ok(None);
         };
         let change = color.edit(ColorEdit::Pick(value));
+        if let Some(gradient) = &mut color.gradient {
+            gradient.preview(value);
+            color.sync_visual(scene, self)?;
+            return Ok(None);
+        }
         // Keep the user's spelling and caret until they apply, cancel, or use another control.
         color.sync_visual(scene, self)?;
         Ok(Some(PickerChange::Color(change)))
@@ -182,6 +269,31 @@ impl Widgets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepts_four_unsigned_byte_components_only() {
+        assert_eq!(
+            parse_rgba(" 0, 128, 255, 001 "),
+            Some(Rgba {
+                red: 0,
+                green: 128,
+                blue: 255,
+                alpha: 1
+            })
+        );
+        for invalid in [
+            "0, 128, 256, 1",
+            "-1,128,0,1",
+            "+1,0,0,0",
+            "1,2,3",
+            "1 2 3 4",
+            "1,2,3,4,",
+            "1,2,3,",
+            "1,2,3,１",
+        ] {
+            assert_eq!(parse_rgba(invalid), None, "{invalid}");
+        }
+    }
 
     #[test]
     fn accepts_only_six_or_eight_ascii_hex_digits_after_hash() {

@@ -24,6 +24,7 @@ pub(crate) fn choose(request: FileDialog, parent: &CStr) -> FileChoice {
             title,
             suggested_name,
         } => (title, Some(suggested_name)),
+        FileDialog::Options { .. } => return FileChoice::NoSelection,
     };
     let (Ok(title), Ok(name)) = (CString::new(title), name.map(CString::new).transpose()) else {
         return FileChoice::NoSelection;

@@ -1,12 +1,14 @@
 use super::panel_support::PanelNode;
 use pixelui::controls::{ControlChange, ControlId, ControlKind, ControlSpec};
 use pixelui::desktop::{DesktopEvent, WidgetWindow, run_desktop_windows};
+use pixelui::input::Shortcut;
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
 use pixelui::text::{Edit, TextError};
 use pixelui::widgets::{
-    List, ListSelectionMode, Progress, RowKey, SelectOption, SelectSpec, TextField, TextRole,
-    Theme, Widget, WidgetError, WidgetMessage, Widgets,
+    ComboMode, ComboSpec, ComboValue, List, ListRow, ListRowKind, ListSelectionMode,
+    PaletteCommand, Progress, RowKey, SelectListSpec, SelectOption, TextField, TextRole, Theme,
+    Widget, WidgetError, WidgetMessage, Widgets,
 };
 
 const RECENT: [&str; 3] = ["PixelUI", "Calendar", "中文"];
@@ -56,7 +58,84 @@ pub fn mount(
         right: 0,
         bottom: 0,
     };
+    let compact = root.is_some();
     let clear = ControlId(4001);
+    let reset = ControlId(4003);
+    let palette = if compact {
+        let opener = if cfg!(target_os = "macos") {
+            "⌘K"
+        } else {
+            "Ctrl+K"
+        };
+        let picker = widgets.mount_command_palette(
+            scene,
+            root,
+            opener.into(),
+            Shortcut::new('K', false).unwrap(),
+            vec![
+                PaletteCommand {
+                    id: clear,
+                    title: "Clear search".into(),
+                    keywords: "erase query blank".into(),
+                    shortcut: None,
+                    enabled: true,
+                },
+                PaletteCommand {
+                    id: reset,
+                    title: "Reset submissions".into(),
+                    keywords: "counter zero progress".into(),
+                    shortcut: None,
+                    enabled: true,
+                },
+                PaletteCommand {
+                    id: ControlId(4004),
+                    title: "Publish search".into(),
+                    keywords: "share query".into(),
+                    shortcut: Shortcut::new('P', true),
+                    enabled: false,
+                },
+            ],
+        )?;
+        #[cfg(feature = "accessibility")]
+        widgets.set_accessible_name(scene, picker.node, "Command palette".into())?;
+        widgets.set_text_role(scene, picker.node, TextRole::Hint)?;
+        Some(picker)
+    } else {
+        None
+    };
+    let intro = if compact {
+        let node = scene.panel_node(
+            root,
+            bounds,
+            [true, false, false],
+            Rgba {
+                red: 0,
+                green: 0,
+                blue: 0,
+                alpha: 0,
+            },
+        )?;
+        widgets.bind(
+            scene,
+            node,
+            Widget::Label {
+                text: "Searchable picks".into(),
+            },
+        )?;
+        widgets.set_text_role(scene, node, TextRole::Hint)?;
+        Some((
+            LayoutNode::Leaf {
+                node,
+                preferred: LogicalSize {
+                    width: 284,
+                    height: 18,
+                },
+            },
+            searchable_pickers(scene, widgets, root)?,
+        ))
+    } else {
+        None
+    };
     let search_link = ControlId(4002);
     let mut rows = Vec::new();
     for (widget, interactive) in [
@@ -172,7 +251,7 @@ pub fn mount(
             preferred: LogicalSize {
                 width: 284,
                 height: if root.is_some() {
-                    [20, 32, 66, 27, 27, 20, 32, 26][index]
+                    [20, 32, 44, 27, 27, 20, 32, 26][index]
                 } else if index == 2 {
                     66
                 } else {
@@ -181,50 +260,158 @@ pub fn mount(
             },
         })
         .collect::<Vec<_>>();
-    let brushes = ["Soft pencil", "Ink pen", "墨笔", "Pixel pen"]
-        .into_iter()
-        .map(str::to_owned)
-        .chain((1..=80).map(|i| format!("Brush {i:02}")))
-        .enumerate()
-        .map(|(i, label)| SelectOption {
-            key: RowKey(i as u64),
-            label,
+    let combo = if compact {
+        let engines = widgets.mount_combo_box(
+            scene,
+            root,
+            ComboSpec {
+                label: "Render engine".into(),
+                mode: ComboMode::Strict,
+                options: vec![engine(0, "Automatic")],
+                value: Some(ComboValue::Choice(RowKey(0))),
+            },
+        )?;
+        let tags = widgets.mount_combo_box(
+            scene,
+            root,
+            ComboSpec {
+                label: "Custom tag".into(),
+                mode: ComboMode::FreeText,
+                options: RECENT
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, value)| engine(i as u64, value))
+                    .collect(),
+                value: Some(ComboValue::Text("Draft".into())),
+            },
+        )?;
+        Some([engines, tags])
+    } else {
+        None
+    };
+    let combo_fields = combo.map(|fields| {
+        fields.map(|mut picker| {
+            picker.preferred.width = 139;
+            picker.layout()
         })
-        .collect();
-    let mut preset = widgets.mount_select(
-        scene,
-        root,
-        SelectSpec {
-            label: "Brush preset".into(),
-            options: brushes,
-            selected: vec![RowKey(0)],
-            mode: ListSelectionMode::Single,
-        },
-    )?;
-    let mut tags = widgets.mount_select(
-        scene,
-        root,
-        SelectSpec {
-            label: "Asset tags".into(),
-            selected: Vec::new(),
-            mode: ListSelectionMode::Multiple,
-            options: ["Ink", "Reference", "Sky", "Texture"]
-                .into_iter()
-                .enumerate()
-                .map(|(i, label)| SelectOption {
-                    key: RowKey(i as u64),
-                    label: label.into(),
-                })
-                .collect(),
-        },
-    )?;
-    preset.preferred.width = 140;
-    tags.preferred.width = 140;
-    let pickers = [preset.layout(), tags.layout()];
-    children.push(LayoutNode::Row {
+    });
+    let combo_caption = if compact {
+        let node = scene.panel_node(
+            root,
+            bounds,
+            [true, false, false],
+            Rgba {
+                red: 0,
+                green: 0,
+                blue: 0,
+                alpha: 0,
+            },
+        )?;
+        widgets.bind_managed(
+            scene,
+            node,
+            Widget::Label {
+                text: "Engine (strict) · Custom tag (free text)".into(),
+            },
+        )?;
+        widgets.set_text_role(scene, node, TextRole::Hint)?;
+        Some(LayoutNode::Leaf {
+            node,
+            preferred: LogicalSize {
+                width: 280,
+                height: 18,
+            },
+        })
+    } else {
+        None
+    };
+    let (heading, pickers) = match intro {
+        Some((heading, pickers)) => (Some(heading), pickers),
+        None => (None, searchable_pickers(scene, widgets, root)?),
+    };
+    let command_header = heading.zip(palette).map(|(heading, picker)| {
+        let mut picker = picker;
+        picker.preferred = LogicalSize {
+            width: 90,
+            height: 21,
+        };
+        let LayoutNode::Leaf { node, .. } = heading else {
+            unreachable!()
+        };
+        [
+            LayoutNode::Leaf {
+                node,
+                preferred: LogicalSize {
+                    width: 192,
+                    height: 18,
+                },
+            },
+            picker.layout(),
+        ]
+    });
+    let picker_row = LayoutNode::Row {
         children: &pickers,
         gap: 2,
-    });
+    };
+    if let Some(header) = &command_header {
+        children.splice(
+            ..0,
+            [
+                LayoutNode::Strip {
+                    axis: pixelui::layout::StripAxis::Horizontal,
+                    children: header,
+                    gap: 2,
+                    stretch_child: 0,
+                },
+                picker_row,
+            ],
+        );
+        if let (Some(caption), Some(fields)) = (combo_caption, &combo_fields) {
+            children.splice(
+                8..8, // Preserve the search and password positions in short windows.
+                [
+                    caption,
+                    LayoutNode::Row {
+                        children: fields,
+                        gap: 2,
+                    },
+                ],
+            );
+        }
+        let symbols = [
+            ("👩‍💻", "Technologist", "People", "developer coder laptop"),
+            ("❤️", "Red heart", "Emoji", "love favorite"),
+            ("🇨🇦", "Flag of Canada", "Flags", "maple country"),
+            ("↗", "Up-right arrow", "Arrows", "outbound diagonal"),
+            ("→", "Right arrow", "Arrows", "next forward"),
+            ("✓", "Check mark", "Marks", "done approved"),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(
+            |(index, (glyph, name, category, keywords))| pixelui::widgets::SymbolItem {
+                key: RowKey(index as u64),
+                glyph: glyph.into(),
+                name: name.into(),
+                category: category.into(),
+                keywords: keywords.into(),
+            },
+        )
+        .collect();
+        let symbols = widgets.mount_symbol_picker(
+            scene,
+            root,
+            "Insert symbol into search",
+            query,
+            symbols,
+        )?;
+        children.insert(10, symbols.layout());
+        widgets.bind_shortcut(clear, Shortcut::new('L', false).unwrap())?;
+        let recorder = widgets.mount_shortcut_recorder(scene, root, "Clear query", clear)?;
+        children.insert(11, recorder.layout());
+    } else {
+        children.push(picker_row);
+    }
     let layout = MeasuredLayout::measure(&LayoutNode::Column {
         children: &children,
         gap: 2,
@@ -234,6 +421,41 @@ pub fn mount(
         layout,
         Box::new(move |event, scene, widgets, _services| {
             match event {
+                DesktopEvent::Widget(WidgetMessage::ComboQuery { node, revision })
+                    if combo.is_some_and(|[engine, _]| node == engine.node) =>
+                {
+                    // Substitute a worker response carrying the same node/revision for this in-memory catalog.
+                    let query = widgets
+                        .text_editor(node)
+                        .map_or("", |editor| editor.text())
+                        .trim()
+                        .to_lowercase();
+                    let matches = ["Automatic", "Raster", "Software", "Vector"]
+                        .into_iter()
+                        .enumerate()
+                        .filter(|(_, label)| label.to_lowercase().contains(&query))
+                        .map(|(i, label)| engine(i as u64, label))
+                        .collect();
+                    widgets.replace_combo_options(scene, node, revision, matches)?;
+                }
+                DesktopEvent::Widget(WidgetMessage::CommandInvoked { node, id })
+                    if palette.is_some_and(|palette| palette.node == node) =>
+                {
+                    if id == clear {
+                        replace_query(scene, widgets, query, suggestions, "")?;
+                    }
+                    if id == reset {
+                        count = 0;
+                        widgets.set_progress(
+                            scene,
+                            submissions,
+                            Progress {
+                                completed: 0,
+                                total: 10,
+                            },
+                        )?;
+                    }
+                }
                 DesktopEvent::Widget(WidgetMessage::TextChanged { node, .. }) if node == query => {
                     let nonempty = widgets
                         .text_editor(query)
@@ -279,6 +501,69 @@ pub fn mount(
             Ok(())
         }),
     ))
+}
+
+fn engine(key: u64, label: &str) -> SelectOption {
+    SelectOption {
+        key: RowKey(key),
+        label: label.into(),
+    }
+}
+
+fn searchable_pickers(
+    scene: &mut Scene,
+    widgets: &mut Widgets,
+    root: Option<NodeId>,
+) -> Result<[LayoutNode<'static>; 2], WidgetError> {
+    let mut brushes = vec![ListRow::section(RowKey(1000), "Drawing tools")];
+    brushes.extend(
+        ["Soft pencil", "Ink pen", "墨笔", "Pixel pen"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, label)| ListRow::item(RowKey(i as u64), label)),
+    );
+    brushes.push(ListRow {
+        key: RowKey(1001),
+        label: "Watercolor (not installed)".into(),
+        kind: ListRowKind::Disabled,
+    });
+    brushes.push(ListRow::section(RowKey(1002), "Brush library"));
+    brushes.extend((1..=80).map(|i| ListRow::item(RowKey(i + 10), format!("Brush {i:02}"))));
+    let mut preset = widgets.mount_select_list(
+        scene,
+        root,
+        SelectListSpec {
+            label: "Brush preset".into(),
+            rows: brushes,
+            selected: Vec::new(),
+            mode: ListSelectionMode::Single,
+            searchable: true,
+        },
+    )?;
+    let mut tags = widgets.mount_select_list(
+        scene,
+        root,
+        SelectListSpec {
+            label: "Asset tags".into(),
+            selected: Vec::new(),
+            mode: ListSelectionMode::Multiple,
+            searchable: true,
+            rows: vec![
+                ListRow::section(RowKey(10), "Materials"),
+                ListRow::item(RowKey(0), "Ink"),
+                ListRow::item(RowKey(3), "Texture"),
+                ListRow::section(RowKey(11), "Subject"),
+                ListRow::item(RowKey(1), "Reference"),
+                ListRow::item(RowKey(2), "Sky"),
+            ],
+        },
+    )?;
+    preset.preferred.width = 140;
+    tags.preferred.width = 140;
+    for node in [preset.node, tags.node] {
+        widgets.set_text_role(scene, node, TextRole::Hint)?;
+    }
+    Ok([preset.layout(), tags.layout()])
 }
 
 fn replace_query(

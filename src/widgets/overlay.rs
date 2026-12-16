@@ -33,6 +33,8 @@ pub enum DialogOutcome {
 pub(super) struct OverlayLayout {
     pub(super) placement: OverlayPlacement,
     pub(super) layout: MeasuredLayout,
+    pub(super) preferred: LogicalSize,
+    padding: u32,
 }
 
 impl Widgets {
@@ -44,6 +46,21 @@ impl Widgets {
         root: NodeId,
         placement: OverlayPlacement,
         layout: MeasuredLayout,
+    ) -> Result<(), WidgetError> {
+        let preferred = layout.preferred();
+        self.layout_overlay_sized(scene, root, placement, layout, preferred, 0)
+    }
+
+    // A resizable popup can have a larger opening size than its content
+    // minimum, keeping fixed controls intact while its viewport shrinks.
+    pub(super) fn layout_overlay_sized(
+        &mut self,
+        scene: &Scene,
+        root: NodeId,
+        placement: OverlayPlacement,
+        layout: MeasuredLayout,
+        preferred: LogicalSize,
+        padding: u32,
     ) -> Result<(), WidgetError> {
         let bad = || WidgetError::InvalidOverlayLayout { node: root };
         let kind = match self.by_node.get(&root) {
@@ -86,8 +103,15 @@ impl Widgets {
         {
             return Err(bad());
         }
-        self.overlay_layouts
-            .insert(root, OverlayLayout { placement, layout });
+        self.overlay_layouts.insert(
+            root,
+            OverlayLayout {
+                placement,
+                layout,
+                preferred,
+                padding,
+            },
+        );
         self.layout_bindings_dirty = true;
         Ok(())
     }
@@ -137,6 +161,13 @@ impl Widgets {
         if let Some(&(node, part)) = self.select_parts.get(&event.node) {
             return self.select_control(scene, node, part, event.change);
         }
+        let editor = self.picker_aliases.get(&event.node).copied();
+        if let Some(editor) = editor
+            && self.picker_popover(editor).is_some()
+        {
+            self.picker_trigger_event(scene, event.node, event.change)?;
+            return Ok(None);
+        }
         if event.change == crate::controls::ControlChange::Activated
             && let Some(source) = self.control_node(event.control)
             && let Some(&(node, outcome)) = self.dialog_buttons.get(&source)
@@ -175,7 +206,7 @@ impl Widgets {
             return Ok(true);
         };
         let viewport = scene.widget_viewport();
-        let preferred = spec.layout.preferred();
+        let preferred = spec.preferred;
         let width = physical(preferred.width, scale);
         let height = physical(preferred.height, scale);
         let (x, y, w, h) = match spec.placement {
@@ -249,7 +280,7 @@ impl Widgets {
                 (x, y, w, h)
             }
         };
-        let physical = RectPx {
+        let shell = RectPx {
             left: pixel::edge(x),
             top: pixel::edge(y),
             right: pixel::edge(x + w),
@@ -257,27 +288,34 @@ impl Widgets {
         };
         let invalid = || WidgetError::InvalidOverlayLayout { node: root };
         let logical = |extent: i64| ((extent as f64 / scale).floor() as u32).max(1);
+        let padding = if spec.padding == 0 {
+            0
+        } else {
+            physical(spec.padding, scale)
+                .min((w - 1) / 2)
+                .min((h - 1) / 2)
+        };
         let layout_scale = Scale::new(scale).map_err(|_| invalid())?;
         let mut leaves = spec
             .layout
             .arrange(
                 LogicalSize {
-                    width: logical(w),
-                    height: logical(h),
+                    width: logical(w - 2 * padding),
+                    height: logical(h - 2 * padding),
                 },
                 layout_scale,
             )
             .map_err(|_| invalid())?;
         leaves.retain(|leaf| scene.contains_node(leaf.node));
         let translate = |r: RectPx| RectPx {
-            left: pixel::edge(x + i64::from(r.left)),
-            right: pixel::edge(x + i64::from(r.right)),
-            top: pixel::edge(y + i64::from(r.top)),
-            bottom: pixel::edge(y + i64::from(r.bottom)),
+            left: pixel::edge(x + padding + i64::from(r.left)),
+            right: pixel::edge(x + padding + i64::from(r.right)),
+            top: pixel::edge(y + padding + i64::from(r.top)),
+            bottom: pixel::edge(y + padding + i64::from(r.bottom)),
         };
         scene.apply_arrangement(
             viewport,
-            std::iter::once((root, physical)).chain(
+            std::iter::once((root, shell)).chain(
                 leaves
                     .iter()
                     .map(|leaf| (leaf.node, translate(leaf.bounds))),
@@ -324,9 +362,12 @@ impl Widgets {
         scale: f64,
     ) -> Result<(), WidgetError> {
         self.dropdown_scale = scale;
+        self.retire_picker_popups(scene)?;
         #[cfg(feature = "text-widgets")]
         self.retire_selects(scene)?;
         self.reflow_scope(scene, None, scale)?;
+        #[cfg(feature = "text-widgets")]
+        self.reflow_combos(scene, scale)?;
         let mut index = 0;
         while let Some(parent) = self.menu_parents.get(index) {
             let root = parent.root;
@@ -344,6 +385,7 @@ impl Widgets {
         }
         if let Some(root) = scene.modal_root()
             && !self.reflow_scope(scene, Some(root), scale)?
+            && self.dismiss_picker_popup(scene, root, false)?.is_none()
         {
             self.close_overlay(scene, root)?;
         }

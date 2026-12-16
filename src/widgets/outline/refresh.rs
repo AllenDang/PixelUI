@@ -10,15 +10,24 @@ impl OutlineModel {
     /// supplied state. Removed selection clears; surviving selection hidden
     /// by reparenting moves to its nearest visible ancestor in the new tree.
     pub fn replace_items(&mut self, items: Vec<OutlineItem>) -> Result<bool, OutlineError> {
+        self.replace_projection(items, true)
+    }
+
+    pub(in crate::widgets) fn replace_projection(
+        &mut self,
+        items: Vec<OutlineItem>,
+        preserve_expansion: bool,
+    ) -> Result<bool, OutlineError> {
         if self.items == items {
             return Ok(false);
         }
         let mut next = Self::new(items)?;
         let mut visibility_changed = false;
         for (slot, item) in next.items.iter_mut().enumerate() {
-            if let Some(old) = self
-                .source_index(item.key)
-                .filter(|&slot| self.forest.has_children(slot))
+            if preserve_expansion
+                && let Some(old) = self
+                    .source_index(item.key)
+                    .filter(|&slot| self.forest.has_children(slot))
                 && next.forest.has_children(slot)
             {
                 let expanded = self.items[old].expanded;

@@ -23,6 +23,8 @@ s1-ime = ["dep:cosmic-text", "text-edit"]
 widgets = ["dep:cosmic-text"]
 text-edit = ["dep:unicode-segmentation"]
 text-widgets = ["widgets", "text-edit"]
+time-zones = ["text-widgets", "dep:jiff", "dep:jiff-tzdb"]
+screen-color = ["desktop-services", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:block2", "objc2-app-kit/NSColor", "objc2-app-kit/NSColorSpace", "objc2-app-kit/NSColorSampler", "objc2-app-kit/block2"]
 appkit-client = ["text-edit", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
 desktop-services = ["widgets", "text-edit", "dep:arboard", "dep:raw-window-handle", "dep:rfd", "dep:rustix", "dep:smithay-client-toolkit", "dep:wayland-client"]
 accessibility = ["widgets", "dep:accesskit", "dep:accesskit_winit"]
@@ -45,6 +47,8 @@ accesskit = { version = "0.25.2", optional = true }
 accesskit_winit = { version = "0.34.3", optional = true, default-features = false, features = ["rwh_06"] }
 pixelui-font-zh-hans = { version = "0.1.0", path = "crates/pixelui-font-zh-hans", optional = true }
 unicode-script = { version = "0.5.9", optional = true }
+jiff = { version = "0.2.39", optional = true, default-features = false, features = ["alloc"] }
+jiff-tzdb = { version = "=0.1.9", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 winit = { version = "0.30.13", default-features = false, features = ["x11", "wayland", "wayland-dlopen"] }

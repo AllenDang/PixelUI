@@ -1,4 +1,4 @@
-//! Inline pickers assembled from the retained controls and layout engine.
+//! Inline and anchored pickers assembled from retained controls and layout.
 
 use super::*;
 use crate::{
@@ -8,9 +8,41 @@ use crate::{
 };
 
 #[cfg(feature = "text-widgets")]
-mod hex;
+mod asset;
 #[cfg(feature = "text-widgets")]
+pub use asset::{AssetItem, AssetSpec, SymbolItem};
+mod color_popup;
+pub(super) use color_popup::ColorTrack;
+#[cfg(feature = "text-widgets")]
+mod civil_input;
+mod date_time;
+#[cfg(feature = "text-widgets")]
+pub use civil_input::CivilLimits;
+#[cfg(feature = "text-widgets")]
+mod font;
+#[cfg(feature = "text-widgets")]
+pub use font::FontValue;
+mod gradient;
+pub use gradient::{GradientStop, sample_gradient};
+#[cfg(feature = "text-widgets")]
+mod hex;
 mod hsv;
+#[cfg(feature = "text-widgets")]
+mod number;
+#[cfg(feature = "text-widgets")]
+pub use number::NumberInputSpec;
+mod popover;
+mod range_slider;
+pub use range_slider::RangeSliderSpec;
+mod shortcut;
+#[cfg(feature = "text-widgets")]
+pub(super) use shortcut::format_shortcut;
+mod span;
+pub use span::{CivilPeriod, DateSpan};
+#[cfg(feature = "text-widgets")]
+mod tree;
+#[cfg(feature = "text-widgets")]
+pub use tree::{TreePickerMode, TreePickerSpec};
 
 /// A picker to mount. Dates and times are civil values, not instants.
 /// Color palettes are optional and may contain up to 12 named RGBA entries.
@@ -21,6 +53,19 @@ pub enum PickerSpec<'a> {
         week_start: Weekday,
     },
     Time(CivilTime),
+    /// One anchored editor for a civil date and 24-hour time; Apply saves both.
+    DateTime {
+        date: CivilDate,
+        time: CivilTime,
+        week_start: Weekday,
+    },
+    DateRange {
+        value: DateSpan,
+        min: Option<CivilDate>,
+        max: Option<CivilDate>,
+        week_start: Weekday,
+    },
+    Period(CivilPeriod),
     Color {
         value: Rgba,
         palette: &'a [(&'a str, Rgba)],
@@ -43,6 +88,12 @@ pub enum PickerSpec<'a> {
 pub enum PickerValue {
     Date(CivilDate),
     Time(CivilTime),
+    DateTime {
+        date: CivilDate,
+        time: CivilTime,
+    },
+    DateRange(DateSpan),
+    Period(CivilPeriod),
     /// The committed color, not a preview.
     Color(Rgba),
 }
@@ -51,6 +102,9 @@ pub enum PickerValue {
 pub enum PickerChange {
     Date(CivilDate),
     Time(CivilTime),
+    DateTime { date: CivilDate, time: CivilTime },
+    DateRange(DateSpan),
+    Period(CivilPeriod),
     Color(ColorChange),
 }
 
@@ -76,14 +130,66 @@ pub(super) enum Part {
     Day(usize),
     Hour,
     Minute,
+    HourList,
+    MinuteList,
     Channel(ColorChannel),
     Palette(Rgba),
     #[cfg(feature = "text-widgets")]
     Hex,
     #[cfg(feature = "text-widgets")]
+    ColorFormat,
     Hsv(hsv::Axis),
-    #[cfg(feature = "text-widgets")]
     HsvPlane,
+    #[cfg(feature = "text-widgets")]
+    FontQuery,
+    #[cfg(feature = "text-widgets")]
+    FontFamily,
+    #[cfg(feature = "text-widgets")]
+    FontFace,
+    #[cfg(feature = "text-widgets")]
+    FontMono,
+    #[cfg(feature = "text-widgets")]
+    FontSize,
+    #[cfg(feature = "text-widgets")]
+    FontPreview,
+    #[cfg(feature = "text-widgets")]
+    AssetType,
+    #[cfg(feature = "text-widgets")]
+    AssetView,
+    #[cfg(feature = "text-widgets")]
+    AssetQuery,
+    #[cfg(feature = "text-widgets")]
+    AssetList,
+    #[cfg(feature = "text-widgets")]
+    AssetGrid,
+    #[cfg(feature = "text-widgets")]
+    AssetPreview,
+    #[cfg(feature = "text-widgets")]
+    TreeQuery,
+    #[cfg(feature = "text-widgets")]
+    TreeResults,
+    #[cfg(feature = "text-widgets")]
+    TreeBack,
+    PeriodYear,
+    PeriodList,
+    #[cfg(feature = "text-widgets")]
+    RangeField,
+    #[cfg(feature = "text-widgets")]
+    NumberField,
+    #[cfg(feature = "text-widgets")]
+    NumberStep(bool),
+    SliderTrack,
+    SliderHandle(bool),
+    RecordShortcut,
+    ClearShortcut,
+    StopOffset,
+    StopBrowse(bool),
+    StopAdd,
+    StopRemove,
+    #[cfg(feature = "text-widgets")]
+    CivilField,
+    #[cfg(feature = "text-widgets")]
+    CivilJump,
     Apply,
     Cancel,
 }
@@ -104,6 +210,31 @@ struct Date {
     week_start: Weekday,
 }
 
+struct Calendar {
+    state: Date,
+    nav: [LayoutNode<'static>; 3],
+    cells: Vec<LayoutNode<'static>>,
+}
+
+fn calendar_rows<'a>(
+    nav: &'a [LayoutNode<'a>; 3],
+    cells: &'a [LayoutNode<'a>],
+) -> [LayoutNode<'a>; 2] {
+    [
+        LayoutNode::Strip {
+            axis: StripAxis::Horizontal,
+            children: nav,
+            gap: GAP,
+            stretch_child: 1,
+        },
+        LayoutNode::Grid {
+            children: cells,
+            columns: 7,
+            gap: 1,
+        },
+    ]
+}
+
 struct Time {
     hour: Control,
     minute: Control,
@@ -112,21 +243,18 @@ struct Time {
 
 struct Color {
     draft: ColorDraft,
-    preview: NodeId,
-    saved: NodeId,
+    swatches: Option<[NodeId; 2]>,
     channels: Vec<(Control, ColorChannel)>,
     #[cfg(feature = "text-widgets")]
     hex: Option<hex::Hex>,
-    #[cfg(feature = "text-widgets")]
     hsv: Option<hsv::Editor>,
+    gradient: Option<Box<gradient::Gradient>>,
 }
 
 impl Color {
     fn edit(&mut self, edit: ColorEdit) -> ColorChange {
-        #[cfg(feature = "text-widgets")]
         let before = self.draft.current();
         let change = self.draft.apply(edit);
-        #[cfg(feature = "text-widgets")]
         if let Some(hsv) = &mut self.hsv {
             hsv.refresh(edit, before, self.draft.current());
         }
@@ -134,18 +262,26 @@ impl Color {
     }
 
     fn sync_visual(&self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
-        widgets.set_swatch(scene, self.preview, self.draft.current())?;
-        widgets.set_swatch(scene, self.saved, self.draft.committed())?;
+        if let Some([preview, saved]) = self.swatches {
+            widgets.set_swatch(scene, preview, self.draft.current())?;
+            widgets.set_swatch(scene, saved, self.draft.committed())?;
+        }
         for &(control, channel) in &self.channels {
             widgets.perform(
                 scene,
                 control.id,
                 ControlAction::SetValue(i32::from(channel.value(self.draft.current()))),
             )?;
+            if self.swatches.is_none() && channel == ColorChannel::Alpha {
+                // Its paint depends on the RGB draft as well as on the slider value.
+                scene.invalidate_content(control.node);
+            }
         }
-        #[cfg(feature = "text-widgets")]
         if let Some(hsv) = &self.hsv {
             hsv.sync(scene, widgets)?;
+        }
+        if let Some(gradient) = &self.gradient {
+            gradient.sync(scene, widgets)?;
         }
         Ok(())
     }
@@ -154,13 +290,42 @@ impl Color {
 enum Model {
     Date(Date),
     Time(Time),
+    DateTime(date_time::DateTime),
+    Range(Box<span::DateRange>),
+    Period(span::Period),
     Color(Color),
+    #[cfg(feature = "text-widgets")]
+    Font(Box<font::Font>),
+    #[cfg(feature = "text-widgets")]
+    Asset(Box<asset::Asset>),
+    #[cfg(feature = "text-widgets")]
+    Tree(Box<tree::Tree>),
+    #[cfg(feature = "text-widgets")]
+    Number(Box<number::Number>),
+    RangeSlider(range_slider::RangeSlider),
+    Recorder(shortcut::Recorder),
+    #[cfg(feature = "text-widgets")]
+    Civil(Box<civil_input::Civil>),
+}
+
+impl Model {
+    fn calendar(&self) -> Option<&Date> {
+        match self {
+            Self::Date(date) => Some(date),
+            Self::DateTime(value) => Some(&value.calendar),
+            Self::Range(value) => Some(&value.calendar),
+            #[cfg(feature = "text-widgets")]
+            Self::Civil(value) => value.calendar.as_ref(),
+            _ => None,
+        }
+    }
 }
 
 pub(super) struct Mounted {
     model: Model,
     layout: MeasuredLayout,
     arrangement: Option<(RectPx, Scale)>,
+    popover: Option<popover::Popover>,
 }
 
 impl Mounted {
@@ -169,7 +334,9 @@ impl Mounted {
     }
 
     fn live(&self, scene: &Scene, node: NodeId) -> bool {
-        scene.contains_node(node) && self.leaves().all(|leaf| scene.contains_node(leaf))
+        scene.contains_node(node)
+            && self.popover.as_ref().is_none_or(|entry| entry.live(scene))
+            && self.leaves().all(|leaf| scene.contains_node(leaf))
     }
 
     fn sync(&self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
@@ -184,6 +351,21 @@ impl Mounted {
                 set(time.hour, i32::from(time.value.hour()))?;
                 set(time.minute, i32::from(time.value.minute()))
             }
+            Model::DateTime(value) => value.sync(scene, widgets),
+            Model::Range(value) => value.sync(scene, widgets, true),
+            Model::Period(value) => value.sync(scene, widgets),
+            Model::RangeSlider(value) => value.sync(scene, widgets),
+            Model::Recorder(value) => value.sync(scene, widgets),
+            #[cfg(feature = "text-widgets")]
+            Model::Civil(value) => value.sync(scene, widgets),
+            #[cfg(feature = "text-widgets")]
+            Model::Number(value) => value.sync(scene, widgets),
+            #[cfg(feature = "text-widgets")]
+            Model::Font(value) => value.sync(scene, widgets),
+            #[cfg(feature = "text-widgets")]
+            Model::Asset(value) => value.sync(scene, widgets),
+            #[cfg(feature = "text-widgets")]
+            Model::Tree(value) => value.sync(scene, widgets),
             Model::Color(color) => {
                 color.sync_visual(scene, widgets)?;
                 #[cfg(feature = "text-widgets")]
@@ -197,6 +379,26 @@ impl Mounted {
 }
 
 impl Date {
+    fn edit(&mut self, part: Part, change: ControlChange) -> Option<CivilDate> {
+        match (part, change) {
+            (Part::Month(delta), ControlChange::Activated) => {
+                if let Some(month) = self.shown.checked_add_months(delta) {
+                    self.shown = month;
+                }
+                None
+            }
+            (Part::Day(index), ControlChange::Selected { .. }) => {
+                let new = self.shown.cells(self.week_start)[index]?;
+                if self.value == new {
+                    return None;
+                }
+                self.value = new;
+                Some(new)
+            }
+            _ => None,
+        }
+    }
+
     fn sync(&self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
         widgets.set_label(
             scene,
@@ -279,7 +481,10 @@ impl Builder<'_> {
         width: u32,
         height: u32,
     ) -> Result<(NodeId, LayoutNode<'static>), WidgetError> {
-        let interactive = matches!(widget, Widget::Control { .. });
+        let interactive = matches!(
+            widget,
+            Widget::Control { .. } | Widget::List(_) | Widget::VirtualGrid(_) | Widget::Outline(_)
+        );
         #[cfg(feature = "text-widgets")]
         let interactive = interactive || matches!(widget, Widget::TextField(_));
         let node = self.scene.insert(NodeSpec {
@@ -352,10 +557,11 @@ impl Builder<'_> {
             model,
             layout: MeasuredLayout::measure(tree).map_err(|_| WidgetError::InvalidPicker)?,
             arrangement: None,
+            popover: None,
         })
     }
 
-    fn date(&mut self, value: CivilDate, week_start: Weekday) -> Result<Mounted, WidgetError> {
+    fn calendar(&mut self, value: CivilDate, week_start: Weekday) -> Result<Calendar, WidgetError> {
         let group = self.group()?;
         let (prev, left) = self.control(Part::Month(-1), "Prev", button(), 48, 24)?;
         let (next, right) = self.control(Part::Month(1), "Next", button(), 48, 24)?;
@@ -386,21 +592,8 @@ impl Builder<'_> {
             days.push(control);
             columns.push(leaf);
         }
-        let rows = [
-            LayoutNode::Strip {
-                axis: StripAxis::Horizontal,
-                children: &navigation,
-                gap: GAP,
-                stretch_child: 1,
-            },
-            LayoutNode::Grid {
-                children: &columns,
-                columns: 7,
-                gap: 1,
-            },
-        ];
-        self.measure(
-            Model::Date(Date {
+        Ok(Calendar {
+            state: Date {
                 header,
                 navigation: [prev, next],
                 days,
@@ -408,7 +601,17 @@ impl Builder<'_> {
                 shown: value.month(),
                 value,
                 week_start,
-            }),
+            },
+            nav: navigation,
+            cells: columns,
+        })
+    }
+
+    fn date(&mut self, value: CivilDate, week_start: Weekday) -> Result<Mounted, WidgetError> {
+        let Calendar { state, nav, cells } = self.calendar(value, week_start)?;
+        let rows = calendar_rows(&nav, &cells);
+        self.measure(
+            Model::Date(state),
             &LayoutNode::Strip {
                 axis: StripAxis::Vertical,
                 children: &rows,
@@ -462,9 +665,13 @@ impl Builder<'_> {
         &mut self,
         value: Rgba,
         palette: &[(&str, Rgba)],
+        footer: Option<[Control; 2]>,
         #[cfg(feature = "text-widgets")] with_hex: bool,
         #[cfg(feature = "text-widgets")] with_hsv: bool,
     ) -> Result<Mounted, WidgetError> {
+        if let Some([apply, _]) = footer {
+            return self.color_popup(value, palette, apply);
+        }
         let (preview, draft) = self.leaf(
             Widget::Swatch {
                 label: "Draft".into(),
@@ -490,7 +697,9 @@ impl Builder<'_> {
         let hex_entry = with_hex.then(|| self.hex_entry(value)).transpose()?;
         #[cfg(feature = "text-widgets")]
         if let Some(entry) = &hex_entry {
-            rows.push(LayoutNode::Row {
+            rows.push(LayoutNode::Strip {
+                axis: StripAxis::Horizontal,
+                stretch_child: 1,
                 children: &entry.fields,
                 gap: GAP,
             });
@@ -561,7 +770,7 @@ impl Builder<'_> {
             None => self.color_actions()?,
         };
         #[cfg(not(feature = "text-widgets"))]
-        let (_, decisions) = self.color_actions()?;
+        let (_apply, decisions) = self.color_actions()?;
         #[cfg(feature = "text-widgets")]
         let hex = hex_entry
             .as_ref()
@@ -579,13 +788,15 @@ impl Builder<'_> {
         self.measure(
             Model::Color(Color {
                 draft: ColorDraft::new(value),
-                preview,
-                saved,
+                swatches: Some([preview, saved]),
                 channels,
                 #[cfg(feature = "text-widgets")]
                 hex,
                 #[cfg(feature = "text-widgets")]
                 hsv,
+                #[cfg(not(feature = "text-widgets"))]
+                hsv: None,
+                gradient: None,
             }),
             &LayoutNode::Column {
                 children: &rows,
@@ -634,14 +845,14 @@ impl Widgets {
         }
     }
 
-    /// Mount a retained picker under `parent` and return a leaf for the caller's layout.
-    /// It owns its children and uses private command IDs. Remove or hide its root as a unit.
-    pub fn mount_picker(
-        &mut self,
-        scene: &mut Scene,
-        parent: Option<NodeId>,
-        spec: PickerSpec<'_>,
-    ) -> Result<Picker, WidgetError> {
+    fn check_picker_spec(spec: PickerSpec<'_>) -> Result<(), WidgetError> {
+        match spec {
+            PickerSpec::DateRange {
+                value, min, max, ..
+            } if !value.valid(min, max) => return Err(WidgetError::InvalidPicker),
+            PickerSpec::Period(value) if !value.valid() => return Err(WidgetError::InvalidPicker),
+            _ => {}
+        }
         let palette = match spec {
             PickerSpec::Color { palette, .. } => palette,
             #[cfg(feature = "text-widgets")]
@@ -656,6 +867,79 @@ impl Widgets {
         for (label, _) in palette {
             Self::check_label(label)?;
         }
+        Ok(())
+    }
+
+    /// Mount an inline date, time or color editor, or an anchored DateTime.
+    /// `DateTime` is always an anchored editor; use `mount_picker_popup` to name its trigger.
+    pub fn mount_picker(
+        &mut self,
+        scene: &mut Scene,
+        parent: Option<NodeId>,
+        spec: PickerSpec<'_>,
+    ) -> Result<Picker, WidgetError> {
+        let label = match spec {
+            PickerSpec::DateTime { .. } => Some("Date & time"),
+            PickerSpec::DateRange { .. } => Some("Date range"),
+            PickerSpec::Period(_) => Some("Period"),
+            _ => None,
+        };
+        if let Some(label) = label {
+            return self.mount_picker_popup(scene, parent, label, spec);
+        }
+        Self::check_picker_spec(spec)?;
+        self.mount_picker_editor(scene, parent, spec, None)
+    }
+
+    fn mount_picker_editor(
+        &mut self,
+        scene: &mut Scene,
+        parent: Option<NodeId>,
+        spec: PickerSpec<'_>,
+        footer: Option<[Control; 2]>,
+    ) -> Result<Picker, WidgetError> {
+        self.mount_picker_body(scene, parent, footer, |build| match spec {
+            PickerSpec::Date { value, week_start } => build.date(value, week_start),
+            PickerSpec::Time(value) => build.time(value),
+            PickerSpec::DateTime {
+                date,
+                time,
+                week_start,
+            } => build.date_time(date, time, week_start),
+            PickerSpec::DateRange {
+                value,
+                min,
+                max,
+                week_start,
+            } => build.date_range(value, min, max, week_start),
+            PickerSpec::Period(value) => build.period(value),
+            PickerSpec::Color { value, palette } => build.color(
+                value,
+                palette,
+                footer,
+                #[cfg(feature = "text-widgets")]
+                false,
+                #[cfg(feature = "text-widgets")]
+                false,
+            ),
+            #[cfg(feature = "text-widgets")]
+            PickerSpec::ColorWithHex { value, palette } => {
+                build.color(value, palette, footer, true, false)
+            }
+            #[cfg(feature = "text-widgets")]
+            PickerSpec::ColorStudio { value, palette } => {
+                build.color(value, palette, footer, true, true)
+            }
+        })
+    }
+
+    fn mount_picker_body(
+        &mut self,
+        scene: &mut Scene,
+        parent: Option<NodeId>,
+        footer: Option<[Control; 2]>,
+        build_body: impl FnOnce(&mut Builder<'_>) -> Result<Mounted, WidgetError>,
+    ) -> Result<Picker, WidgetError> {
         let node = scene.insert(NodeSpec {
             parent,
             bounds: EMPTY,
@@ -668,24 +952,11 @@ impl Widgets {
             widgets: self,
             scene,
             root: node,
-            parts: Vec::new(),
+            parts: footer.map_or_else(Vec::new, |[apply, cancel]| {
+                vec![(apply.node, Part::Apply), (cancel.node, Part::Cancel)]
+            }),
         };
-        let built = match spec {
-            PickerSpec::Date { value, week_start } => build.date(value, week_start),
-            PickerSpec::Time(value) => build.time(value),
-            PickerSpec::Color { value, palette } => build.color(
-                value,
-                palette,
-                #[cfg(feature = "text-widgets")]
-                false,
-                #[cfg(feature = "text-widgets")]
-                false,
-            ),
-            #[cfg(feature = "text-widgets")]
-            PickerSpec::ColorWithHex { value, palette } => build.color(value, palette, true, false),
-            #[cfg(feature = "text-widgets")]
-            PickerSpec::ColorStudio { value, palette } => build.color(value, palette, true, true),
-        };
+        let built = build_body(&mut build);
         let parts = build.parts;
         let picker = match built.and_then(|picker| {
             picker.sync(scene, self)?;
@@ -701,7 +972,7 @@ impl Widgets {
         for (child, part) in parts {
             self.picker_parts.insert(child, (node, part));
         }
-        if let Model::Date(date) = &picker.model {
+        if let Some(date) = picker.model.calendar() {
             self.picker_groups.insert(date.group, ());
         }
         self.pickers.insert(node, picker);
@@ -710,14 +981,33 @@ impl Widgets {
     }
 
     pub fn picker_value(&self, scene: &Scene, node: NodeId) -> Option<PickerValue> {
+        let node = self.picker_editor(node);
         let picker = self
             .pickers
             .get(&node)
             .filter(|picker| picker.live(scene, node))?;
         Some(match &picker.model {
             Model::Date(date) => PickerValue::Date(date.value),
-            Model::Time(time) => PickerValue::Time(time.value),
+            Model::Time(time) => PickerValue::Time(
+                picker
+                    .popover
+                    .as_ref()
+                    .and_then(|entry| entry.saved_time)
+                    .unwrap_or(time.value),
+            ),
+            Model::DateTime(value) => PickerValue::DateTime {
+                date: value.saved.0,
+                time: value.saved.1,
+            },
+            Model::Range(value) => PickerValue::DateRange(value.saved),
+            Model::Period(value) => PickerValue::Period(value.saved),
+            Model::Color(color) if color.gradient.is_some() => return None,
             Model::Color(color) => PickerValue::Color(color.draft.committed()),
+            Model::RangeSlider(_) | Model::Recorder(_) => return None,
+            #[cfg(feature = "text-widgets")]
+            Model::Civil(value) => value.saved,
+            #[cfg(feature = "text-widgets")]
+            Model::Font(_) | Model::Asset(_) | Model::Tree(_) | Model::Number(_) => return None,
         })
     }
 
@@ -729,6 +1019,7 @@ impl Widgets {
         node: NodeId,
         value: Rgba,
     ) -> Result<Option<ColorChange>, WidgetError> {
+        let node = self.picker_editor(node);
         let mut picker = self
             .pickers
             .remove(&node)
@@ -746,10 +1037,16 @@ impl Widgets {
             }
             let changed = color.draft.current() != value;
             let change = color.edit(ColorEdit::Pick(value));
+            if let Some(gradient) = &mut color.gradient {
+                gradient.preview(value);
+            }
             picker.sync(scene, self)?;
             Ok(changed.then_some(change))
         })();
         self.pickers.insert(node, picker);
+        if result.is_ok() {
+            self.sync_picker_popup_label(scene, node)?;
+        }
         result
     }
 
@@ -760,6 +1057,7 @@ impl Widgets {
         node: NodeId,
         value: PickerValue,
     ) -> Result<(), WidgetError> {
+        let node = self.picker_editor(node);
         let mut picker = self
             .pickers
             .remove(&node)
@@ -773,17 +1071,35 @@ impl Widgets {
                 }
                 (Model::Time(time), PickerValue::Time(value)) => {
                     time.value = value;
+                    if let Some(entry) = &mut picker.popover {
+                        entry.saved_time = Some(value);
+                    }
                     Ok(())
                 }
+                (Model::DateTime(value), PickerValue::DateTime { date, time }) => {
+                    value.reset(date, time);
+                    Ok(())
+                }
+                #[cfg(feature = "text-widgets")]
+                (Model::Range(range), PickerValue::DateRange(_)) if range.composing(self) => {
+                    Err(WidgetError::Text(crate::text::TextError::CompositionActive))
+                }
+                (Model::Range(range), PickerValue::DateRange(value)) => range.reset(value),
+                (Model::Period(period), PickerValue::Period(value)) => period.reset(value),
+                #[cfg(feature = "text-widgets")]
+                (Model::Civil(editor), _) if editor.composing(self) => {
+                    Err(WidgetError::Text(crate::text::TextError::CompositionActive))
+                }
+                #[cfg(feature = "text-widgets")]
+                (Model::Civil(editor), value) => editor.reset(value),
                 #[cfg(feature = "text-widgets")]
                 (Model::Color(color), PickerValue::Color(_))
                     if color.hex.is_some_and(|hex| hex.composing(self)) =>
                 {
                     Err(WidgetError::Text(crate::text::TextError::CompositionActive))
                 }
-                (Model::Color(color), PickerValue::Color(value)) => {
+                (Model::Color(color), PickerValue::Color(value)) if color.gradient.is_none() => {
                     color.draft = ColorDraft::new(value);
-                    #[cfg(feature = "text-widgets")]
                     if let Some(hsv) = &mut color.hsv {
                         hsv.reset(value);
                     }
@@ -796,10 +1112,48 @@ impl Widgets {
             Err(WidgetError::UnknownNode { node })
         };
         self.pickers.insert(node, picker);
+        if result.is_ok() {
+            self.sync_picker_popup_label(scene, node)?;
+        }
         result
     }
 
     pub(super) fn picker_event(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        part: Part,
+        change: ControlChange,
+    ) -> Result<Option<WidgetMessage>, WidgetError> {
+        if matches!(part, Part::RecordShortcut | Part::ClearShortcut) {
+            return if change == ControlChange::Activated {
+                self.recorder_button(scene, node, matches!(part, Part::RecordShortcut))
+            } else {
+                Ok(None)
+            };
+        }
+        if let Part::SliderHandle(upper) = part {
+            return if let ControlChange::Value(value) = change {
+                self.range_slider_handle(scene, node, upper, value)
+            } else {
+                Ok(None)
+            };
+        }
+        #[cfg(feature = "text-widgets")]
+        if let Part::NumberStep(up) = part {
+            return if change == ControlChange::Activated {
+                self.number_action(scene, node, if up { Key::Up } else { Key::Down })
+            } else {
+                Ok(None)
+            };
+        }
+        if self.picker_popover(node).is_some() {
+            return self.popup_editor_event(scene, node, part, change);
+        }
+        self.inline_picker_event(scene, node, part, change)
+    }
+
+    fn inline_picker_event(
         &mut self,
         scene: &mut Scene,
         node: NodeId,
@@ -821,19 +1175,12 @@ impl Widgets {
                 return Ok(None);
             }
             outcome = match (&mut picker.model, part, change) {
-                (Model::Date(date), Part::Month(delta), ControlChange::Activated) => {
-                    if let Some(month) = date.shown.checked_add_months(delta) {
-                        date.shown = month;
-                    }
-                    None
+                (Model::Date(date), part, change) => {
+                    date.edit(part, change).map(PickerChange::Date)
                 }
-                (Model::Date(date), Part::Day(index), ControlChange::Selected { .. }) => {
-                    date.shown.cells(date.week_start)[index]
-                        .filter(|&new| new != date.value)
-                        .map(|new| {
-                            date.value = new;
-                            PickerChange::Date(new)
-                        })
+                (Model::DateTime(value), part, change) => {
+                    value.calendar.edit(part, change);
+                    None
                 }
                 (
                     Model::Time(time),
@@ -849,7 +1196,6 @@ impl Widgets {
                         PickerChange::Time(value)
                     })
                 }
-                #[cfg(feature = "text-widgets")]
                 (Model::Color(color), part @ (Part::Hsv(_) | Part::HsvPlane), change) => {
                     let before = color.draft.current();
                     // This edit is already in HSV; don't round-trip from the quantized RGB.
@@ -859,6 +1205,13 @@ impl Widgets {
                         .and_then(|hsv| hsv.apply(scene, self, part, change, before.alpha))
                         .filter(|&value| value != before)
                         .map(|value| PickerChange::Color(color.draft.apply(ColorEdit::Pick(value))))
+                }
+                #[cfg(feature = "text-widgets")]
+                (Model::Color(color), Part::ColorFormat, ControlChange::Activated) => {
+                    if let Some(entry) = &mut color.hex {
+                        entry.toggle();
+                    }
+                    None
                 }
                 (Model::Color(color), part, change) => {
                     let edit = match (part, change) {
@@ -881,6 +1234,13 @@ impl Widgets {
                 }
                 _ => None,
             };
+            if let Some(PickerChange::Color(ColorChange::Preview(value))) = outcome
+                && let Model::Color(color) = &mut picker.model
+                && let Some(gradient) = &mut color.gradient
+            {
+                gradient.preview(value);
+                outcome = None;
+            }
             let sync = picker.sync(scene, self);
             self.pickers.insert(node, picker);
             sync?;
@@ -898,6 +1258,9 @@ impl Widgets {
         let Some(&(node, _)) = target.and_then(|target| self.picker_parts.get(&target)) else {
             return Ok(None);
         };
+        if self.picker_popover(node).is_some() {
+            return Ok(None);
+        }
         if self.pickers.get(&node).is_some_and(|p| match &p.model {
             Model::Color(color) => {
                 #[cfg(feature = "text-widgets")]
@@ -909,7 +1272,6 @@ impl Widgets {
                         return true;
                     }
                 }
-                #[cfg(feature = "text-widgets")]
                 if color.hsv.as_ref().is_some_and(hsv::Editor::dirty) {
                     return true;
                 }

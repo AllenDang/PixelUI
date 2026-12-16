@@ -60,10 +60,21 @@ impl Hsv {
     }
 }
 
+pub(super) fn hue_at(unit: f64) -> Rgba {
+    Hsv {
+        hue: unit * 359.,
+        saturation: 1.,
+        value: 1.,
+    }
+    .rgb(255)
+}
+
 #[derive(Clone, Copy)]
 pub(in crate::widgets) enum Axis {
     Hue,
+    #[cfg(feature = "text-widgets")]
     Saturation,
+    #[cfg(feature = "text-widgets")]
     Value,
 }
 
@@ -71,7 +82,9 @@ impl Axis {
     fn read(self, hsv: Hsv) -> i32 {
         match self {
             Self::Hue => (hsv.hue.round() as i32).rem_euclid(360),
+            #[cfg(feature = "text-widgets")]
             Self::Saturation => (hsv.saturation * 100.).round() as i32,
+            #[cfg(feature = "text-widgets")]
             Self::Value => (hsv.value * 100.).round() as i32,
         }
     }
@@ -79,7 +92,9 @@ impl Axis {
     fn set(self, hsv: &mut Hsv, value: i32) {
         match self {
             Self::Hue => hsv.hue = f64::from(value.clamp(0, 359)),
+            #[cfg(feature = "text-widgets")]
             Self::Saturation => hsv.saturation = f64::from(value.clamp(0, 100)) / 100.,
+            #[cfg(feature = "text-widgets")]
             Self::Value => hsv.value = f64::from(value.clamp(0, 100)) / 100.,
         }
     }
@@ -87,12 +102,16 @@ impl Axis {
 
 pub(super) struct Editor {
     plane: NodeId,
-    axes: [(Control, Axis); 3],
+    axes: Vec<(Control, Axis)>,
     current: Hsv,
     saved: Hsv,
 }
 
 impl Editor {
+    pub(super) fn plane(&self) -> NodeId {
+        self.plane
+    }
+
     pub(super) fn dirty(&self) -> bool {
         self.current != self.saved
     }
@@ -136,7 +155,7 @@ impl Editor {
     }
 
     pub(super) fn sync(&self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
-        for (control, axis) in self.axes {
+        for &(control, axis) in &self.axes {
             widgets.perform(
                 scene,
                 control.id,
@@ -315,11 +334,55 @@ impl CustomWidget for Plane {
 }
 
 impl Builder<'_> {
+    #[cfg(feature = "text-widgets")]
     pub(super) fn hsv(
         &mut self,
         initial: Rgba,
     ) -> Result<(Editor, [LayoutNode<'static>; 4]), WidgetError> {
         let hsv = Hsv::from_rgb(initial, 0.);
+        let (hue, hue_leaf) = self.hsv_slider(hsv, Axis::Hue, "Hue", 359)?;
+        let (plane, plane_leaf) = self.hsv_plane(hsv, 96)?;
+        let (saturation, saturation_leaf) =
+            self.hsv_slider(hsv, Axis::Saturation, "Saturation", 100)?;
+        let (value, value_leaf) = self.hsv_slider(hsv, Axis::Value, "Value", 100)?;
+        Ok((
+            Editor {
+                plane,
+                axes: vec![
+                    (hue, Axis::Hue),
+                    (saturation, Axis::Saturation),
+                    (value, Axis::Value),
+                ],
+                current: hsv,
+                saved: hsv,
+            },
+            [hue_leaf, plane_leaf, saturation_leaf, value_leaf],
+        ))
+    }
+
+    pub(super) fn hsv_popup(
+        &mut self,
+        initial: Rgba,
+    ) -> Result<(Editor, [LayoutNode<'static>; 2]), WidgetError> {
+        let hsv = Hsv::from_rgb(initial, 0.);
+        let (plane, plane_leaf) = self.hsv_plane(hsv, 128)?;
+        let (hue, hue_leaf) = self.hsv_slider(hsv, Axis::Hue, "Hue", 359)?;
+        Ok((
+            Editor {
+                plane,
+                axes: vec![(hue, Axis::Hue)],
+                current: hsv,
+                saved: hsv,
+            },
+            [plane_leaf, hue_leaf],
+        ))
+    }
+
+    fn hsv_plane(
+        &mut self,
+        hsv: Hsv,
+        height: u32,
+    ) -> Result<(NodeId, LayoutNode<'static>), WidgetError> {
         let plane = self.scene.insert(NodeSpec {
             parent: Some(self.root),
             bounds: EMPTY,
@@ -331,47 +394,34 @@ impl Builder<'_> {
         self.widgets
             .bind_custom(self.scene, plane, Plane::new(hsv))?;
         self.parts.push((plane, Part::HsvPlane));
-        let mut control = |axis: Axis, label, max| {
-            self.control(
-                Part::Hsv(axis),
-                label,
-                ControlKind::Slider(SteppedValue {
-                    min: 0,
-                    max,
-                    step: 1,
-                    value: axis.read(hsv),
-                }),
-                280,
-                25,
-            )
-        };
-        let (hue, hue_leaf) = control(Axis::Hue, "Hue", 359)?;
-        let (saturation, saturation_leaf) = control(Axis::Saturation, "Saturation", 100)?;
-        let (value, value_leaf) = control(Axis::Value, "Value", 100)?;
         Ok((
-            Editor {
-                plane,
-                axes: [
-                    (hue, Axis::Hue),
-                    (saturation, Axis::Saturation),
-                    (value, Axis::Value),
-                ],
-                current: hsv,
-                saved: hsv,
+            plane,
+            LayoutNode::Leaf {
+                node: plane,
+                preferred: LogicalSize { width: 240, height },
             },
-            [
-                LayoutNode::Leaf {
-                    node: plane,
-                    preferred: LogicalSize {
-                        width: 280,
-                        height: 96,
-                    },
-                },
-                hue_leaf,
-                saturation_leaf,
-                value_leaf,
-            ],
         ))
+    }
+
+    fn hsv_slider(
+        &mut self,
+        hsv: Hsv,
+        axis: Axis,
+        label: &str,
+        max: i32,
+    ) -> Result<(Control, LayoutNode<'static>), WidgetError> {
+        self.control(
+            Part::Hsv(axis),
+            label,
+            ControlKind::Slider(SteppedValue {
+                min: 0,
+                max,
+                step: 1,
+                value: axis.read(hsv),
+            }),
+            280,
+            25,
+        )
     }
 }
 
@@ -389,6 +439,7 @@ impl Widgets {
         Ok(message)
     }
 
+    #[cfg(feature = "text-widgets")]
     pub(in crate::widgets) fn picker_plane_composing(&self, scene: &Scene, node: NodeId) -> bool {
         let Some(&(owner, Part::HsvPlane)) = self.picker_parts.get(&node) else {
             return false;
@@ -446,6 +497,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "text-widgets")]
     fn studio_captures_plane_drag_without_saving_and_escape_restores_hue_and_hex() {
         use crate::input::InputState;
         let bounds = RectPx {

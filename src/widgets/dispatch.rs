@@ -13,6 +13,8 @@ impl Widgets {
         scale: f64,
     ) -> Result<Option<WidgetMessage>, WidgetError> {
         self.reconcile_overlay(scene);
+        #[cfg(feature = "text-widgets")]
+        self.combo_check_focus(scene, event, route.target)?;
         self.custom
             .before_input(scene, event, route, pointer, scale);
         match event {
@@ -50,6 +52,10 @@ impl Widgets {
         }
         if !self.tooltips.is_empty() {
             self.tooltip_input(scene, event, route.target, std::time::Instant::now());
+        }
+        if let Some(message) = self.recorder_input(scene, event)? {
+            self.set_key_press(scene, None);
+            return Ok(message);
         }
         if self.context_input(scene, event, route.target, pointer)? {
             return Ok(None);
@@ -135,6 +141,19 @@ impl Widgets {
             return Ok(message);
         }
         #[cfg(feature = "text-widgets")]
+        if let Input::Key {
+            key,
+            phase: Phase::Pressed,
+        } = event
+            && let Some(node) = route.target
+            && let Some(message) = self
+                .combo_key(scene, node, key)
+                .or_else(|| self.number_key(scene, node, key))
+                .or_else(|| self.select_query_key(scene, node, key))
+        {
+            return Ok(message);
+        }
+        #[cfg(feature = "text-widgets")]
         if let (
             Input::Key {
                 key,
@@ -163,18 +182,19 @@ impl Widgets {
                 .map(Option::flatten);
         }
         #[cfg(feature = "text-widgets")]
-        if route
-            .target
-            .is_some_and(|node| self.suggestion_composition_active(node))
-        {
+        if route.target.is_some_and(|node| {
+            self.suggestion_composition_active(node)
+                || self.asset_grid_composing(node)
+                || self.tree_result_composing(node)
+        }) {
             return Ok(None);
+        }
+        if let Some(message) = self.range_pointer(scene, event, route, pointer, scale)? {
+            return Ok(message);
         }
         if let ControlFlow::Break(message) = self.custom.input(scene, event, route, pointer, scale)
         {
-            #[cfg(feature = "text-widgets")]
             return self.picker_primitive_message(scene, message);
-            #[cfg(not(feature = "text-widgets"))]
-            return Ok(message);
         }
         if let Some(node) = route.target
             && let Some(bounds) = scene.widget_bounds(node)
@@ -217,8 +237,12 @@ impl Widgets {
                     if let ControlFlow::Break(message) =
                         list.input(scene, context, &mut self.key_press, &mut self.list_press)
                     {
+                        let message = self.picker_list_message(scene, message);
                         #[cfg(feature = "text-widgets")]
-                        return self.select_list_message(scene, message);
+                        {
+                            let message = self.combo_list_message(scene, message)?;
+                            return self.select_list_message(scene, message);
+                        }
                         #[cfg(not(feature = "text-widgets"))]
                         return Ok(message);
                     }
@@ -228,6 +252,21 @@ impl Widgets {
                     if changed {
                         scene.invalidate_content(node);
                     }
+                    #[cfg(feature = "text-widgets")]
+                    let message = self.asset_grid_message(
+                        scene,
+                        message,
+                        matches!(
+                            event,
+                            Input::PointerButton {
+                                phase: Phase::Pressed,
+                                ..
+                            } | Input::Key {
+                                key: Key::Enter | Key::Space,
+                                phase: Phase::Pressed
+                            }
+                        ),
+                    )?;
                     return Ok(message);
                 }
                 Some(Widget::ScrollArea(area)) => {
@@ -258,6 +297,8 @@ impl Widgets {
                     if changed {
                         scene.invalidate_content(node);
                     }
+                    #[cfg(feature = "text-widgets")]
+                    let message = self.tree_result_message(scene, message)?;
                     return Ok(message);
                 }
                 Some(Widget::Table(table)) => {

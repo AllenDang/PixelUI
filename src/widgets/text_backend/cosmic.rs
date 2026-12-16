@@ -54,6 +54,21 @@ impl FontEngine {
         layout: LabelLayout,
     ) {
         let (size, ink, _pixel_text) = style;
+        let attrs = Attrs::new();
+        #[cfg(feature = "pixel-font-zh-hans")]
+        let attrs = crate::widgets::optional_font::label_attrs(attrs, text, _pixel_text);
+        self.draw_shaped_label(canvas, text, area, clip, (size, ink, attrs), layout);
+    }
+
+    pub(in crate::widgets) fn draw_shaped_label(
+        &mut self,
+        canvas: &mut Canvas<'_>,
+        text: &str,
+        area: RectPx,
+        clip: RectPx,
+        (size, ink, attrs): (f32, Rgba, Attrs<'_>),
+        layout: LabelLayout,
+    ) {
         let mut buffer = self.label.borrow_with(&mut self.fonts);
         let font = size.clamp(1., 512.);
         let line_height = font * 1.22;
@@ -72,9 +87,6 @@ impl FontEngine {
         } else {
             Ellipsize::None
         });
-        let attrs = Attrs::new();
-        #[cfg(feature = "pixel-font-zh-hans")]
-        let attrs = crate::widgets::optional_font::label_attrs(attrs, text, _pixel_text);
         let align = width.map(|_| match layout.align {
             LabelAlign::Left => Align::Left,
             LabelAlign::Center => Align::Center,

@@ -22,6 +22,10 @@ impl<K: Ord, V> Metadata<K, V> {
         Some(&self.values[find(&self.keys, key).ok()?])
     }
 
+    pub(super) fn get_mut(&mut self, key: &K) -> Option<&mut V> {
+        Some(&mut self.values[find(&self.keys, key).ok()?])
+    }
+
     pub(super) fn contains_key(&self, key: &K) -> bool {
         find(&self.keys, key).is_ok()
     }

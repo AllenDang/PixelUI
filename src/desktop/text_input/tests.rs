@@ -254,10 +254,12 @@ fn cut_requires_acceptance_and_the_original_editor_selection() {
             capabilities: Capabilities {
                 text_clipboard: true,
                 file_drop: false,
+                file_dialog_options: false,
             },
             clipboard,
             dialog: None,
             new_window: None,
+            screen_color: Default::default(),
             can_request: true,
         }
     }
@@ -435,10 +437,12 @@ fn ordinary_clipboard_denial_and_empty_paste_preserve_the_document_and_history()
             capabilities: Capabilities {
                 text_clipboard: true,
                 file_drop: false,
+                file_dialog_options: false,
             },
             clipboard: Some(&mut backend),
             dialog: None,
             new_window: None,
+            screen_color: Default::default(),
             can_request: true,
         };
         let mut callback =

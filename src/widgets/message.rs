@@ -60,7 +60,51 @@ pub enum WidgetMessage {
         change: PickerChange,
     },
     #[cfg(feature = "text-widgets")]
+    FontChanged {
+        node: NodeId,
+    },
+    #[cfg(feature = "text-widgets")]
+    AssetChanged {
+        node: NodeId,
+    },
+    #[cfg(feature = "text-widgets")]
+    TreePickerChanged {
+        node: NodeId,
+    },
+    #[cfg(feature = "text-widgets")]
+    NumberChanged {
+        node: NodeId,
+        value: i64,
+    },
+    RangeSliderChanged {
+        node: NodeId,
+        lower: i32,
+        upper: i32,
+    },
+    ShortcutChanged {
+        node: NodeId,
+        id: ControlId,
+        shortcut: Option<crate::input::Shortcut>,
+    },
+    GradientChanged {
+        node: NodeId,
+    },
+    #[cfg(feature = "text-widgets")]
     SelectChanged {
+        node: NodeId,
+    },
+    #[cfg(feature = "text-widgets")]
+    CommandInvoked {
+        node: NodeId,
+        id: ControlId,
+    },
+    #[cfg(feature = "text-widgets")]
+    ComboQuery {
+        node: NodeId,
+        revision: u64,
+    },
+    #[cfg(feature = "text-widgets")]
+    ComboChanged {
         node: NodeId,
     },
     Custom {

@@ -35,7 +35,7 @@ impl Shortcut {
         })
     }
 
-    #[cfg(feature = "text-widgets")]
+    #[cfg(feature = "widgets")]
     pub(crate) fn components(self) -> (u8, bool) {
         (self.letter, self.shift)
     }

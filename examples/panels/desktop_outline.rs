@@ -7,6 +7,8 @@ use pixelui::widgets::{
     GroupKind, LabelFormat, LabelLayout, LabelOverflow, OutlineChange, OutlineItem, OutlineModel,
     OutlineView, RowKey, Splitter, TextRole, Theme, Widget, WidgetError, WidgetMessage, Widgets,
 };
+#[cfg(feature = "text-widgets")]
+use pixelui::widgets::{TreePickerMode, TreePickerSpec};
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (window, handler) = build()?;
@@ -224,6 +226,66 @@ pub fn mount(
         },
         LayoutNode::Layer { children: &content },
     ];
+    #[cfg(feature = "text-widgets")]
+    let picks = if compact {
+        let options = || {
+            [
+                (1, None, "Project"),
+                (2, Some(1), "Sprites"),
+                (3, Some(2), "Lantern PNG"),
+                (4, Some(2), "Moth PNG"),
+                (5, Some(1), "Brush presets"),
+                (6, Some(5), "Pencil"),
+            ]
+            .into_iter()
+            .map(|(key, parent, label)| OutlineItem {
+                key: RowKey(key),
+                parent: parent.map(RowKey),
+                label: label.into(),
+                expanded: key == 1,
+            })
+            .collect()
+        };
+        let mut tree = widgets.mount_tree_picker(
+            scene,
+            root,
+            "Tree pick",
+            TreePickerSpec {
+                items: options(),
+                mode: TreePickerMode::Tree,
+                allow_branches: false,
+                selected: None,
+            },
+        )?;
+        let mut cascade = widgets.mount_tree_picker(
+            scene,
+            root,
+            "Cascade",
+            TreePickerSpec {
+                items: options(),
+                mode: TreePickerMode::Cascade,
+                allow_branches: true,
+                selected: None,
+            },
+        )?;
+        for picker in [&mut tree, &mut cascade] {
+            picker.preferred.width = 98;
+        }
+        Some([tree.layout(), cascade.layout()])
+    } else {
+        None
+    };
+    #[cfg(feature = "text-widgets")]
+    let children = {
+        let mut children = Vec::from(children);
+        if let Some(picks) = &picks {
+            children.push(LayoutNode::Row {
+                children: picks,
+                gap: 2,
+            });
+        }
+        children
+    };
     let layout = MeasuredLayout::measure(&LayoutNode::Strip {
         axis: StripAxis::Vertical,
         children: &children,

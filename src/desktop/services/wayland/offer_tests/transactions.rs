@@ -388,10 +388,12 @@ fn confirmed_cut_rechecks_the_initiating_seat_and_source_before_deleting() {
             capabilities: Capabilities {
                 text_clipboard: true,
                 file_drop: false,
+                file_dialog_options: false,
             },
             clipboard: Some(&mut sink),
             dialog: None,
             new_window: None,
+            screen_color: Default::default(),
             can_request: true,
         };
         state.begin_clipboard_cut(scene, field, &mut access);

@@ -56,16 +56,14 @@ impl Panel {
         &mut self,
         callback: &mut DesktopCallback,
         access: &mut DesktopAccess<'_>,
-        complete: Option<(DialogId, FileChoice)>,
+        complete: Option<DesktopEvent>,
     ) -> Result<bool, SceneAppError> {
         access.can_request = complete.is_none() && self.file_picker.is_none();
         let scene = &mut self.model.scene;
         let state = self.widgets.as_mut().expect("desktop widget panel");
-        let event = match complete {
-            Some((id, choice)) => Some(DesktopEvent::DialogComplete { id, choice }),
-            // The ordinary host settles asynchronous cuts after the input batch.
-            None => state.desktop_event(scene, self.file_event.take(), access, false),
-        };
+        // The ordinary host settles asynchronous cuts after the input batch.
+        let event =
+            complete.or_else(|| state.desktop_event(scene, self.file_event.take(), access, false));
         let Some(event) = event else {
             return Ok(false);
         };

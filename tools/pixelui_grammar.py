@@ -191,7 +191,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             DesktopEvent::DialogComplete { id, choice } if id == dialog => match choice {
                 FileChoice::NoSelection => "No path selected",
-                FileChoice::Selected(_) => "Path selected", // The app has not opened or written the file.
+                _ => "Path selected", // Selection is not I/O.
             },
             _ => return Ok(()),
         };

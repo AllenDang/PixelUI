@@ -139,8 +139,7 @@ pub(super) fn workspace(
             let area = ScrollArea::new(clip, inner).with_width_reflow(minimum);
             let area = if matches!(
                 entry.key,
-                "calendar"
-                    | "navigation"
+                "navigation"
                     | "outline"
                     | "pixel_canvas"
                     | "scroll_grid"
@@ -152,19 +151,19 @@ pub(super) fn workspace(
                 area
             };
             widgets.bind(&scene, scroll, Widget::ScrollArea(Box::new(area)))?;
-            // Keep a scrollable color studio from dictating the Gallery startup size.
-            let panel_height = if entry.key == "color" {
-                size.height.min(260)
-            } else {
-                size.height
-            };
             // Give the pane all remaining height, not a fixed-size card.
             if entry.key == "pixel_canvas" {
                 canvas_slot = Some(columns.len());
             }
+            // Text forms scroll independently; added demos should not enlarge every page.
+            let preferred_height = if entry.key == "text_forms" {
+                size.height.min(380)
+            } else {
+                size.height
+            };
             columns.push([
                 leaf(title, size.width, 25),
-                leaf(scroll, size.width, panel_height),
+                leaf(scroll, size.width, preferred_height),
             ]);
             routes[category as usize].push((entry.key, handler));
         }
@@ -282,7 +281,10 @@ pub(super) fn workspace(
                 handle(DesktopEvent::Widget(message), scene, widgets, desktop)?;
             }
         } else if (deck.active() == Category::Desktop.page()
-            || matches!(event, DesktopEvent::DialogComplete { .. }))
+            || matches!(
+                event,
+                DesktopEvent::DialogComplete { .. } | DesktopEvent::ScreenColorComplete { .. }
+            ))
             && let Some((_, services)) = routes[Category::Desktop as usize]
                 .iter_mut()
                 .find(|(key, _)| *key == "services")

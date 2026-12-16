@@ -2,7 +2,7 @@ use pixelui::desktop::{WidgetWindow, run_desktop_windows};
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout, StripAxis};
 use pixelui::scene::{NodeId, NodeSpec, RectPx, Rgba, Scene};
 use pixelui::text::{TextMode, TextOptions};
-use pixelui::widgets::{TextField, TextRole, Theme, Widget, Widgets};
+use pixelui::widgets::{FontValue, TextField, TextRole, Theme, Widget, Widgets};
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (window, handler) = build()?;
@@ -98,6 +98,20 @@ pub fn mount(
             node,
             preferred: LogicalSize { width: 410, height },
         });
+    }
+    if root.is_some() {
+        let font = widgets.mount_font_picker(
+            scene,
+            root,
+            "Font",
+            "PixelUI · café 123",
+            FontValue {
+                family: "Arial".into(),
+                face: String::new(),
+                size: 24,
+            },
+        )?;
+        rows.push(font.layout());
     }
     let layout = MeasuredLayout::measure(&LayoutNode::Strip {
         axis: StripAxis::Vertical,

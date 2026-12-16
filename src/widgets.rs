@@ -62,7 +62,15 @@ mod paint;
 pub(crate) use paint::TextPainter;
 mod picker;
 mod pixel;
-pub use picker::{Picker, PickerChange, PickerSpec, PickerValue};
+#[cfg(feature = "text-widgets")]
+pub use picker::{
+    AssetItem, AssetSpec, CivilLimits, FontValue, NumberInputSpec, SymbolItem, TreePickerMode,
+    TreePickerSpec,
+};
+pub use picker::{
+    CivilPeriod, DateSpan, GradientStop, Picker, PickerChange, PickerSpec, PickerValue,
+    RangeSliderSpec, sample_gradient,
+};
 mod row_selection;
 mod scroll;
 #[cfg(feature = "accessibility")]
@@ -89,9 +97,17 @@ pub(crate) use text_field::TextMotion;
 #[cfg(feature = "text-widgets")]
 mod select;
 #[cfg(feature = "text-widgets")]
-pub use select::{SelectOption, SelectSpec};
+pub use select::{PaletteCommand, SelectListSpec, SelectOption, SelectSpec};
+#[cfg(feature = "text-widgets")]
+mod combo;
+#[cfg(feature = "text-widgets")]
+pub use combo::{ComboMode, ComboSpec, ComboValue};
 mod toolbar;
 pub use toolbar::{ToolbarItem, ToolbarSpec};
+#[cfg(feature = "time-zones")]
+mod time_zone;
+#[cfg(feature = "time-zones")]
+pub use time_zone::{LocalTimeResolution, resolve_local_time, time_zone_data_version};
 mod tooltip;
 
 /// Maximum UTF-8 byte length of a widget label or display row. This is not
@@ -135,6 +151,7 @@ pub struct Widgets {
     dropdowns: Metadata<ControlId, dropdown::Dropdown>,
     pickers: Metadata<NodeId, picker::Mounted>,
     picker_parts: Metadata<NodeId, (NodeId, picker::Part)>,
+    picker_aliases: Metadata<NodeId, NodeId>,
     picker_groups: Metadata<crate::controls::RadioGroup, ()>,
     next_picker_id: Option<u32>,
     dropdown_scale: f64,
@@ -158,6 +175,12 @@ pub struct Widgets {
     selects: Metadata<NodeId, select::Select>,
     #[cfg(feature = "text-widgets")]
     select_parts: Metadata<NodeId, (NodeId, select::Part)>,
+    #[cfg(feature = "text-widgets")]
+    combos: Metadata<NodeId, combo::Combo>,
+    #[cfg(feature = "text-widgets")]
+    combo_lists: Metadata<NodeId, NodeId>,
+    #[cfg(feature = "text-widgets")]
+    active_combo: Option<NodeId>,
     overlay: Option<NodeId>,
     overlay_layouts: Metadata<NodeId, overlay::OverlayLayout>,
     dialog_buttons: Metadata<NodeId, (NodeId, DialogOutcome)>,
@@ -167,6 +190,7 @@ pub struct Widgets {
     menu_parents: Vec<menu::MenuParent>,
     menu_point: Option<PointPx>,
     shortcuts: Metadata<crate::input::Shortcut, ControlId>,
+    active_recorder: Option<(NodeId, u64)>,
     toolbars: Vec<toolbar::Toolbar>,
     tooltips: Metadata<NodeId, tooltip::Tooltip>,
     help: tooltip::HoverHelp,
@@ -192,6 +216,7 @@ impl Widgets {
             dropdowns: Metadata::new(),
             pickers: Metadata::new(),
             picker_parts: Metadata::new(),
+            picker_aliases: Metadata::new(),
             picker_groups: Metadata::new(),
             next_picker_id: Some(u32::MAX),
             dropdown_scale: 1.,
@@ -214,6 +239,12 @@ impl Widgets {
             selects: Metadata::new(),
             #[cfg(feature = "text-widgets")]
             select_parts: Metadata::new(),
+            #[cfg(feature = "text-widgets")]
+            combos: Metadata::new(),
+            #[cfg(feature = "text-widgets")]
+            combo_lists: Metadata::new(),
+            #[cfg(feature = "text-widgets")]
+            active_combo: None,
             overlay: None,
             overlay_layouts: Metadata::new(),
             dialog_buttons: Metadata::new(),
@@ -223,6 +254,7 @@ impl Widgets {
             menu_parents: Vec::new(),
             menu_point: None,
             shortcuts: Metadata::new(),
+            active_recorder: None,
             toolbars: Vec::new(),
             tooltips: Metadata::new(),
             help: tooltip::HoverHelp::default(),
@@ -564,7 +596,12 @@ impl Widgets {
             return false;
         }
         #[cfg(feature = "text-widgets")]
-        if self.suggestion_composition_active(node) || self.picker_plane_composing(scene, node) {
+        if self.suggestion_composition_active(node)
+            || self.picker_plane_composing(scene, node)
+            || self.asset_grid_composing(node)
+            || self.tree_result_composing(node)
+            || self.symbol_trigger_blocked(scene, node)
+        {
             return false;
         }
         match self.by_node.get(&node) {

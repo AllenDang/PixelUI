@@ -121,7 +121,13 @@ impl Widgets {
                 (Key::Left | Key::Down | Key::Right | Key::Up, Phase::Pressed, Some(node)) => {
                     let forward = matches!(key, Key::Right | Key::Down);
                     if let Some((id, kind)) = self.enabled(node) {
-                        if key == Key::Down && self.dropdowns.contains_key(&id) {
+                        if self.picker_popup_move_day(scene, node, key) {
+                            return Ok(None);
+                        }
+                        if key == Key::Down
+                            && (self.dropdowns.contains_key(&id)
+                                || self.picker_aliases.contains_key(&node))
+                        {
                             return self.activate(scene, node);
                         }
                         if matches!(kind, ControlKind::Slider(_) | ControlKind::Stepper(_)) {
@@ -292,7 +298,13 @@ impl Widgets {
         {
             return Ok(None);
         }
-        let event = self.perform(scene, id, action)?;
+        let mut event = self.perform(scene, id, action)?;
+        if event.change == ControlChange::Unchanged
+            && action == ControlAction::Activate
+            && self.picker_popup_selected_day(scene, event.node)
+        {
+            event.change = ControlChange::Activated;
+        }
         Ok((event.change != ControlChange::Unchanged).then_some(event))
     }
 }

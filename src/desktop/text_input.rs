@@ -249,6 +249,8 @@ impl Panel {
             let search_key = match key {
                 NativeKey::Named(NamedKey::Enter) => Some(Key::Enter),
                 NativeKey::Named(NamedKey::Escape) => Some(Key::Escape),
+                NativeKey::Named(NamedKey::ArrowUp) => Some(Key::Up),
+                NativeKey::Named(NamedKey::ArrowDown) => Some(Key::Down),
                 _ => None,
             };
             if search_key.is_some_and(|key| state.search_key(scene, node, key, repeat)) {
@@ -320,6 +322,27 @@ impl Panel {
 }
 
 impl WidgetPanel {
+    pub(super) fn composite_editor_key(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        key: Key,
+        repeat: bool,
+    ) -> bool {
+        if (!repeat || matches!(key, Key::Up | Key::Down))
+            && let Some(message) = self
+                .widgets
+                .combo_key(scene, node, key)
+                .or_else(|| self.widgets.number_key(scene, node, key))
+        {
+            if message.is_some() {
+                self.pending = message;
+            }
+            return true;
+        }
+        false
+    }
+
     pub(super) fn search_key(
         &mut self,
         scene: &mut Scene,
@@ -327,6 +350,9 @@ impl WidgetPanel {
         key: Key,
         repeat: bool,
     ) -> bool {
+        if self.composite_editor_key(scene, node, key, repeat) {
+            return true;
+        }
         if matches!(key, Key::Enter | Key::Escape)
             && !repeat
             && let Some(message) = self.widgets.select_query_key(scene, node, key)

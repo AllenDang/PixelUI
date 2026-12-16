@@ -241,3 +241,135 @@ fn opening_reveals_a_selected_row_and_filtering_scrolls_new_results_to_top() {
     };
     assert_eq!(view.visible_rows(bounds, clip, 1.).range.start, 0);
 }
+
+#[test]
+fn fixed_select_skips_headings_and_disabled_options_without_a_query() {
+    let (mut scene, mut widgets) = setup();
+    let picker = widgets
+        .mount_select_list(
+            &mut scene,
+            None,
+            SelectListSpec {
+                label: "Fixed".into(),
+                rows: vec![
+                    ListRow::section(RowKey(1), "Category"),
+                    ListRow {
+                        key: RowKey(2),
+                        label: "Unavailable".into(),
+                        kind: ListRowKind::Disabled,
+                    },
+                    ListRow::item(RowKey(3), "Ready"),
+                ],
+                mode: ListSelectionMode::Single,
+                selected: vec![],
+                searchable: false,
+            },
+        )
+        .unwrap();
+    scene
+        .set_bounds(
+            picker.node,
+            RectPx {
+                left: 20,
+                top: 20,
+                right: 180,
+                bottom: 49,
+            },
+        )
+        .unwrap();
+    trigger(&mut scene, &mut widgets, picker.node);
+    let (_, query, list, _) = parts(&widgets, picker);
+    assert!(scene.widget_clip(query).is_none());
+    assert_eq!(scene.focus(), Some(list));
+    let Some(Widget::List(view)) = widgets.widget(&scene, list) else {
+        panic!()
+    };
+    let (heading, disabled, item) = (
+        view.source_at(0).unwrap(),
+        view.source_at(1).unwrap(),
+        view.source_at(2).unwrap(),
+    );
+    assert_eq!(view.next_item(false), Some(item));
+    for row in [heading, disabled] {
+        assert_eq!(
+            widgets
+                .select_list_message(
+                    &mut scene,
+                    Some(WidgetMessage::ListActivated { node: list, row })
+                )
+                .unwrap(),
+            None
+        );
+    }
+    assert_eq!(
+        widgets
+            .select_list_message(
+                &mut scene,
+                Some(WidgetMessage::ListActivated {
+                    node: list,
+                    row: item
+                })
+            )
+            .unwrap(),
+        Some(WidgetMessage::SelectChanged { node: picker.node })
+    );
+    assert_eq!(
+        widgets.select_keys(&scene, picker.node),
+        Some(&[RowKey(3)][..])
+    );
+}
+
+#[test]
+fn refreshed_multi_select_keeps_unavailable_values_removable_and_rejects_stale_chips() {
+    let (mut scene, mut widgets) = setup();
+    let picker = mount(&mut scene, &mut widgets, ListSelectionMode::Multiple);
+    trigger(&mut scene, &mut widgets, picker.node);
+    let select = widgets.selects.get(&picker.node).unwrap();
+    let bar = select.bar.unwrap();
+    let apply = select.apply.unwrap();
+    let first = |widgets: &Widgets, scene: &Scene| match widgets.widget(scene, bar.chips) {
+        Some(Widget::List(list)) => list.source_at(0).unwrap(),
+        _ => panic!(),
+    };
+    let stale = first(&widgets, &scene);
+    widgets
+        .replace_select_rows(
+            &mut scene,
+            picker.node,
+            vec![
+                ListRow {
+                    key: RowKey(1),
+                    label: "Ember (offline)".into(),
+                    kind: ListRowKind::Disabled,
+                },
+                ListRow::item(RowKey(2), "Sea"),
+            ],
+        )
+        .unwrap();
+    assert_eq!(
+        widgets.select_keys(&scene, picker.node),
+        Some(&[RowKey(1)][..])
+    );
+    assert_eq!(first(&widgets, &scene), stale);
+    let event = |row| {
+        Some(WidgetMessage::ListActivated {
+            node: bar.chips,
+            row,
+        })
+    };
+    widgets
+        .select_list_message(&mut scene, event(stale))
+        .unwrap();
+    widgets
+        .set_select_keys(&mut scene, picker.node, vec![RowKey(2)])
+        .unwrap();
+    assert_ne!(first(&widgets, &scene), stale);
+    widgets
+        .select_list_message(&mut scene, event(stale))
+        .unwrap();
+    assert_eq!(trigger(&mut scene, &mut widgets, apply), None);
+    assert_eq!(
+        widgets.select_keys(&scene, picker.node),
+        Some(&[RowKey(2)][..])
+    );
+}

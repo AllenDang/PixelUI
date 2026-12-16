@@ -43,7 +43,7 @@ mod services;
 #[cfg(feature = "desktop-services")]
 pub use services::{
     Capabilities, DesktopAccess, DesktopError, DesktopEvent, DialogId, FileChoice, FileDialog,
-    FileEvent,
+    FileDialogMode, FileEvent, FileFilter, ScreenColorChoice,
 };
 
 #[cfg(all(
@@ -333,6 +333,8 @@ impl App {
             desktop_events: None,
             #[cfg(feature = "desktop-services")]
             clipboard: None,
+            #[cfg(all(target_os = "macos", feature = "screen-color"))]
+            screen_sampler: None,
             #[cfg(all(feature = "desktop-services", target_os = "linux"))]
             wayland: None,
             #[cfg(feature = "widgets")]
@@ -367,6 +369,8 @@ struct App {
     desktop_events: Option<Box<DesktopCallback>>,
     #[cfg(feature = "desktop-services")]
     clipboard: Option<arboard::Clipboard>,
+    #[cfg(all(target_os = "macos", feature = "screen-color"))]
+    screen_sampler: Option<services::screen_color::macos::Active>,
     #[cfg(all(feature = "desktop-services", target_os = "linux"))]
     wayland: Option<services::wayland::WaylandServices>,
     #[cfg(feature = "widgets")]
@@ -380,6 +384,8 @@ enum NativeEvent {
     Accessibility(accesskit_winit::Event),
     #[cfg(feature = "desktop-services")]
     PollFilePicker(WindowId),
+    #[cfg(all(target_os = "macos", feature = "screen-color"))]
+    ScreenColorComplete(WindowId, DialogId, ScreenColorChoice),
 }
 
 #[cfg(feature = "accessibility")]
@@ -497,10 +503,11 @@ impl Panel {
         &mut self,
         event_loop: &ActiveEventLoop,
         callback: &mut DesktopCallback,
-        complete: Option<(DialogId, FileChoice)>,
+        complete: Option<DesktopEvent>,
         clipboard: &mut Option<arboard::Clipboard>,
+        screen_color: services::screen_color::ScreenAccess,
         #[cfg(target_os = "linux")] wayland: Option<&mut services::wayland::WaylandServices>,
-    ) -> Result<Option<Box<services::PendingWindow>>, SceneAppError> {
+    ) -> Result<services::DesktopReply, SceneAppError> {
         if complete.is_none()
             && self.file_event.is_none()
             && !self
@@ -508,7 +515,7 @@ impl Panel {
                 .as_ref()
                 .is_some_and(WidgetPanel::has_desktop_event)
         {
-            return Ok(None);
+            return Ok(services::DesktopReply::default());
         }
         let window = self.native.as_ref().expect("live panel").window();
         let capabilities = Capabilities::for_window(window);
@@ -521,6 +528,7 @@ impl Panel {
                     Capabilities {
                         text_clipboard: true,
                         file_drop: true,
+                        file_dialog_options: capabilities.file_dialog_options,
                     },
                     Some(services::WaylandClipboard(wayland, window.id())),
                 )
@@ -536,6 +544,7 @@ impl Panel {
             clipboard: Some(clipboard),
             dialog: None,
             new_window: None,
+            screen_color,
             can_request: true,
         };
         if complete.is_some() {
@@ -556,7 +565,10 @@ impl Panel {
                 .window()
                 .request_redraw();
         }
-        Ok(access.new_window)
+        Ok(services::DesktopReply {
+            window: access.new_window,
+            sample: access.screen_color.request,
+        })
     }
 
     fn open(

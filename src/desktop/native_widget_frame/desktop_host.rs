@@ -172,6 +172,7 @@ impl NativeDesktopHost {
             Capabilities {
                 text_clipboard: true,
                 file_drop: true,
+                file_dialog_options: false,
             },
         );
         let event = match source {
@@ -221,6 +222,7 @@ impl NativeDesktopHost {
             Capabilities {
                 text_clipboard: supported,
                 file_drop: supported,
+                file_dialog_options: false,
             },
         );
         // Preserve the shell's one-shot chooser without monomorphizing the
@@ -269,6 +271,7 @@ impl NativeDesktopHost {
             clipboard,
             dialog: None,
             new_window: None,
+            screen_color: Default::default(),
             can_request: true,
         }
     }

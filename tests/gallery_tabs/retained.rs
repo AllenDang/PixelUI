@@ -60,6 +60,14 @@ impl Gallery {
             .any(|n| n.label() == Some(label) || n.value() == Some(label))
     }
 
+    fn combo_value(&mut self, label: &str) -> String {
+        self.nodes()
+            .into_iter()
+            .find(|node| node.role() == Role::ComboBox && node.label() == Some(label))
+            .and_then(|node| node.value().map(str::to_owned))
+            .unwrap_or_else(|| panic!("no visible ComboBox named {label}"))
+    }
+
     fn bounds(&mut self, name: &str) -> accesskit::Rect {
         self.nodes()
             .into_iter()

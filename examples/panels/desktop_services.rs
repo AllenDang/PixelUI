@@ -1,7 +1,8 @@
 use super::panel_support::PanelNode;
 use pixelui::controls::{ControlChange, ControlId, ControlKind, ControlSpec};
 use pixelui::desktop::{
-    DesktopEvent, DialogId, FileChoice, FileDialog, FileEvent, WidgetWindow, run_desktop_windows,
+    DesktopEvent, DialogId, FileChoice, FileDialog, FileDialogMode, FileEvent, FileFilter,
+    ScreenColorChoice, WidgetWindow, run_desktop_windows,
 };
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
@@ -33,7 +34,7 @@ pub fn build() -> Result<(WidgetWindow, DemoHandler), Box<dyn std::error::Error>
         WidgetWindow {
             view: super::panel_support::view(
                 "pixelui — Desktop services",
-                [390, 174],
+                [390, 220],
                 scene,
                 layout,
                 theme.workspace,
@@ -60,8 +61,11 @@ pub fn mount(
     for (id, label) in [
         (1, "Open…"),
         (2, "Save as…"),
+        (5, "Open images…"),
+        (6, "Export folder…"),
         (3, "Copy 前橋後"),
         (4, "Paste text"),
+        (7, "Sample screen"),
     ] {
         let node = scene.panel_node(
             root,
@@ -162,6 +166,7 @@ pub fn mount(
         caret: source.text().len(),
     }))?;
     let mut target = TextEditor::new(TextOptions::default(), String::new())?;
+    let mut export_folder = None;
     Ok((
         layout,
         Box::new(move |event, scene, widgets, desktop| {
@@ -183,6 +188,46 @@ pub fn mount(
                                 suggested_name: "前橋後.txt".into(),
                             },
                         )?,
+                        ControlId(id @ (9005 | 9006)) => {
+                            if !desktop.capabilities().file_dialog_options {
+                                widgets.set_label(
+                                    scene,
+                                    status,
+                                    "Batch/folder chooser unavailable in this shell".into(),
+                                )?;
+                            } else {
+                                let batch = id == 9005;
+                                desktop.request_file(
+                                    DialogId(id - 9000),
+                                    FileDialog::Options {
+                                        title: if batch {
+                                            "Choose image files"
+                                        } else {
+                                            "Choose export folder"
+                                        }
+                                        .into(),
+                                        mode: if batch {
+                                            FileDialogMode::OpenMultiple
+                                        } else {
+                                            FileDialogMode::Folder
+                                        },
+                                        initial_directory: export_folder.clone(),
+                                        filters: if batch {
+                                            vec![FileFilter {
+                                                name: "Images".into(),
+                                                extensions: vec![
+                                                    "png".into(),
+                                                    "jpg".into(),
+                                                    "webp".into(),
+                                                ],
+                                            }]
+                                        } else {
+                                            vec![]
+                                        },
+                                    },
+                                )?;
+                            }
+                        }
                         ControlId(9003) => {
                             let result = source.clipboard(ClipboardAction::Copy, desktop);
                             println!("copy: {result:?}");
@@ -202,6 +247,30 @@ pub fn mount(
                                 "No text pasted".into()
                             };
                             widgets.set_label(scene, status, label)?;
+                        }
+                        ControlId(9007) => {
+                            if desktop.screen_color_available() {
+                                match desktop.request_screen_color(DialogId(7)) {
+                                    Ok(()) => widgets.set_label(
+                                        scene,
+                                        status,
+                                        "Click a screen color · Esc cancels".into(),
+                                    )?,
+                                    Err(pixelui::desktop::DesktopError::DialogPending) => widgets
+                                        .set_label(
+                                        scene,
+                                        status,
+                                        "Finish the active native request first".into(),
+                                    )?,
+                                    Err(error) => return Err(error),
+                                }
+                            } else {
+                                widgets.set_label(
+                                    scene,
+                                    status,
+                                    "Screen sampling unavailable in this shell".into(),
+                                )?;
+                            }
                         }
                         _ => {}
                     }
@@ -242,11 +311,46 @@ pub fn mount(
                     )?;
                 }
                 DesktopEvent::DialogComplete {
+                    id: DialogId(5),
+                    choice: FileChoice::SelectedFiles(paths),
+                } => {
+                    widgets.set_label(
+                        scene,
+                        status,
+                        format!("Selected {} image files", paths.len()),
+                    )?;
+                }
+                DesktopEvent::DialogComplete {
+                    id: DialogId(6),
+                    choice: FileChoice::SelectedFolder(path),
+                } => {
+                    let name = short_label(
+                        &path
+                            .file_name()
+                            .unwrap_or(path.as_os_str())
+                            .to_string_lossy(),
+                    );
+                    export_folder = Some(path);
+                    widgets.set_label(scene, status, format!("Export folder: {name}"))?;
+                }
+                DesktopEvent::DialogComplete {
                     id,
                     choice: FileChoice::NoSelection,
                 } => {
                     println!("{id:?}: no selection");
                     widgets.set_label(scene, status, "No selection".into())?;
+                }
+                DesktopEvent::ScreenColorComplete {
+                    id: DialogId(7),
+                    choice,
+                } => {
+                    let text = match choice {
+                        ScreenColorChoice::Picked(Rgba {
+                            red, green, blue, ..
+                        }) => format!("Screen color: #{red:02X}{green:02X}{blue:02X}"),
+                        ScreenColorChoice::NoSelection => "No screen color selected".into(),
+                    };
+                    widgets.set_label(scene, status, text)?;
                 }
                 _ => {}
             }

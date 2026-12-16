@@ -288,6 +288,30 @@ impl ApplicationHandler<NativeEvent> for App {
                     event_loop.exit();
                 }
             }
+            #[cfg(all(target_os = "macos", feature = "screen-color"))]
+            NativeEvent::ScreenColorComplete(window, id, choice) => {
+                if self
+                    .screen_sampler
+                    .as_ref()
+                    .is_some_and(|active| active.window == window && active.id == id)
+                {
+                    self.screen_sampler.take();
+                    if self.error.is_none()
+                        && let Some(index) = self
+                            .panels
+                            .iter()
+                            .position(|panel| panel.native_window_id() == Some(window))
+                        && let Err(error) = self.deliver_desktop_event(
+                            event_loop,
+                            index,
+                            Some(DesktopEvent::ScreenColorComplete { id, choice }),
+                        )
+                    {
+                        self.error = Some(error);
+                        event_loop.exit();
+                    }
+                }
+            }
         }
     }
 }
@@ -412,8 +436,14 @@ impl App {
         &mut self,
         event_loop: &ActiveEventLoop,
         index: usize,
-        complete: Option<(DialogId, FileChoice)>,
+        complete: Option<DesktopEvent>,
     ) -> Result<(), SceneAppError> {
+        let screen_color = services::screen_color::ScreenAccess {
+            #[cfg(all(target_os = "macos", feature = "screen-color"))]
+            busy: self.screen_sampler.is_some(),
+            available: cfg!(all(target_os = "macos", feature = "screen-color")),
+            ..Default::default()
+        };
         let panel = &mut self.panels[index];
         let was_pending = panel.file_picker.is_some();
         let mut local = panel.desktop_events.take();
@@ -426,11 +456,15 @@ impl App {
             callback,
             complete,
             &mut self.clipboard,
+            screen_color,
             #[cfg(target_os = "linux")]
             self.wayland.as_mut(),
         );
         panel.desktop_events = local;
-        let next = reply?;
+        let services::DesktopReply {
+            window: next,
+            sample,
+        } = reply?;
         if !was_pending
             && panel.file_picker.is_some()
             && let Some(id) = panel.native_window_id()
@@ -441,6 +475,26 @@ impl App {
                 .expect("event loop proxy")
                 .send_event(NativeEvent::PollFilePicker(id));
         }
+        #[cfg(all(target_os = "macos", feature = "screen-color"))]
+        if let Some(id) = sample
+            && let Some(window) = panel.native_window_id()
+        {
+            panel.apply_input(Input::WindowFocused { focused: false })?;
+            let proxy = self.event_proxy.as_ref().expect("event loop proxy").clone();
+            self.screen_sampler = services::screen_color::macos::Active::start(window, id, proxy);
+            if self.screen_sampler.is_none() {
+                return self.deliver_desktop_event(
+                    event_loop,
+                    index,
+                    Some(DesktopEvent::ScreenColorComplete {
+                        id,
+                        choice: ScreenColorChoice::NoSelection,
+                    }),
+                );
+            }
+        }
+        #[cfg(not(all(target_os = "macos", feature = "screen-color")))]
+        let _ = sample;
         if let Some(next) = next {
             let services::PendingWindow { window, handler } = *next;
             let mut panel = Panel::from_verified_widget(window);

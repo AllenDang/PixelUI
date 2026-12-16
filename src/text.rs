@@ -156,6 +156,13 @@ pub struct TextEditor {
 }
 
 impl TextEditor {
+    #[cfg(feature = "text-widgets")]
+    pub(crate) fn forget_history(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+        self.undo_bytes = 0;
+    }
+
     pub fn new(options: TextOptions, text: String) -> Result<Self, TextError> {
         validate(&text, options.mode, options.max_document_bytes)?;
         let selection = Selection::collapsed(text.len());

@@ -20,6 +20,9 @@ pub(super) mod wayland;
 
 const CLIPBOARD_MAX_BYTES: usize = 1_048_576;
 
+pub(super) mod screen_color;
+pub use screen_color::ScreenColorChoice;
+
 #[cfg(all(
     feature = "linux-native-shell-experiment",
     target_os = "linux",
@@ -57,11 +60,34 @@ pub enum FileDialog {
         title: String,
         suggested_name: String,
     },
+    Options {
+        title: String,
+        mode: FileDialogMode,
+        initial_directory: Option<PathBuf>,
+        filters: Vec<FileFilter>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileDialogMode {
+    Open,
+    OpenMultiple,
+    Folder,
+    Save { suggested_name: String },
+}
+
+/// Named extension filter. Use bare extensions such as `png`, not `*.png`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileFilter {
+    pub name: String,
+    pub extensions: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileChoice {
     Selected(PathBuf),
+    SelectedFiles(Vec<PathBuf>),
+    SelectedFolder(PathBuf),
     /// No path was selected. The platform picker does not distinguish cancellation from service failure.
     NoSelection,
 }
@@ -80,7 +106,14 @@ pub enum FileEvent {
 pub enum DesktopEvent {
     Widget(WidgetMessage),
     File(FileEvent),
-    DialogComplete { id: DialogId, choice: FileChoice },
+    DialogComplete {
+        id: DialogId,
+        choice: FileChoice,
+    },
+    ScreenColorComplete {
+        id: DialogId,
+        choice: ScreenColorChoice,
+    },
 }
 
 #[derive(Debug)]
@@ -91,6 +124,8 @@ pub enum DesktopError {
     InvalidClipboardText,
     ClipboardLimit { max_bytes: usize },
     InvalidDialogOptions,
+    UnsupportedFileDialogOptions,
+    UnsupportedScreenColor,
     DialogPending,
     InvalidWindowSize,
     WindowPending,
@@ -116,6 +151,8 @@ pub struct Capabilities {
     /// A native drop adapter exists, not a guarantee that every external URI maps to a local file.
     /// Does not imply hover support (or require hover before `Dropped`).
     pub file_drop: bool,
+    /// Supports FileDialog::Options. The OS service can still decline or cancel a request.
+    pub file_dialog_options: bool,
 }
 
 impl Capabilities {
@@ -132,6 +169,10 @@ impl Capabilities {
         Self {
             text_clipboard: supported,
             file_drop: supported,
+            file_dialog_options: supported
+                || window
+                    .window_handle()
+                    .is_ok_and(|handle| matches!(handle.as_raw(), RawWindowHandle::Wayland(_))),
         }
     }
 }
@@ -143,6 +184,12 @@ pub(super) type PendingDialog = (DialogId, FileDialog);
 pub(super) struct PendingWindow {
     pub(super) window: super::WidgetWindow,
     pub(super) handler: Box<super::DesktopCallback>,
+}
+
+#[derive(Default)]
+pub(super) struct DesktopReply {
+    pub(super) window: Option<Box<PendingWindow>>,
+    pub(super) sample: Option<DialogId>,
 }
 
 pub(super) type Selection<'a> = &'a mut dyn TextClipboard<Error = DesktopError>;
@@ -202,6 +249,7 @@ pub struct DesktopAccess<'a> {
     pub(super) clipboard: Option<Selection<'a>>,
     pub(super) dialog: Option<PendingDialog>,
     pub(super) new_window: Option<Box<PendingWindow>>,
+    pub(super) screen_color: screen_color::ScreenAccess,
     pub(super) can_request: bool,
 }
 
@@ -210,15 +258,39 @@ impl DesktopAccess<'_> {
         self.capabilities
     }
 
+    /// A native sampler is available, not permission or a guarantee of a color.
+    pub fn screen_color_available(&self) -> bool {
+        self.screen_color.available
+    }
+
+    /// Request one OS-mediated screen sample. The completion is window-local.
+    pub fn request_screen_color(&mut self, id: DialogId) -> Result<(), DesktopError> {
+        if !self.screen_color_available() {
+            return Err(DesktopError::UnsupportedScreenColor);
+        }
+        if !self.can_request
+            || self.screen_color.busy
+            || self.screen_color.request.is_some()
+            || self.dialog.is_some()
+        {
+            return Err(DesktopError::DialogPending);
+        }
+        self.screen_color.request = Some(id);
+        Ok(())
+    }
+
     /// Schedule a single parented modal request after the current handler returns.
     /// The completion is delivered to the originating window. It cannot queue another dialog.
     /// The ID is caller-assigned and local to the originating window. A path
     /// is a selection, not a read/write; `NoSelection` supplies no path.
     pub fn request_file(&mut self, id: DialogId, request: FileDialog) -> Result<(), DesktopError> {
-        if !self.can_request || self.dialog.is_some() {
+        if !self.can_request || self.dialog.is_some() || self.screen_color.request.is_some() {
             return Err(DesktopError::DialogPending);
         }
         request.validate()?;
+        if matches!(request, FileDialog::Options { .. }) && !self.capabilities.file_dialog_options {
+            return Err(DesktopError::UnsupportedFileDialogOptions);
+        }
         self.dialog = Some((id, request));
         Ok(())
     }
@@ -348,6 +420,39 @@ impl FileDialog {
                 title,
                 suggested_name,
             } => (title, Some(suggested_name)),
+            Self::Options {
+                title,
+                mode,
+                initial_directory,
+                filters,
+            } => {
+                if initial_directory.as_ref().is_some_and(|path| {
+                    !path.is_absolute() || path.as_os_str().as_encoded_bytes().contains(&0)
+                }) || filters.len() > 16
+                    || (!filters.is_empty() && *mode == FileDialogMode::Folder)
+                    || filters.iter().any(|filter| {
+                        filter.name.trim().is_empty()
+                            || filter.name.len() > 128
+                            || filter.name.chars().any(char::is_control)
+                            || filter.extensions.is_empty()
+                            || filter.extensions.len() > 32
+                            || filter.extensions.iter().any(|ext| {
+                                ext.is_empty()
+                                    || ext.len() > 16
+                                    || !ext.bytes().all(|b| {
+                                        b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')
+                                    })
+                            })
+                    })
+                {
+                    return Err(DesktopError::InvalidDialogOptions);
+                }
+                let name = match mode {
+                    FileDialogMode::Save { suggested_name } => Some(suggested_name),
+                    _ => None,
+                };
+                (title, name)
+            }
         };
         if title.len() > 256
             || title.chars().any(char::is_control)
@@ -371,23 +476,201 @@ impl FileDialog {
         window: &(impl HasWindowHandle + raw_window_handle::HasDisplayHandle),
     ) -> FileChoice {
         let picker = rfd::FileDialog::new().set_parent(window);
-        let path = match self {
-            Self::Open { title } => picker.set_title(title).pick_file(),
+        let (title, mode, directory, filters) = self.into_parts();
+        let mut picker = picker.set_title(title);
+        if let Some(directory) = directory {
+            picker = picker.set_directory(directory);
+        }
+        for filter in filters {
+            picker = picker.add_filter(filter.name, &filter.extensions);
+        }
+        match mode {
+            FileDialogMode::Open => picker
+                .pick_file()
+                .map_or(FileChoice::NoSelection, FileChoice::Selected),
+            FileDialogMode::Save { suggested_name } => picker
+                .set_file_name(suggested_name)
+                .save_file()
+                .map_or(FileChoice::NoSelection, FileChoice::Selected),
+            FileDialogMode::OpenMultiple => FileChoice::files(picker.pick_files()),
+            FileDialogMode::Folder => picker
+                .pick_folder()
+                .map_or(FileChoice::NoSelection, FileChoice::SelectedFolder),
+        }
+    }
+
+    pub(super) fn into_parts(self) -> (String, FileDialogMode, Option<PathBuf>, Vec<FileFilter>) {
+        match self {
+            Self::Open { title } => (title, FileDialogMode::Open, None, Vec::new()),
             Self::Save {
                 title,
                 suggested_name,
-            } => picker
-                .set_title(title)
-                .set_file_name(suggested_name)
-                .save_file(),
-        };
-        path.map_or(FileChoice::NoSelection, FileChoice::Selected)
+            } => (
+                title,
+                FileDialogMode::Save { suggested_name },
+                None,
+                Vec::new(),
+            ),
+            Self::Options {
+                title,
+                mode,
+                initial_directory,
+                filters,
+            } => (title, mode, initial_directory, filters),
+        }
+    }
+}
+
+impl FileChoice {
+    pub(super) fn files(paths: Option<Vec<PathBuf>>) -> Self {
+        match paths {
+            Some(paths) if !paths.is_empty() => Self::SelectedFiles(paths),
+            _ => Self::NoSelection,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screen_requests_require_backend_and_share_the_modal_request_budget() {
+        let mut access = DesktopAccess {
+            capabilities: Capabilities {
+                text_clipboard: false,
+                file_drop: false,
+                file_dialog_options: false,
+            },
+            clipboard: None,
+            dialog: None,
+            new_window: None,
+            screen_color: Default::default(),
+            can_request: true,
+        };
+        let id = DialogId(27);
+        assert!(!access.screen_color_available());
+        assert!(matches!(
+            access.request_screen_color(id),
+            Err(DesktopError::UnsupportedScreenColor)
+        ));
+        assert!(access.screen_color.request.is_none());
+        access.screen_color.available = true;
+        access.screen_color.busy = true;
+        assert!(matches!(
+            access.request_screen_color(id),
+            Err(DesktopError::DialogPending)
+        ));
+        access.screen_color.busy = false;
+        let open = || FileDialog::Open {
+            title: "Open".into(),
+        };
+        access.request_file(DialogId(9), open()).unwrap();
+        assert!(matches!(
+            access.request_screen_color(id),
+            Err(DesktopError::DialogPending)
+        ));
+        access.dialog.take();
+        access.request_screen_color(id).unwrap();
+        assert_eq!(access.screen_color.request, Some(id));
+        assert!(matches!(
+            access.request_file(DialogId(9), open()),
+            Err(DesktopError::DialogPending)
+        ));
+        assert!(matches!(
+            access.request_screen_color(id),
+            Err(DesktopError::DialogPending)
+        ));
+        access.screen_color.request.take();
+        access.can_request = false;
+        assert!(matches!(
+            access.request_screen_color(id),
+            Err(DesktopError::DialogPending)
+        ));
+    }
+
+    #[test]
+    fn configured_file_dialog_checks_filters_location_and_backend_before_queuing() {
+        let mut access = DesktopAccess {
+            capabilities: Capabilities {
+                text_clipboard: false,
+                file_drop: false,
+                file_dialog_options: false,
+            },
+            clipboard: None,
+            dialog: None,
+            new_window: None,
+            screen_color: Default::default(),
+            can_request: true,
+        };
+        let request = |mode, initial_directory, extensions: Vec<&str>| FileDialog::Options {
+            title: "入力画像".into(),
+            mode,
+            initial_directory,
+            filters: if extensions.is_empty() {
+                Vec::new()
+            } else {
+                vec![FileFilter {
+                    name: "Images".into(),
+                    extensions: extensions.into_iter().map(str::to_owned).collect(),
+                }]
+            },
+        };
+        let id = DialogId(10);
+        let directory = std::env::temp_dir().join("前橋-not-created");
+        let files = request(
+            FileDialogMode::OpenMultiple,
+            Some(directory.clone()),
+            vec!["png", "jpg"],
+        );
+        assert!(matches!(
+            access.request_file(id, files.clone()),
+            Err(DesktopError::UnsupportedFileDialogOptions)
+        ));
+        access.capabilities.file_dialog_options = true;
+        for invalid in [
+            request(FileDialogMode::Folder, None, vec!["png"]),
+            request(
+                FileDialogMode::Open,
+                Some(PathBuf::from("relative")),
+                vec![],
+            ),
+            request(FileDialogMode::Open, None, vec!["*.png"]),
+            request(FileDialogMode::Open, None, vec!["png;*.exe"]),
+            request(
+                FileDialogMode::Save {
+                    suggested_name: "../notes.txt".into(),
+                },
+                None,
+                vec![],
+            ),
+        ] {
+            assert!(matches!(
+                access.request_file(id, invalid),
+                Err(DesktopError::InvalidDialogOptions)
+            ));
+            assert!(access.dialog.is_none());
+        }
+        access.request_file(id, files.clone()).unwrap();
+        assert_eq!(access.dialog.take(), Some((id, files.clone())));
+        let (title, mode, initial, filters) = files.into_parts();
+        assert_eq!(
+            (title.as_str(), mode, initial),
+            ("入力画像", FileDialogMode::OpenMultiple, Some(directory))
+        );
+        assert_eq!(filters[0].extensions, ["png", "jpg"]);
+    }
+
+    #[test]
+    fn batch_completion_keeps_every_native_path_in_order() {
+        let paths = ["indigo.png", "東京.jpg"].map(PathBuf::from).to_vec();
+        assert_eq!(
+            FileChoice::files(Some(paths.clone())),
+            FileChoice::SelectedFiles(paths)
+        );
+        assert_eq!(FileChoice::files(Some(vec![])), FileChoice::NoSelection);
+        assert_eq!(FileChoice::files(None), FileChoice::NoSelection);
+    }
 
     #[test]
     fn scoped_clipboard_checks_both_directions_without_splitting_unicode() {
@@ -420,10 +703,12 @@ mod tests {
                 capabilities: Capabilities {
                     text_clipboard: true,
                     file_drop: false,
+                    file_dialog_options: false,
                 },
                 clipboard: Some(&mut backend),
                 dialog: None,
                 new_window: None,
+                screen_color: Default::default(),
                 can_request: false,
             };
             assert!(matches!(
@@ -450,10 +735,12 @@ mod tests {
             capabilities: Capabilities {
                 text_clipboard: false,
                 file_drop: false,
+                file_dialog_options: false,
             },
             clipboard: None,
             dialog: None,
             new_window: None,
+            screen_color: Default::default(),
             can_request: true,
         };
         assert!(matches!(
@@ -525,10 +812,12 @@ mod tests {
             capabilities: Capabilities {
                 text_clipboard: false,
                 file_drop: false,
+                file_dialog_options: false,
             },
             clipboard: None,
             dialog: None,
             new_window: None,
+            screen_color: Default::default(),
             can_request: true,
         };
         assert!(matches!(

@@ -474,10 +474,12 @@ fn ordinary_chooser_returns_same_window_and_id_without_document_io_on_cancel() {
         capabilities: Capabilities {
             text_clipboard: false,
             file_drop: true,
+            file_dialog_options: true,
         },
         clipboard: None,
         dialog: None,
         new_window: None,
+        screen_color: Default::default(),
         can_request: true,
     };
     for (source, expected, choice) in [
@@ -511,13 +513,17 @@ fn ordinary_chooser_returns_same_window_and_id_without_document_io_on_cancel() {
                 }
             })
             .unwrap();
-        let complete = panel.poll_file_picker(std::task::Waker::noop()).unwrap();
+        let (id, choice) = panel.poll_file_picker(std::task::Waker::noop()).unwrap();
         panel
             .apply_input(Input::WindowFocused { focused: true })
             .unwrap();
         assert!(
             panel
-                .dispatch_desktop(&mut callback, &mut access, Some(complete))
+                .dispatch_desktop(
+                    &mut callback,
+                    &mut access,
+                    Some(DesktopEvent::DialogComplete { id, choice })
+                )
                 .unwrap()
         );
         assert!(panel.input.focused());
@@ -586,10 +592,12 @@ fn a_late_drop_cannot_follow_a_closed_windows_slot_to_its_live_neighbor() {
             capabilities: Capabilities {
                 text_clipboard: false,
                 file_drop: true,
+                file_dialog_options: true,
             },
             clipboard: None,
             dialog: None,
             new_window: None,
+            screen_color: Default::default(),
             can_request: true,
         };
         panel
@@ -618,16 +626,23 @@ fn a_pending_picker_does_not_gate_another_windows_events() {
     let ready = Rc::new(Cell::new(false));
     let future_ready = ready.clone();
     let id = DialogId(5);
+    let paths = ["前橋.png", "東京.jpg"]
+        .map(std::path::PathBuf::from)
+        .to_vec();
+    let selected = paths.clone();
     a.start_file_picker(
         id,
-        FileDialog::Open {
-            title: "Open".into(),
+        FileDialog::Options {
+            title: "Open images".into(),
+            mode: FileDialogMode::OpenMultiple,
+            initial_directory: None,
+            filters: vec![],
         },
         |_, id, _| chooser::FilePicker {
             id,
             future: Box::pin(std::future::poll_fn(move |_| {
                 if future_ready.get() {
-                    Poll::Ready(FileChoice::NoSelection)
+                    Poll::Ready(FileChoice::SelectedFiles(selected.clone()))
                 } else {
                     Poll::Pending
                 }
@@ -641,10 +656,12 @@ fn a_pending_picker_does_not_gate_another_windows_events() {
         capabilities: Capabilities {
             text_clipboard: false,
             file_drop: false,
+            file_dialog_options: false,
         },
         clipboard: None,
         dialog: None,
         new_window: None,
+        screen_color: Default::default(),
         can_request: true,
     };
     let mut callback =
@@ -661,7 +678,7 @@ fn a_pending_picker_does_not_gate_another_windows_events() {
     ready.set(true);
     assert_eq!(
         a.poll_file_picker(std::task::Waker::noop()),
-        Some((id, FileChoice::NoSelection))
+        Some((id, FileChoice::SelectedFiles(paths)))
     );
     assert!(a.poll_file_picker(std::task::Waker::noop()).is_none());
 }

@@ -3,6 +3,8 @@
 import re
 from collections import defaultdict
 
+from gbnf_public_api import owner_path
+
 
 def import_rules(rule, q, reference):
     """Constrain the initial PixelUI import to exported paths, with Rust groups."""
@@ -11,17 +13,18 @@ def import_rules(rule, q, reference):
     owner = None
     for line in reference.splitlines():
         if line.startswith("# @ "):
-            owner = line[4:].split("|", 1)[0]
-        elif owner and line.startswith("# mod "):
-            modules.add(owner + "::" + line.split()[2])
+            owner = owner_path(line[4:].split("|", 1)[0])
+        elif owner and (module := re.match(r"# ?mod (\w+)", line)):
+            modules.add(owner + "::" + module[1])
         elif owner and (item := re.match(
-            r"# (?:(?:const|async|unsafe) )*(?:struct|enum|trait|fn|type|const|re-export) (\w+)", line,
+            r"# ?(?:(?:const|async|unsafe) )*(?:struct|enum|trait|fn|type|const|re-export) (\w+)", line,
         )):
             declarations[owner].add(item[1])
 
-    def rulename(owner):
-        return owner.replace("::", "-").replace("_", "-")
-
+    # Rule identifiers are internal; import terminals retain exact Rust paths.
+    # Number each module once instead of repeating nested names in every rule.
+    names_by_module = {module: f"pi-{i}" for i, module in enumerate(sorted(modules))}
+    names_by_module["pixelui"] = "pixelui"
     for module in sorted(modules):
         names = set(declarations[module])
         submodules = []
@@ -29,10 +32,10 @@ def import_rules(rule, q, reference):
             parent, _, leaf = child.rpartition("::")
             if parent == module:
                 names.add(leaf)
-                submodules.append([q(leaf + "::"), rulename(child)])
+                submodules.append([q(leaf + "::"), names_by_module[child]])
         if module != "pixelui":
             names.add("self")
-        name = rulename(module)
+        name = names_by_module[module]
         part = name + "-i"
         tail = name + "-t"
         more = name + "-m"
@@ -137,20 +140,42 @@ RECIPES = """\
 # bind_tooltip uses a hidden noninteractive node; ScrollArea lays out content under
 # its clip, with only the viewport node in outer layout.
 #
-# mount_picker and mount_select own their children; lay out only picker.layout().
-# PickerChanged carries typed changes. Browsing months doesn't select. Save
-# ColorChange::Committed, not Preview; Cancel restores RGBA. Dates/times are civil.
-# ColorWithHex and ColorStudio (text-widgets) preview #RRGGBB (opaque) or
-# #RRGGBBAA; invalid text blocks Apply. Enter saves, Escape cancels. Studio
-# adds HSV without changing alpha. On CanvasPicked, read Widget::PixelCanvas
-# with widget(scene,node), then sample_color(texel) and preview_picker_color.
-# The result is a preview, not a saved value or queued event.
-# SelectSpec: unique RowKeys, label search, no free text. Down enters results;
-# Single commits on activation; Multiple preserves draft across filters until Apply.
-# Dismissal cancels. On SelectChanged { node }, read select_keys(scene, node).
+# Lay out picker.layout(). Date closes on pick; other popups Apply, Esc cancels.
+# mount_civil_picker: YYYY-MM-DD, HH:MM, month jump and inclusive CivilLimits.
+# DateRange includes both endpoints; text-widgets adds exact entry.
+# Period represents civil month/year/quarter/ISO week, never an invented date.
+# Popup Color has an SV plane, hue/opacity, and (text-widgets) Hex or R,G,B,A
+# bytes. Hex accepts #RRGGBB (opaque) or #RRGGBBAA; invalid text/preedit blocks
+# Apply. Inline Hex/Studio also accept Hex. Save ColorChange::Committed, not Preview.
+# On CanvasPicked, read Widget::PixelCanvas via widget(scene,node). Pass
+# sample_color(texel) to preview_picker_color; no save or queued event.
+# mount_select_list uses unique ListRows (Section headings, Disabled options);
+# set searchable:false for fixed choices. Single commits on activation, Multiple
+# keeps chips and Clear provisional until Apply. Read select_keys on SelectChanged.
+# ComboBox Strict saves choices only; FreeText allows Enter to save typed text.
+# ComboQuery: use text_editor and return replace_combo_options with its revision.
+# Read combo_value on ComboChanged. IME marks never submit.
+# Font picker: installed faces/size (8–72 px); read font_picker_value on FontChanged.
+# Asset picker uses app data and preserves keys across refresh. Read asset_picker_keys on AssetChanged.
+# TreePickerSpec uses one OutlineItem forest. Tree expands; Cascade browses
+# levels. Search keeps ancestor paths. Apply emits TreePickerChanged; read path.
+# NumberInputSpec uses scaled i64 (175 at 2 decimals = 1.75). Enter saves;
+# Up/Down step, Escape restores. NumberChanged returns the scaled value.
+# RangeSliderSpec requires aligned bounds/values; min_gap rounds up to a step.
+# RangeSliderChanged emits both endpoints; the handles cannot cross.
+# Command palette: use a window-local Shortcut to open; CommandInvoked returns
+# an app command ControlId. Row shortcuts are hints, not registrations.
+# Symbol picker uses app data. Insert edits the target once, with normal undo.
+# Recorder rebinds a command only while focused; Escape leaves it unchanged.
+# time-zones: read the IANA name on SelectChanged; resolve_local_time reports
+# gap/fold explicitly. Store name, not index, and check the bundled version.
+# Gradients: stops use offsets 0–1000; Apply commits. Sample straight sRGB+A.
+# screen-color: check screen_color_available before requesting a native sample.
+# Only ScreenColorChoice::Picked carries color on ScreenColorComplete.
 #
-# Match file results by DialogId. Cancellation is normal; a returned path does
-# no I/O. Check capabilities. AX export isn't proof of native reader support.
+# FileDialog::Options: check file_dialog_options. Folder, batch, and single
+# results differ. Initial directory is absolute; filters are bare extensions.
+# Match DialogId; NoSelection has no path. Selection does no I/O.
 # appkit-client adapts owner-side UTF-16, not Cocoa callbacks or redaction.
 # Async: clone UiSender from Ready/Widget; try_send wakes that window. Update
 # its model on Message; Full/Closed return payload. No runtime or services required.

@@ -6,6 +6,8 @@ use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout};
 use pixelui::raster::{ExtentPx, Pixel};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
+#[cfg(feature = "text-widgets")]
+use pixelui::widgets::NumberInputSpec;
 use pixelui::widgets::{
     DropdownSpec, Image, LabelAlign, LabelFormat, LabelIcon, LabelLayout, LabelOverflow,
     OverlayKind, Progress, StatusKind, TextRole, Theme, Widget, WidgetMessage, Widgets,
@@ -318,8 +320,41 @@ pub fn mount(
         children.push(LayoutNode::Layer {
             children: &status_layers,
         });
+        #[cfg(feature = "text-widgets")]
+        {
+            let stroke = widgets.mount_number_input(
+                scene,
+                root,
+                NumberInputSpec {
+                    label: "Stroke width".into(),
+                    unit: Some("px · Enter to set".into()),
+                    decimals: 2,
+                    value: 175,
+                    min: 25,
+                    max: 2400,
+                    step: 25,
+                },
+            )?;
+            children.push(stroke.layout());
+        }
     } else {
         children.extend(status_layers);
+    }
+    if compact {
+        let range = widgets.mount_range_slider(
+            scene,
+            root,
+            pixelui::widgets::RangeSliderSpec {
+                label: "Export levels".into(),
+                min: 0,
+                max: 100,
+                step: 5,
+                min_gap: 12,
+                lower: 20,
+                upper: 80,
+            },
+        )?;
+        children.push(range.layout());
     }
     let layout = MeasuredLayout::measure(&LayoutNode::Column {
         children: &children,

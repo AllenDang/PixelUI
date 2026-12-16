@@ -371,9 +371,13 @@ pub(super) fn paint_canvas(
                 )
                 .map_err(SceneAppError::Widget)?;
             if is_focused {
+                let focus_bounds = state
+                    .widgets
+                    .range_handle_geometry(item.node, item.layout_bounds, *scale)
+                    .map_or(item.layout_bounds, |(grip, _, _)| grip);
                 state
                     .widgets
-                    .paint_focus(canvas, item.layout_bounds, clip, *scale);
+                    .paint_focus(canvas, focus_bounds, clip, *scale);
             }
             continue;
         }

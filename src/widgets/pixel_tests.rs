@@ -256,6 +256,62 @@ fn swatch_checker_is_stable_in_clipped_damage_and_accepts_alpha_extrema() {
 }
 
 #[test]
+fn color_tracks_keep_gradient_endpoints_and_checkerboard_under_partial_damage() {
+    use super::picker::ColorTrack;
+    let surface = Theme::default().surface;
+    let ink = color(25, 65, 160);
+    let value = SteppedValue {
+        min: 0,
+        max: 255,
+        step: 1,
+        value: 128,
+    };
+    for scale in [1., 1.25, 2.] {
+        let grid = pixel::unit(scale);
+        let axis = pixel::slider_axis(AREA, scale, 6);
+        let y = axis.bottom - 6 * grid;
+        let clip = RectPx {
+            left: axis.left + 1,
+            right: axis.right - 2,
+            top: y - grid,
+            bottom: y + grid,
+        };
+        let draw = |clip, track| {
+            let mut pixels = vec![Pixel::TRANSPARENT; (EXTENT.width * EXTENT.height) as usize];
+            let mut canvas = Canvas::new(&mut pixels, EXTENT, EXTENT.width as usize).unwrap();
+            pixel::color_slider(&mut canvas, axis, clip, value, grid, surface, track);
+            pixels
+        };
+        let hue = draw(VIEW, ColorTrack::Hue);
+        assert_eq!(
+            pixel_at(&hue, axis.left, y),
+            Pixel::from_straight(color(255, 0, 0))
+        );
+        let green = pixel_at(&hue, axis.left + (axis.right - axis.left) / 3, y).rgba();
+        assert!(green[1] == 255 && green[0] < 12 && green[2] < 12);
+        let opacity = draw(VIEW, ColorTrack::Opacity(ink));
+        assert_eq!(
+            pixel_at(&opacity, axis.right - 1, y),
+            Pixel::from_straight(ink)
+        );
+        assert_eq!(
+            pixel_at(&opacity, axis.left, y - 1),
+            Pixel::from_straight(pixel::tone(surface, -40))
+        );
+        assert_eq!(
+            pixel_at(&opacity, axis.left, y),
+            Pixel::from_straight(pixel::tone(surface, 40))
+        );
+        let partial = draw(clip, ColorTrack::Opacity(ink));
+        for y in clip.top..clip.bottom {
+            for x in clip.left..clip.right {
+                assert_eq!(pixel_at(&partial, x, y), pixel_at(&opacity, x, y));
+            }
+        }
+    }
+}
+
+#[test]
 fn pixel_bevel_preserves_grid_notches_and_partial_repaint() {
     let (theme, widgets, mut scene, _) =
         fixture(ControlKind::Button(crate::controls::ButtonStyle::Secondary));

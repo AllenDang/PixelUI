@@ -202,14 +202,7 @@ pub(super) fn slider(
 ) -> i32 {
     let [surface, track, accent] = colors;
     let y = axis.bottom.saturating_sub(6 * grid);
-    let left = axis.left;
-    let end = axis.right.saturating_sub(1).max(left);
-    let width = u64::from(end.abs_diff(left));
-    let span = (i64::from(slider.max) - i64::from(slider.min)).max(1) as u64;
-    let value = (i64::from(slider.value) - i64::from(slider.min)) as u64;
-    let product = width * value;
-    let center =
-        edge(i64::from(left) + (product / span + u64::from(product % span * 2 >= span)) as i64);
+    let center = slider_center(axis, slider);
     let rail = RectPx {
         top: y.saturating_sub(2 * grid),
         bottom: y.saturating_add(2 * grid),
@@ -255,6 +248,103 @@ pub(super) fn slider(
         clip,
         tone(accent, -38),
     );
+    grip.top
+}
+
+pub(super) fn slider_center(axis: RectPx, slider: SteppedValue) -> i32 {
+    let left = axis.left;
+    let end = axis.right.saturating_sub(1).max(left);
+    let width = u64::from(end.abs_diff(left));
+    let span = (i64::from(slider.max) - i64::from(slider.min)).max(1) as u64;
+    let value = (i64::from(slider.value) - i64::from(slider.min)) as u64;
+    let product = width * value;
+    edge(i64::from(left) + (product / span + u64::from(product % span * 2 >= span)) as i64)
+}
+
+pub(super) fn color_slider(
+    canvas: &mut Canvas<'_>,
+    axis: RectPx,
+    clip: RectPx,
+    slider: SteppedValue,
+    grid: i32,
+    surface: Rgba,
+    track: super::picker::ColorTrack<'_>,
+) -> i32 {
+    let black = Rgba {
+        red: 0,
+        green: 0,
+        blue: 0,
+        alpha: 255,
+    };
+    let white = Rgba {
+        red: 255,
+        green: 255,
+        blue: 255,
+        alpha: 255,
+    };
+    let y = axis.bottom.saturating_sub(6 * grid);
+    let rail = RectPx {
+        top: y.saturating_sub(4 * grid),
+        bottom: y.saturating_add(4 * grid),
+        ..axis
+    };
+    fill(canvas, rail, clip, tone(surface, -45));
+    let inside = RectPx {
+        top: rail.top.saturating_add(grid),
+        bottom: rail.bottom.saturating_sub(grid),
+        ..rail
+    };
+    if let Some(visible) = inside.intersect(clip) {
+        let width = f64::from(
+            axis.right
+                .saturating_sub(axis.left)
+                .saturating_sub(1)
+                .max(1),
+        );
+        let pitch = 3 * grid;
+        let opacity = !matches!(track, super::picker::ColorTrack::Hue);
+        for x in visible.left..visible.right {
+            let dx = x.saturating_sub(axis.left);
+            let strip = RectPx {
+                left: x,
+                right: x + 1,
+                ..inside
+            };
+            if opacity {
+                let odd = dx / pitch % 2 != 0;
+                let shades = [tone(surface, -40), tone(surface, 40)];
+                let middle = inside.top.saturating_add(pitch);
+                fill(
+                    canvas,
+                    RectPx {
+                        bottom: middle,
+                        ..strip
+                    },
+                    clip,
+                    shades[usize::from(odd)],
+                );
+                fill(
+                    canvas,
+                    RectPx {
+                        top: middle,
+                        ..strip
+                    },
+                    clip,
+                    shades[usize::from(!odd)],
+                );
+            }
+            fill(canvas, strip, clip, track.sample(f64::from(dx) / width));
+        }
+    }
+    let center = slider_center(axis, slider);
+    let grip = RectPx {
+        left: center.saturating_sub(2 * grid),
+        right: center.saturating_add(2 * grid + 1),
+        top: rail.top,
+        bottom: rail.bottom,
+    };
+    fill(canvas, grip, clip, black);
+    fill(canvas, inset(grip, grid), clip, white);
     grip.top
 }
 

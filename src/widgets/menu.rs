@@ -17,17 +17,7 @@ impl Widgets {
     /// Bind an application command to a unique window-local chord. Native
     /// editing, text shortcuts and active composition take priority.
     pub fn bind_shortcut(&mut self, id: ControlId, shortcut: Shortcut) -> Result<(), WidgetError> {
-        let valid = self.state(id).is_some_and(|state| {
-            matches!(
-                state.kind,
-                ControlKind::Button(_)
-                    | ControlKind::Check { .. }
-                    | ControlKind::Toggle { .. }
-                    | ControlKind::Radio { .. }
-            )
-        });
-        if !valid
-            || self.dropdowns.contains_key(&id)
+        if !self.is_shortcut_command(id)
             || self.shortcuts.contains_key(&shortcut)
             || self.shortcuts.values().any(|&bound| bound == id)
         {
@@ -35,6 +25,26 @@ impl Widgets {
         }
         self.shortcuts.insert(shortcut, id);
         Ok(())
+    }
+
+    /// The command's currently registered window-local shortcut, if any.
+    pub fn command_shortcut(&self, id: ControlId) -> Option<Shortcut> {
+        self.shortcuts
+            .iter()
+            .find_map(|(&shortcut, &bound)| (bound == id).then_some(shortcut))
+    }
+
+    pub(super) fn is_shortcut_command(&self, id: ControlId) -> bool {
+        !self.dropdowns.contains_key(&id)
+            && self.state(id).is_some_and(|state| {
+                matches!(
+                    state.kind,
+                    ControlKind::Button(_)
+                        | ControlKind::Check { .. }
+                        | ControlKind::Toggle { .. }
+                        | ControlKind::Radio { .. }
+                )
+            })
     }
 
     pub(super) fn shortcut_event(

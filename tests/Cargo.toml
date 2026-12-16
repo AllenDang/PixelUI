@@ -8,6 +8,7 @@ publish = false
 [features]
 widgets = ["pixelui/widgets"]
 text-widgets = ["widgets", "pixelui/text-widgets"]
+time-zones = ["text-widgets", "pixelui/time-zones"]
 desktop-services = ["widgets", "pixelui/desktop-services"]
 accessibility = ["widgets", "pixelui/accessibility", "dep:accesskit"]
 macos-native-shell-experiment = ["text-widgets", "desktop-services", "accessibility", "pixelui/macos-native-shell-experiment"]

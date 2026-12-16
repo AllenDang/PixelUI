@@ -4,9 +4,13 @@ use super::*;
 fn category_clicks_show_two_sections_without_remounting_or_opening_windows() {
     let mut app = Gallery::new();
     app.capture("controls");
+    assert_eq!(app.combo_value("Date"), "2026-12-15");
+    assert!(!app.has("Next"));
+    app.click(Role::ComboBox, "Date");
     assert!(app.has("2026-12"));
     app.click(Role::Button, "Next");
     assert!(app.has("2027-01"));
+    app.press(Key::Escape);
     app.click(Role::Tab, "Text");
     assert!(!app.has("CONTROLS"));
     app.click(Role::TextInput, "Text field");
@@ -47,7 +51,9 @@ fn category_clicks_show_two_sections_without_remounting_or_opening_windows() {
         assert_eq!(cards[0].y0, cards[1].y0, "{tab}");
         assert_eq!(cards[1].x0 - cards[0].x1, 8., "{tab}");
     }
-    assert!(app.has("2027-01"));
+    assert_eq!(app.combo_value("Date"), "2026-12-15");
+    app.click(Role::ComboBox, "Date");
+    assert!(app.has("2026-12"));
 }
 
 #[test]
@@ -292,8 +298,11 @@ fn calendar_keeps_date_choice_when_browsing_and_step_caps_accept_the_added_area(
             .filter_map(|node| node.label().and_then(|label| label.parse::<u32>().ok()))
             .collect::<Vec<_>>()
     };
+    app.click(Role::ComboBox, "Date");
     assert_eq!(selected_dates(&mut app), [15]);
     app.click(Role::RadioButton, "18");
+    assert_eq!(app.combo_value("Date"), "2026-12-18");
+    app.click(Role::ComboBox, "Date");
     assert_eq!(selected_dates(&mut app), [18]);
     assert!(app.bounds("18").width() >= 24.);
     app.capture("controls-narrow-selected-date");
@@ -301,6 +310,7 @@ fn calendar_keeps_date_choice_when_browsing_and_step_caps_accept_the_added_area(
     assert!(selected_dates(&mut app).is_empty());
     app.click(Role::Button, "Prev");
     assert_eq!(selected_dates(&mut app), [18]);
+    app.press(Key::Escape);
 
     let completion = |app: &mut Gallery| {
         app.nodes()
@@ -429,13 +439,9 @@ fn drawing_prioritizes_the_canvas_without_clipping_palette_actions() {
             .unwrap();
         app.click(Role::Tab, "Drawing");
         let canvas = app.bounds("Pixel canvas");
-        let apply = app.bounds("Apply");
-        let cancel = app.bounds("Cancel");
-        assert!(canvas.width() >= 115. * scale && canvas.x0 > cancel.x1);
-        assert!(
-            apply.width() >= 70. * scale && cancel.width() >= 70. * scale,
-            "{scale}: {apply:?} {cancel:?}"
-        );
+        let trigger = app.bounds("Color");
+        assert!(canvas.width() >= 115. * scale && canvas.x0 > trigger.x1);
+        assert!(!app.has("Apply") && !app.has("Hue"));
         let panes: Vec<_> = app
             .nodes()
             .into_iter()
@@ -445,6 +451,19 @@ fn drawing_prioritizes_the_canvas_without_clipping_palette_actions() {
         assert!(panes.iter().all(|n| n.scroll_x_max().unwrap_or(0.) == 0.));
         app.send(Input::PointerLeft);
         app.capture(&format!("drawing-narrow-{suffix}"));
+        app.click(Role::ComboBox, "Color");
+        let apply = app.bounds("Apply");
+        let cancel = app.bounds("Cancel");
+        assert!(apply.width() >= 70. * scale && cancel.width() >= 70. * scale);
+        assert!(app.has("Saturation and value plane"));
+        for _ in 0..4 {
+            app.press(Key::Tab(FocusDirection::Forward));
+        }
+        assert!(app.has("Hex") && app.frame.editor().is_some());
+        assert_eq!(app.bounds("Apply"), apply);
+        assert_eq!(app.bounds("Cancel"), cancel);
+        app.press(Key::Escape);
+        assert!(!app.has("Apply"));
         app.click(Role::Button, "MENU  >");
         assert!(app.has("OPEN DIALOG"));
         app.press(Key::Escape);

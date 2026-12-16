@@ -233,11 +233,25 @@ impl Panel {
 pub(super) fn dispatch_input(
     scene: &mut Scene,
     input_state: &mut InputState,
-    #[cfg(feature = "widgets")] widgets: Option<&mut WidgetPanel>,
+    #[cfg(feature = "widgets")] mut widgets: Option<&mut WidgetPanel>,
     input: Input,
     #[cfg(feature = "widgets")] scale: f64,
     #[cfg(feature = "text-widgets")] extend: bool,
 ) -> Result<bool, SceneAppError> {
+    #[cfg(feature = "widgets")]
+    if input_state.focused()
+        && let Input::Key {
+            key: Key::Tab(direction),
+            phase: Phase::Pressed,
+        } = input
+        && let Some(state) = &mut widgets
+        && state
+            .widgets
+            .picker_popup_tab(scene, direction, scale)
+            .map_err(SceneAppError::Widget)?
+    {
+        return Ok(true);
+    }
     #[cfg(feature = "widgets")]
     let routing = input_state.apply_with_hits(
         scene,

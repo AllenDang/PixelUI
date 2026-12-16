@@ -140,7 +140,12 @@ impl Widgets {
                     node
                 }
                 Some(Widget::List(list)) => {
-                    let mut node = named(Role::ListBox, name.unwrap_or("List"));
+                    let role = if self.is_select_chip_list(id) {
+                        Role::Group
+                    } else {
+                        Role::ListBox
+                    };
+                    let mut node = named(role, name.unwrap_or("List"));
                     if list.is_multiple() {
                         node.set_multiselectable();
                     }
@@ -167,6 +172,11 @@ impl Widgets {
                     } else {
                         (role, default)
                     };
+                    let (role, default) = self
+                        .picker_aliases
+                        .get(&id)
+                        .and_then(|&editor| self.picker_popover(editor))
+                        .map_or((role, default), |entry| (Role::Dialog, entry.name.as_str()));
                     let mut node = named(role, name.unwrap_or(default));
                     if overlay == Some(id) {
                         node.set_modal();
@@ -187,6 +197,8 @@ impl Widgets {
                         named(Role::PasswordInput, name.unwrap_or("Password"))
                     } else {
                         let role = match field.editor().mode() {
+                            _ if self.combos.get(&id).is_some() => Role::EditableComboBox,
+                            _ if self.number_ax_spec(id).is_some() => Role::SpinButton,
                             _ if field.is_search() => Role::SearchInput,
                             crate::text::TextMode::SingleLine => Role::TextInput,
                             crate::text::TextMode::MultiLine => Role::MultilineTextInput,
@@ -198,6 +210,42 @@ impl Widgets {
                         };
                         let mut node = named(role, name.unwrap_or(default_name));
                         node.set_value(field.editor().text());
+                        if let Some(spec) = self.number_ax_spec(id) {
+                            let factor = 10_f64.powi(i32::from(spec.decimals));
+                            node.set_numeric_value(spec.value as f64 / factor);
+                            node.set_min_numeric_value(spec.min as f64 / factor);
+                            node.set_max_numeric_value(spec.max as f64 / factor);
+                            node.set_numeric_value_step(spec.step as f64 / factor);
+                            if let Some(unit) = &spec.unit {
+                                node.set_description(unit.as_str());
+                            }
+                            if !field.composing() {
+                                node.add_action(Action::Increment);
+                                node.add_action(Action::Decrement);
+                            }
+                        }
+                        if let Some(combo) = self.combos.get(&id) {
+                            node.set_expanded(self.active_combo == Some(id));
+                            node.set_has_popup(accesskit::HasPopup::Listbox);
+                            if self.active_combo == Some(id)
+                                && combo.list.a11y_number() < MAX_OWNER
+                                && let Some(Widget::List(view)) = self.by_node.get(&combo.list)
+                                && let (Some(bounds), Some(clip), Some(row)) = (
+                                    scene.widget_bounds(combo.list),
+                                    scene.widget_clip(combo.list),
+                                    view.selected,
+                                )
+                                && view.display_of(row).is_some_and(|index| {
+                                    view.visible_rows(bounds, clip, scale)
+                                        .range
+                                        .contains(&(index as u64))
+                                })
+                            {
+                                node.set_active_descendant(AxId(
+                                    ROW_TAG | (combo.list.a11y_number() << 32) | row.0 as u64,
+                                ));
+                            }
+                        }
                         #[cfg(all(
                             target_os = "macos",
                             feature = "macos-native-shell-experiment"
@@ -228,12 +276,25 @@ impl Widgets {
                         result.set_value(label);
                         result.set_expanded(overlay == Some(dropdown.spec.menu));
                     }
+                    if let Some(&editor) = self.picker_aliases.get(&widget_node)
+                        && let Some(entry) = self.picker_popover(editor)
+                    {
+                        if let Some(value) = self.picker_popup_value_text(editor) {
+                            result.set_role(Role::ComboBox);
+                            result.set_value(value);
+                        }
+                        result.set_label(name.unwrap_or(&entry.name));
+                        result.set_has_popup(accesskit::HasPopup::Dialog);
+                        result.set_expanded(overlay == Some(entry.popup));
+                    }
                     #[cfg(feature = "text-widgets")]
                     if let Some(select) = self.selects.get(&widget_node) {
-                        result.set_role(Role::ComboBox);
+                        if select.palette.is_none() {
+                            result.set_role(Role::ComboBox);
+                            result.set_value(label);
+                        }
                         result.set_has_popup(accesskit::HasPopup::Dialog);
                         result.set_label(name.unwrap_or(&select.label));
-                        result.set_value(label);
                         result.set_expanded(overlay == Some(select.popup));
                     }
                     result
@@ -263,7 +324,19 @@ impl Widgets {
             if spec.focusable && input_allowed && !widget.is_disabled() {
                 widget.add_action(Action::Focus);
             }
-            widget.set_bounds(bounds(paint.bounds));
+            if let Some((grip, min, max)) =
+                self.range_handle_geometry(id, paint.layout_bounds, scale)
+            {
+                widget.set_min_numeric_value(f64::from(min));
+                widget.set_max_numeric_value(f64::from(max));
+                if let Some(visible) = grip.intersect(paint.bounds) {
+                    widget.set_bounds(bounds(visible));
+                } else {
+                    widget.set_bounds(bounds(paint.bounds));
+                }
+            } else {
+                widget.set_bounds(bounds(paint.bounds));
+            }
             let ax_id = AxId(id.a11y_number());
             indices.insert(id.storage_key(), nodes.len());
             nodes[parent].1.push_child(ax_id);
@@ -305,7 +378,7 @@ impl Widgets {
                     id,
                     paint.layout_bounds,
                     paint.bounds,
-                    (scale, input_allowed),
+                    (scale, input_allowed, self.is_select_chip_list(id)),
                 ),
                 _ => {}
             }
@@ -360,6 +433,10 @@ impl Widgets {
                 scene.accessible_node(list_node)?,
                 scene.widget_clip(list_node)?,
             );
+            #[cfg(feature = "text-widgets")]
+            if self.tree_result_composing(list_node) {
+                return None;
+            }
             if let Some(Widget::Outline(tree)) = self.by_node.get_mut(&list_node) {
                 let action =
                     tree.rows(spec.bounds, clip, scale)
@@ -389,7 +466,14 @@ impl Widgets {
                     scene.invalidate_content(list_node);
                 }
                 let _ = scene.set_focus(Some(list_node));
+                #[cfg(feature = "text-widgets")]
+                return self.tree_result_message(scene, event).ok().flatten();
+                #[cfg(not(feature = "text-widgets"))]
                 return event;
+            }
+            #[cfg(feature = "text-widgets")]
+            if self.asset_grid_composing(list_node) {
+                return None;
             }
             if let Some(Widget::VirtualGrid(grid)) = self.by_node.get_mut(&list_node) {
                 let shape = grid.geometry(spec.bounds, scale);
@@ -404,6 +488,12 @@ impl Widgets {
                 if changed {
                     scene.invalidate_content(list_node);
                 }
+                #[cfg(feature = "text-widgets")]
+                {
+                    let event = event.or_else(|| grid.asset_activation(list_node));
+                    return self.asset_grid_message(scene, event, true).ok().flatten();
+                }
+                #[cfg(not(feature = "text-widgets"))]
                 return event;
             }
             #[cfg(feature = "text-widgets")]
@@ -417,6 +507,7 @@ impl Widgets {
             let visible = list.visible_rows(spec.bounds, clip, scale);
             if request.action != Action::Click
                 || list.is_section(row)
+                || list.is_disabled_row(row)
                 || !list
                     .display_of(row)
                     .is_some_and(|index| visible.range.contains(&(index as u64)))
@@ -452,8 +543,12 @@ impl Widgets {
                 node: list_node,
                 row,
             });
+            let message = self.picker_list_message(scene, message);
             #[cfg(feature = "text-widgets")]
-            return self.select_list_message(scene, message).ok().flatten();
+            {
+                let message = self.combo_list_message(scene, message).ok()?;
+                return self.select_list_message(scene, message).ok().flatten();
+            }
             #[cfg(not(feature = "text-widgets"))]
             return message;
         }
@@ -462,6 +557,22 @@ impl Widgets {
         let control = self.enabled(node);
         if !self.accepts_input_owner(scene, node) {
             return None;
+        }
+        #[cfg(feature = "text-widgets")]
+        if self.number_ax_spec(node).is_some()
+            && matches!(request.action, Action::Increment | Action::Decrement)
+        {
+            return self
+                .number_key(
+                    scene,
+                    node,
+                    if request.action == Action::Increment {
+                        Key::Up
+                    } else {
+                        Key::Down
+                    },
+                )
+                .flatten();
         }
         if request.action == Action::ShowContextMenu && scene.modal_root().is_none() {
             let menu = *self.context_menus.get(&node)?;
@@ -711,7 +822,7 @@ fn grid_cells(
         child.set_row_index(source / shape.columns);
         child.set_column_index(source % shape.columns);
         let selected = grid.selected() == Some(item.key);
-        child.set_selected(selected);
+        child.set_selected(grid.is_chosen(item.key));
         child.add_action(Action::Click);
         nodes[index].1.push_child(child_id);
         if selected {
@@ -770,7 +881,7 @@ fn rows(
     parent: NodeId,
     layout: RectPx,
     clip: RectPx,
-    (scale, input_allowed): (f64, bool),
+    (scale, input_allowed, chips): (f64, bool, bool),
 ) {
     let id = parent.a11y_number();
     // Reserve separate list/table row namespaces; once the owner field is exhausted,
@@ -788,18 +899,25 @@ fn rows(
             continue;
         };
         let section = list.is_section(row_index);
-        let mut child = named(
-            if section {
-                Role::Heading
-            } else {
-                Role::ListBoxOption
-            },
-            list.label(row_index).expect("live list row"),
-        );
+        let label = list.label(row_index).expect("live list row");
+        let mut child = if chips {
+            named(Role::Button, &format!("Remove {label}"))
+        } else {
+            named(
+                if section {
+                    Role::Heading
+                } else {
+                    Role::ListBoxOption
+                },
+                label,
+            )
+        };
         child.set_bounds(bounds(area));
         if !section {
-            child.set_selected(list.is_selected(row_index));
-            if input_allowed {
+            if !chips {
+                child.set_selected(list.is_selected(row_index));
+            }
+            if input_allowed && !list.is_disabled_row(row_index) {
                 child.add_action(Action::Click);
             } else {
                 child.set_disabled();

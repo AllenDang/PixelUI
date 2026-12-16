@@ -26,22 +26,43 @@ impl FilePicker {
     ) -> Self {
         let picker = rfd::AsyncFileDialog::new().set_parent(&**window);
         let future = Box::pin(async move {
-            let result = match request {
-                FileDialog::Open { title } => picker.set_title(title).pick_file().await,
-                FileDialog::Save {
-                    title,
-                    suggested_name,
-                } => {
-                    picker
-                        .set_title(title)
-                        .set_file_name(suggested_name)
-                        .save_file()
-                        .await
+            let (title, mode, directory, filters) = request.into_parts();
+            let mut picker = picker.set_title(title);
+            if let Some(directory) = directory {
+                picker = picker.set_directory(directory);
+            }
+            for filter in filters {
+                picker = picker.add_filter(filter.name, &filter.extensions);
+            }
+            match mode {
+                FileDialogMode::Open => picker
+                    .pick_file()
+                    .await
+                    .map_or(FileChoice::NoSelection, |file| {
+                        FileChoice::Selected(file.path().to_owned())
+                    }),
+                FileDialogMode::Save { suggested_name } => picker
+                    .set_file_name(suggested_name)
+                    .save_file()
+                    .await
+                    .map_or(FileChoice::NoSelection, |file| {
+                        FileChoice::Selected(file.path().to_owned())
+                    }),
+                FileDialogMode::OpenMultiple => {
+                    FileChoice::files(picker.pick_files().await.map(|files| {
+                        files
+                            .into_iter()
+                            .map(|file| file.path().to_owned())
+                            .collect()
+                    }))
                 }
-            };
-            result.map_or(FileChoice::NoSelection, |file| {
-                FileChoice::Selected(file.path().to_owned())
-            })
+                FileDialogMode::Folder => picker
+                    .pick_folder()
+                    .await
+                    .map_or(FileChoice::NoSelection, |file| {
+                        FileChoice::SelectedFolder(file.path().to_owned())
+                    }),
+            }
         });
         Self { id, future }
     }
@@ -186,8 +207,12 @@ impl App {
             self.event_proxy.as_ref().expect("event loop proxy").clone(),
             id,
         )));
-        if let Some(complete) = self.panels[index].poll_file_picker(&waker) {
-            self.deliver_desktop_event(event_loop, index, Some(complete))?;
+        if let Some((id, choice)) = self.panels[index].poll_file_picker(&waker) {
+            self.deliver_desktop_event(
+                event_loop,
+                index,
+                Some(DesktopEvent::DialogComplete { id, choice }),
+            )?;
         }
         Ok(())
     }

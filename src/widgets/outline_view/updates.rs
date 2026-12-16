@@ -29,6 +29,23 @@ impl Widgets {
         }
     }
 
+    #[cfg(feature = "text-widgets")]
+    pub(in crate::widgets) fn replace_picker_outline(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        items: Vec<OutlineItem>,
+    ) -> Result<(), WidgetError> {
+        self.update_outline(
+            scene,
+            node,
+            |model| model.replace_projection(items, false),
+            |changed| *changed,
+        )
+        .map(|_| ())
+        .map_err(|_| WidgetError::InvalidPicker)
+    }
+
     /// Refresh an already-bound outline. See [`OutlineModel::replace_items`]
     /// for selection and expansion rules. No callback is replayed.
     pub fn replace_outline_items(

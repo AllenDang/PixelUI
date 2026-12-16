@@ -90,6 +90,10 @@ impl TextField {
         &self.editor
     }
 
+    pub(super) fn forget_history(&mut self) {
+        self.editor.forget_history();
+    }
+
     pub(crate) fn apply(&mut self, edit: Edit<'_>) -> Result<bool, TextError> {
         let changed = self.editor.apply(edit)?;
         self.follow = true;
@@ -426,8 +430,18 @@ impl Widgets {
         if let Some(&(picker, super::picker::Part::Hex)) = self.picker_parts.get(&node) {
             return self.picker_hex_edited(scene, picker);
         }
-        if self.refresh_select_query(scene, node) {
+        if self.refresh_select_query(scene, node)
+            || self.refresh_font_query(scene, node)
+            || self.refresh_asset_query(scene, node)
+            || self.refresh_tree_query(scene, node)
+            || self.refresh_range_field(scene, node)
+            || self.number_edited(scene, node)
+            || self.civil_field_edited(scene, node)
+        {
             return None;
+        }
+        if self.combos.get(&node).is_some() {
+            return self.combo_text_edited(scene, node).ok().flatten();
         }
         Some(super::WidgetMessage::TextChanged { node, revision })
     }

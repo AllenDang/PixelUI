@@ -67,12 +67,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         canvas,
         Widget::PixelCanvas(PixelCanvas::centered(source, 8)?),
     )?;
-    let picker = widgets.mount_picker(
+    let picker = widgets.mount_picker_popup(
         &mut scene,
         None,
+        "Brush color",
         PickerSpec::ColorStudio {
             value: saved,
-            palette: &[],
+            palette: &[("Ink", saved), ("Paint", paint)],
         },
     )?;
     let _layout = MeasuredLayout::measure(&picker.layout())?;

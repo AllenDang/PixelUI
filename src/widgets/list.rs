@@ -117,9 +117,20 @@ impl List {
             == Some(super::ListRowKind::Section)
     }
 
+    pub(super) fn is_disabled_row(&self, row: RowIndex) -> bool {
+        self.directory.as_ref().and_then(|order| order.kind(row)) == Some(ListRowKind::Disabled)
+    }
+
+    fn row_accepts_input(&self, row: RowIndex) -> bool {
+        self.display_of(row).is_some() && !self.is_section(row) && !self.is_disabled_row(row)
+    }
+
     pub(super) fn next_item(&self, up: bool) -> Option<RowIndex> {
         let current = self.selected.and_then(|row| self.display_of(row));
-        let item = |index| self.source_at(index).filter(|&row| !self.is_section(row));
+        let item = |index| {
+            self.source_at(index)
+                .filter(|&row| self.row_accepts_input(row))
+        };
         if up {
             (0..current.unwrap_or(self.labels.len()))
                 .rev()
@@ -144,7 +155,10 @@ impl List {
 
     #[cfg(feature = "text-widgets")]
     pub(super) fn item_count(&self) -> usize {
-        self.labels.len()
+        (0..self.labels.len())
+            .filter_map(|i| self.source_at(i))
+            .filter(|&row| !self.is_section(row))
+            .count()
     }
 
     pub(super) fn is_selected(&self, row: RowIndex) -> bool {
@@ -154,6 +168,9 @@ impl List {
     }
 
     pub(super) fn toggle_row(&mut self, node: NodeId, row: RowIndex) -> Option<WidgetMessage> {
+        if !self.row_accepts_input(row) {
+            return None;
+        }
         let set = self.multiple.as_mut()?;
         self.selected = Some(row);
         let selected = set.toggle(row.0);
@@ -198,11 +215,48 @@ impl List {
             + self.scroll.offset(content, viewport))
             / height;
         self.source_at(usize::try_from(index).ok()?)
-            .filter(|&row| !self.is_section(row))
+            .filter(|&row| self.row_accepts_input(row))
     }
 }
 
 impl Widgets {
+    pub(super) fn is_select_chip_list(&self, _node: NodeId) -> bool {
+        #[cfg(feature = "text-widgets")]
+        {
+            matches!(
+                self.select_parts.get(&_node),
+                Some((_, super::select::Part::Chips))
+            )
+        }
+        #[cfg(not(feature = "text-widgets"))]
+        {
+            false
+        }
+    }
+
+    #[cfg(feature = "text-widgets")]
+    pub(super) fn keep_asset_list_cursor(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        key: RowKey,
+    ) -> Result<(), WidgetError> {
+        let bounds = scene
+            .widget_bounds(node)
+            .ok_or(WidgetError::UnknownNode { node })?;
+        let Some(Widget::List(view)) = self.by_node.get_mut(&node) else {
+            return Err(WidgetError::InvalidList);
+        };
+        if let Some(row) = view.directory.as_ref().and_then(|dir| dir.row_for_key(key)) {
+            view.selected = Some(row);
+            let (step, content, viewport) = view.dimensions(bounds, self.dropdown_scale);
+            let top = view.display_of(row).expect("live cursor") as u64 * step;
+            view.scroll.reveal(top, top + step, content, viewport);
+            scene.invalidate_content(node);
+        }
+        Ok(())
+    }
+
     pub fn list_row_key(&self, node: NodeId, row: RowIndex) -> Option<super::RowKey> {
         let Widget::List(list) = self.by_node.get(&node)? else {
             return None;
