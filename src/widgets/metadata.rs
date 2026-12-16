@@ -10,6 +10,12 @@ pub(super) struct Metadata<K, V> {
     values: Vec<V>,
 }
 
+impl<K: Ord, V> Default for Metadata<K, V> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<K: Ord, V> Metadata<K, V> {
     pub(super) const fn new() -> Self {
         Self {

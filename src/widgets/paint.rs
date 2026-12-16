@@ -224,6 +224,12 @@ impl Widgets {
             ..bounds
         };
         let typography = |ink| (font, ink, theme.pixel_text);
+        let node_icon = self.icons.get(&item.node).copied();
+        let paint_icon = |canvas: &mut Canvas<'_>, area, clip, appearance, icon_only| {
+            node_icon.map_or(area, |icon| {
+                icon.paint_label(canvas, area, clip, scale, appearance, icon_only)
+            })
+        };
         match widget {
             Widget::Label { text: label } => {
                 let mut area = contents;
@@ -235,12 +241,14 @@ impl Widgets {
                 if let Some(format) = self.label_formats.get(&item.node) {
                     layout = format.layout;
                     if let Some(icon) = &format.icon
+                        && node_icon.is_none()
                         && let Some((rect, left)) = icon.place(area, scale)
                     {
                         canvas.blit_nearest(&icon.image.pixmap()?, rect, clip);
                         area.left = left;
                     }
                 }
+                area = paint_icon(canvas, area, clip, (theme.text, true), label.is_empty());
                 #[cfg(feature = "text-widgets")]
                 if let Some((size, attrs)) = self.picker_font_sample(item.node) {
                     if let Some(clip) = clip.intersect(area) {
@@ -284,18 +292,21 @@ impl Widgets {
             }
             Widget::Group { label, kind } => {
                 fill(canvas, bounds, clip, tone(theme.surface, -17));
-                if matches!(kind, GroupKind::Form | GroupKind::Section) && !label.is_empty() {
+                if matches!(kind, GroupKind::Form | GroupKind::Section)
+                    && (!label.is_empty() || node_icon.is_some())
+                {
                     let bottom = bounds
                         .top
                         .saturating_add((font * 1.5).ceil() as i32 + grid)
                         .min(bounds.bottom);
-                    text.line(
+                    let area = paint_icon(
                         canvas,
-                        label,
                         RectPx { bottom, ..contents },
                         clip,
-                        typography(theme.text),
+                        (theme.text, true),
+                        label.is_empty(),
                     );
+                    text.line(canvas, label, area, clip, typography(theme.text));
                 }
             }
             Widget::Separator => {
@@ -311,6 +322,11 @@ impl Widgets {
             #[cfg(feature = "text-widgets")]
             Widget::TextField(field) => {
                 plate(canvas, bounds, clip, theme.pressed, grid, true);
+                if let Some(icon) = field.icon()
+                    && let Some((_, Some(rect))) = field.areas(bounds, theme, scale)
+                {
+                    icon.paint(canvas, rect, clip, theme.text, true);
+                }
                 if let Some(layout) =
                     text.editor
                         .layout(&mut text.backend, field, bounds, theme, scale)
@@ -327,16 +343,17 @@ impl Widgets {
                     [theme.surface, theme.accent],
                     *value,
                 );
-                text.line(
+                let area = paint_icon(
                     canvas,
-                    label,
                     RectPx {
                         bottom: top,
                         ..contents
                     },
                     clip,
-                    typography(theme.text),
+                    (theme.text, true),
+                    label.is_empty(),
                 );
+                text.line(canvas, label, area, clip, typography(theme.text));
             }
             Widget::Spinner { label } => {
                 let left = pixel::spinner(
@@ -347,13 +364,14 @@ impl Widgets {
                     [theme.track, theme.accent],
                     self.spinner_step,
                 );
-                text.line(
+                let area = paint_icon(
                     canvas,
-                    label,
                     RectPx { left, ..contents },
                     clip,
-                    typography(theme.text),
+                    (theme.text, true),
+                    false,
                 );
+                text.line(canvas, label, area, clip, typography(theme.text));
             }
             Widget::Status { label, kind } => {
                 let (symbol, ink) = match kind {
@@ -363,49 +381,64 @@ impl Widgets {
                     StatusKind::Error => ("X", color(245, 149, 142)),
                     StatusKind::Empty => ("-", theme.muted_text),
                 };
-                let left = contents
-                    .left
-                    .saturating_add((font.max(8.) as i32).saturating_add(3 * grid));
-                text.line(
-                    canvas,
-                    symbol,
-                    RectPx {
-                        right: left,
-                        ..contents
-                    },
-                    clip,
-                    typography(ink),
-                );
-                text.line(
-                    canvas,
-                    label,
-                    RectPx { left, ..contents },
-                    clip,
-                    typography(theme.text),
-                );
+                let area = if node_icon.is_some() {
+                    paint_icon(canvas, contents, clip, (ink, true), label.is_empty())
+                } else {
+                    let left = contents
+                        .left
+                        .saturating_add((font.max(8.) as i32).saturating_add(3 * grid));
+                    text.line(
+                        canvas,
+                        symbol,
+                        RectPx {
+                            right: left,
+                            ..contents
+                        },
+                        clip,
+                        typography(ink),
+                    );
+                    RectPx { left, ..contents }
+                };
+                text.line(canvas, label, area, clip, typography(theme.text));
             }
             Widget::Swatch { label, color } => {
                 let left = pixel::swatch(canvas, contents, clip, grid, theme.surface, *color);
-                text.line(
+                let area = paint_icon(
                     canvas,
-                    label,
                     RectPx { left, ..contents },
                     clip,
-                    typography(theme.text),
+                    (theme.text, true),
+                    false,
                 );
+                text.line(canvas, label, area, clip, typography(theme.text));
             }
             Widget::Image(image) => canvas.blit_nearest(&image.pixmap()?, bounds, clip),
             Widget::Overlay(_) => plate(canvas, bounds, clip, theme.surface, grid, false),
             Widget::Tooltip { text: label } => {
                 plate(canvas, bounds, clip, theme.track, grid, false);
-                text.line(canvas, label, contents, clip, typography(theme.text));
+                let area = paint_icon(canvas, contents, clip, (theme.text, true), label.is_empty());
+                text.line(canvas, label, area, clip, typography(theme.text));
             }
             Widget::Table(table) => {
                 table.paint(canvas, bounds, clip, scale, (theme, focused), text)
             }
-            Widget::Outline(outline) => outline.paint(canvas, bounds, clip, scale, theme, text),
+            Widget::Outline(outline) => outline.paint(
+                canvas,
+                bounds,
+                clip,
+                scale,
+                (theme, self.item_icons.get(&item.node)),
+                text,
+            ),
             Widget::Splitter(split) => split.paint(canvas, bounds, clip, scale, theme),
-            Widget::VirtualGrid(grid) => grid.paint(canvas, bounds, clip, scale, theme, text),
+            Widget::VirtualGrid(grid) => grid.paint(
+                canvas,
+                bounds,
+                clip,
+                scale,
+                (theme, self.item_icons.get(&item.node)),
+                text,
+            ),
             Widget::ScrollArea(area) => area.paint(canvas, bounds, clip, scale, theme),
             Widget::PixelCanvas(view) => view.paint(
                 canvas,
@@ -418,6 +451,7 @@ impl Widgets {
                 canvas.fill(clip, theme.surface);
                 let visible = list.visible_rows(bounds, clip, scale);
                 let chips = self.is_select_chip_list(item.node);
+                let icons = self.item_icons.get(&item.node);
                 for index in visible.range.clone() {
                     let row = visible.rect(bounds, index);
                     let Some(row_index) = list.source_at(index as usize) else {
@@ -454,23 +488,35 @@ impl Widgets {
                     } else {
                         std::borrow::Cow::Borrowed(label)
                     };
-                    text.line(
-                        canvas,
-                        &label,
-                        RectPx {
-                            left: contents.left,
-                            right: contents.right,
-                            ..row
-                        },
-                        clip,
-                        typography(if section {
-                            theme.accent
-                        } else if list.is_disabled_row(row_index) {
-                            theme.muted_text
-                        } else {
-                            theme.text
-                        }),
-                    );
+                    let enabled = !list.is_disabled_row(row_index);
+                    let ink = if section {
+                        theme.accent
+                    } else if enabled {
+                        theme.text
+                    } else {
+                        theme.muted_text
+                    };
+                    let area = RectPx {
+                        left: contents.left,
+                        right: contents.right,
+                        ..row
+                    };
+                    let area = icons
+                        .and_then(|icons| {
+                            self.list_row_key(item.node, row_index)
+                                .and_then(|key| icons.get(&key))
+                        })
+                        .map_or(area, |style| {
+                            style.paint_label(
+                                canvas,
+                                area,
+                                clip,
+                                scale,
+                                (ink, enabled),
+                                label.is_empty(),
+                            )
+                        });
+                    text.line(canvas, &label, area, clip, typography(ink));
                     if focused && (chips || list.is_multiple()) && list.selected == Some(row_index)
                     {
                         pixel::focus(canvas, row, clip, scale, theme.text);
@@ -628,10 +674,12 @@ impl Widgets {
                             );
                         }
                         let sep = if label.is_empty() { "" } else { " " };
+                        let number =
+                            paint_icon(canvas, parts.number, clip, (ink, spec.enabled), false);
                         text.label_text(
                             canvas,
                             &format!("{label}{sep}{}", value.value),
-                            parts.number,
+                            number,
                             clip,
                             typography(ink),
                             LabelLayout {
@@ -720,11 +768,16 @@ impl Widgets {
                     }
                 }
                 if let Some(clip) = inset(bounds, grid).intersect(clip) {
-                    if matches!(spec.kind, ControlKind::Segment { .. }) {
+                    let is_segment = matches!(spec.kind, ControlKind::Segment { .. });
+                    if is_segment {
+                        area = inset(bounds, 2 * grid);
+                    }
+                    area = paint_icon(canvas, area, clip, (ink, spec.enabled), label.is_empty());
+                    if is_segment {
                         text.label_text(
                             canvas,
                             label,
-                            inset(bounds, 2 * grid),
+                            area,
                             clip,
                             typography(ink),
                             LabelLayout {

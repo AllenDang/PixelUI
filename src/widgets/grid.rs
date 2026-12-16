@@ -318,9 +318,10 @@ impl VirtualGrid {
         bounds: RectPx,
         clip: RectPx,
         scale: f64,
-        theme: Theme,
+        style: (Theme, Option<&super::Metadata<RowKey, super::IconStyle>>),
         text: &mut TextPainter,
     ) {
+        let (theme, icons) = style;
         pixel::fill(canvas, bounds, clip, pixel::tone(theme.surface, -15));
         let geometry = self.geometry(bounds, scale);
         let grid = pixel::unit(scale);
@@ -384,6 +385,16 @@ impl VirtualGrid {
                     (font * 1.85, theme.text, false),
                 );
                 contents.top = bottom;
+            }
+            if let Some(icon) = icons.and_then(|icons| icons.get(&item.key)) {
+                contents = icon.paint_label(
+                    canvas,
+                    contents,
+                    clip,
+                    scale,
+                    (theme.text, true),
+                    item.label.is_empty(),
+                );
             }
             text.line(
                 canvas,

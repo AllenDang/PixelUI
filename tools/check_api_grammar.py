@@ -29,6 +29,7 @@ COMPOSITIONS = {
     "compose_file_dialogs": DESKTOP_FEATURES,
     "compose_font_picker": TEXT_FEATURES,
     "compose_gradient_picker": ("widgets",),
+    "compose_icons": ("widgets",),
     "compose_number_input": TEXT_FEATURES,
     "compose_palette": ("widgets",),
     "compose_pickers": ("widgets",),

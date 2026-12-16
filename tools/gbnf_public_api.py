@@ -392,6 +392,11 @@ def owner_path(name):
     first, separator, rest = name.partition("::")
     return f"pixelui::{PATH_CODES.get(first, first)}{separator}{rest}"
 
+def heading_fields(line):
+    prefix = next((p for p in ("#@", "# @ ") if line.startswith(p)), None)
+    return line[len(prefix):].split("|") if prefix else None
+
+
 
 def format_reference(snapshots):
     if sorted(s["platform"] for s in snapshots) != sorted(PLATFORMS):
@@ -402,23 +407,22 @@ def format_reference(snapshots):
             availability[tuple(row)].add(snapshot["platform"])
     groups = defaultdict(list)
     for (owner, hidden, decl, features), platforms in availability.items():
-        platform = "*" if len(platforms) == len(PLATFORMS) else "+".join(sorted(platforms))
+        platform = "" if len(platforms) == len(PLATFORMS) else "+".join(sorted(platforms))
         groups[owner, hidden, platform, features].append(decl)
     lines = [BEGIN.rstrip(),
-             "# Heading: path relative to pixelui|targets (* = all)|Cargo feature floor.",
+             "# #@path|targets|features. Empty targets = all; empty features = no gate.",
              "# Path prefixes: " + ", ".join(f"{code}={module}" for code, module in PATH_CODES.items()) + ".",
              "# Features: " + ", ".join(f"{code}={feature}" for code, feature in FEATURE_CODES.items()) + ".",
-             "# A type heading owns the following inherent methods or variants. Private fields are not literal inputs.",
-             "# impl lists standard trait implementations, not additional PixelUI method declarations.",
+             "# Methods/variants belong to their type heading. Private fields are not literal inputs.",
              *(f"# {code} = {full.removeprefix('impl ')}" for code, full in IMPL_CODES.items()),
-             "# diagnostic is a doc-hidden public seam, not a supported ordinary runner."]
+             "# diagnostic = doc-hidden, not for ordinary apps."]
     codes = {feature: code for code, feature in FEATURE_CODES.items()}
     impl_codes = {full: code for code, full in IMPL_CODES.items()}
     path_codes = {module: code for code, module in PATH_CODES.items()}
     for (owner, hidden, platform, features), entries in sorted(groups.items()):
         first, separator, rest = owner.removeprefix("pixelui::").partition("::")
         path = path_codes.get(first, first) + separator + rest
-        heading = f"# @ {path}|{platform}|{feature_codes(features, codes) or '-'}"
+        heading = f"#@{path}|{platform}|{feature_codes(features, codes)}"
         if hidden:
             heading += "|diagnostic"
         lines += [heading, *("#" + impl_codes.get(entry, entry) for entry in sorted(entries))]
@@ -439,11 +443,11 @@ def check_reference(snapshot, reference):
     for line in reference.splitlines():
         if line == END.rstrip():
             break
-        if line.startswith("# @ "):
-            owner, platforms, features, *hidden = line[4:].split("|")
+        if heading := heading_fields(line):
+            owner, platforms, features, *hidden = heading
             owner = owner_path(owner)
             features = feature_codes(features, FEATURE_CODES)
-            applies = platforms in {"*", "all"} or snapshot["platform"] in platforms.split("+")
+            applies = platforms in {"", "*", "all"} or snapshot["platform"] in platforms.split("+")
         elif applies and line.startswith("#"):
             entry = line[1:].lstrip()
             actual.add((owner, bool(hidden), IMPL_CODES.get(entry, entry), "" if features == "-" else features))

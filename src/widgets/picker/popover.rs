@@ -872,6 +872,7 @@ impl Widgets {
         self.picker_parts.remove(&node);
         self.overlay_layouts.remove(&node);
         self.label_formats.remove(&node);
+        self.forget_icons(node);
         self.text_roles.remove(&node);
         self.scroll_areas.retain(|&id| id != node);
         #[cfg(feature = "text-widgets")]

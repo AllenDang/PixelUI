@@ -48,6 +48,8 @@ cargo run --locked --release --features text-widgets,desktop-services,accessibil
 
 In the Gallery, open **Date & time** under **Controls → Calendar & Time**, **Color** under **Drawing → Color Mixer**, or either searchable picker under **Text → Search & Forms**.
 
+The Gallery shows [built-in and custom monochrome icons](docs/WIDGET_RUNTIME_API.md#icons) on labels, controls, menus, and search fields.
+
 See the [build guide](docs/BUILD.md) for feature flags and platform notes.
 
 Pixelui is in development; native IME and desktop integration are not yet fully verified across all target configurations.

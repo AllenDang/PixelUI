@@ -6,9 +6,9 @@ use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
 use pixelui::text::{Edit, TextError};
 use pixelui::widgets::{
-    ComboMode, ComboSpec, ComboValue, List, ListRow, ListRowKind, ListSelectionMode,
-    PaletteCommand, Progress, RowKey, SelectListSpec, SelectOption, TextField, TextRole, Theme,
-    Widget, WidgetError, WidgetMessage, Widgets,
+    ComboMode, ComboSpec, ComboValue, Icon, IconStyle, List, ListRow, ListRowKind,
+    ListSelectionMode, PaletteCommand, Progress, RowKey, SelectListSpec, SelectOption, TextField,
+    TextRole, Theme, Widget, WidgetError, WidgetMessage, Widgets,
 };
 
 const RECENT: [&str; 3] = ["PixelUI", "Calendar", "中文"];
@@ -230,6 +230,15 @@ pub fn mount(
     let suggestions = rows[2];
     let submissions = rows[4];
     widgets.bind_search_suggestions(scene, query, suggestions)?;
+    widgets.set_icon(
+        scene,
+        query,
+        Some(IconStyle {
+            icon: Icon::named("search").unwrap(),
+            side: 14,
+            tint: None,
+        }),
+    )?;
     if root.is_some() {
         for node in [query, suggestions, rows[5], rows[6]] {
             widgets.set_text_role(scene, node, TextRole::Body)?;
@@ -558,6 +567,15 @@ fn searchable_pickers(
             ],
         },
     )?;
+    let pen = IconStyle {
+        icon: Icon::named("edit").unwrap(),
+        side: 16,
+        tint: None,
+    };
+    widgets.set_icon(scene, preset.node, Some(pen))?;
+    for option in [RowKey(0), RowKey(1), RowKey(2), RowKey(3)] {
+        widgets.set_item_icon(scene, preset.node, option, Some(pen))?;
+    }
     preset.preferred.width = 140;
     tags.preferred.width = 140;
     for node in [preset.node, tags.node] {

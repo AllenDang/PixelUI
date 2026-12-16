@@ -209,9 +209,13 @@ impl OutlineView {
         bounds: RectPx,
         clip: RectPx,
         scale: f64,
-        theme: Theme,
+        style: (
+            Theme,
+            Option<&super::Metadata<super::RowKey, super::IconStyle>>,
+        ),
         text: &mut TextPainter,
     ) {
+        let (theme, icons) = style;
         pixel::fill(canvas, bounds, clip, theme.surface);
         let font = f32::from(theme.font_size) * scale as f32;
         let style = (font, theme.text, theme.pixel_text);
@@ -230,7 +234,20 @@ impl OutlineView {
                 );
             }
             let left = marker.right.saturating_add(3 * pixel::unit(scale));
-            text.line(canvas, row.label, RectPx { left, ..band }, clip, style);
+            let area = RectPx { left, ..band };
+            let area = icons
+                .and_then(|icons| icons.get(&row.key))
+                .map_or(area, |icon| {
+                    icon.paint_label(
+                        canvas,
+                        area,
+                        clip,
+                        scale,
+                        (theme.text, true),
+                        row.label.is_empty(),
+                    )
+                });
+            text.line(canvas, row.label, area, clip, style);
         }
     }
 

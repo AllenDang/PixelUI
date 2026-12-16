@@ -3,7 +3,7 @@
 import re
 from collections import defaultdict
 
-from gbnf_public_api import owner_path
+from gbnf_public_api import heading_fields, owner_path
 
 
 def import_rules(rule, q, reference):
@@ -12,8 +12,8 @@ def import_rules(rule, q, reference):
     declarations = defaultdict(set)
     owner = None
     for line in reference.splitlines():
-        if line.startswith("# @ "):
-            owner = owner_path(line[4:].split("|", 1)[0])
+        if heading := heading_fields(line):
+            owner = owner_path(heading[0])
         elif owner and (module := re.match(r"# ?mod (\w+)", line)):
             modules.add(owner + "::" + module[1])
         elif owner and (item := re.match(
@@ -123,8 +123,10 @@ RECIPES = """\
 # FramePlan::repaint/write_xrgb with actual buffer age (0 unknown). Confirm only
 # after successful native submit; drop abandoned plans. Image::new needs premultiplied Pixels.
 #
-# format_label/set_text_role style labels. TextField modes: normal, search,
-# password. Check revision/range for surrounding edits; never replace a live mark.
+# format_label/set_text_role style labels. TextField: normal/search/password.
+# Check revision/range for surrounding edits; never replace a live mark.
+# set_icon uses Icon::named or from_pattern (# ink, . transparent); size the host.
+# set_item_icon uses RowKey; set an accessible name on an icon-only button.
 # bind_search_suggestions links a List; handle SearchSubmitted/ListActivated,
 # apply via Edit::ReplaceAll (one undo). Guards don't cover arbitrary callbacks.
 # Never log/display passwords; wait for a confirmed clipboard receipt before cut.

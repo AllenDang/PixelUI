@@ -3,7 +3,7 @@
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::text_backend::{EditorInk, EditorText, FontEngine};
-use super::{Theme, Widget, WidgetError, Widgets, pixel};
+use super::{IconStyle, Theme, Widget, WidgetError, Widgets, pixel};
 use crate::{
     raster::Canvas,
     scene::{NodeId, PointPx, RectPx, Scene},
@@ -23,6 +23,7 @@ pub struct TextField {
     pub(crate) suggestions: Option<NodeId>,
     pub(crate) label: Option<NodeId>,
     pub(crate) submit: Option<NodeId>,
+    icon: Option<IconStyle>,
     session: Option<ImeSession>,
     #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
     appkit_replacement: Option<ByteRange>,
@@ -38,12 +39,52 @@ impl TextField {
             suggestions: None,
             label: None,
             submit: None,
+            icon: None,
             session: None,
             #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
             appkit_replacement: None,
             scroll: (0, 0),
             follow: true,
         })
+    }
+
+    pub(super) fn icon(&self) -> Option<IconStyle> {
+        self.icon
+    }
+
+    pub(super) fn set_icon(&mut self, icon: Option<IconStyle>) {
+        self.icon = icon;
+    }
+
+    pub(super) fn areas(
+        &self,
+        bounds: RectPx,
+        theme: Theme,
+        scale: f64,
+    ) -> Option<(RectPx, Option<RectPx>)> {
+        let pad = ((f64::from(theme.padding) * scale).round() as i32).max(2);
+        let mut area = pixel::inset(bounds, pad);
+        area.intersect(bounds)?;
+        let size = (f32::from(theme.font_size) * scale as f32).clamp(1., 512.);
+        let height = (size * 1.3).ceil() as i32;
+        if self.editor.mode() != TextMode::MultiLine {
+            let extra = (area.bottom.saturating_sub(area.top) - height).max(0) / 2;
+            area.top += extra;
+            area.bottom = area.bottom.min(area.top.saturating_add(height));
+        }
+        let first_line = RectPx {
+            bottom: area.bottom.min(area.top.saturating_add(height)),
+            ..area
+        };
+        if let Some((icon, text)) = self
+            .icon
+            .and_then(|icon| icon.place(first_line, scale, false))
+        {
+            area.left = text.left;
+            Some((area, Some(icon)))
+        } else {
+            Some((area, None))
+        }
     }
 
     /// A single-line password. The caller can explicitly read the retained value,
@@ -563,17 +604,10 @@ impl EditorPainter {
         theme: Theme,
         scale: f64,
     ) -> Option<TextLayout<'_>> {
-        let pad = ((f64::from(theme.padding) * scale).round() as i32).max(2);
-        let mut area = pixel::inset(bounds, pad);
-        area.intersect(bounds)?;
+        let (area, _) = field.areas(bounds, theme, scale)?;
         let size = (f32::from(theme.font_size) * scale as f32).clamp(1., 512.);
         let height = (size * 1.3).ceil();
         let multi = field.editor.mode() == TextMode::MultiLine;
-        if !multi {
-            let extra = (area.bottom.saturating_sub(area.top) - height as i32).max(0) / 2;
-            area.top += extra;
-            area.bottom = area.bottom.min(area.top.saturating_add(height as i32));
-        }
         let width = area.right.abs_diff(area.left) as f32;
         let display = field.editor.display();
         self.scratch.clear();

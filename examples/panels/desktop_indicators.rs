@@ -4,12 +4,11 @@ use pixelui::controls::{
 };
 use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout};
-use pixelui::raster::{ExtentPx, Pixel};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
 #[cfg(feature = "text-widgets")]
 use pixelui::widgets::NumberInputSpec;
 use pixelui::widgets::{
-    DropdownSpec, Image, LabelAlign, LabelFormat, LabelIcon, LabelLayout, LabelOverflow,
+    DropdownSpec, Icon, IconStyle, LabelAlign, LabelFormat, LabelLayout, LabelOverflow,
     OverlayKind, Progress, StatusKind, TextRole, Theme, Widget, WidgetMessage, Widgets,
 };
 
@@ -72,13 +71,30 @@ pub fn mount(
             .into(),
         },
     )?;
-    let pixels = [0, 1, 0, 1, 1, 1, 0, 1, 0].map(|set| {
-        if set == 0 {
-            Pixel::TRANSPARENT
-        } else {
-            Pixel::from_straight(theme.accent)
-        }
-    });
+    // Original app artwork, specified directly in Rust instead of an image asset.
+    let spark = Icon::from_pattern(&[
+        ".....#.....",
+        ".....#.....",
+        ".....#.....",
+        "....###....",
+        "...#####...",
+        "###########",
+        "...#####...",
+        "....###....",
+        ".....#.....",
+        ".....#.....",
+        ".....#.....",
+    ])
+    .expect("valid icon pattern");
+    widgets.set_icon(
+        scene,
+        headline,
+        Some(IconStyle {
+            icon: spark,
+            side: 16,
+            tint: Some(theme.accent),
+        }),
+    )?;
     widgets.format_label(
         scene,
         headline,
@@ -87,16 +103,7 @@ pub fn mount(
                 align: LabelAlign::Center,
                 overflow: LabelOverflow::Wrap,
             },
-            icon: Some(LabelIcon {
-                image: Image::new(
-                    ExtentPx {
-                        width: 3,
-                        height: 3,
-                    },
-                    pixels.into(),
-                )?,
-                side: 15,
-            }),
+            icon: None,
         },
     )?;
     let amount = ControlId(1001);
@@ -223,6 +230,15 @@ pub fn mount(
             skin: None,
         },
     )?;
+    widgets.set_icon(
+        scene,
+        picker,
+        Some(IconStyle {
+            icon: Icon::named("export").unwrap(),
+            side: 16,
+            tint: None,
+        }),
+    )?;
     let menu = scene.panel_node(
         None,
         bounds,
@@ -263,6 +279,15 @@ pub fn mount(
                 label: label.into(),
                 skin: None,
             },
+        )?;
+        widgets.set_icon(
+            scene,
+            option,
+            Some(IconStyle {
+                icon: Icon::named("image").unwrap(),
+                side: 14,
+                tint: None,
+            }),
         )?;
     }
     widgets.bind_dropdown(

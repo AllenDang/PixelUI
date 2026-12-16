@@ -1,5 +1,5 @@
 use super::*;
-use crate::scene::NodeSpec;
+use crate::{controls::ButtonStyle, scene::NodeSpec};
 
 const VIEW: RectPx = RectPx {
     left: 0,
@@ -407,6 +407,42 @@ fn control_widget(id: u32, label: &str, kind: ControlKind, enabled: bool) -> Wid
         label: label.into(),
         skin: None,
     }
+}
+
+#[test]
+fn icon_only_button_keeps_its_accessibility_name_and_click_action() {
+    let mut scene = Scene::new(VIEW).unwrap();
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    let node = add(&mut scene, None, VIEW, true, true);
+    widgets
+        .bind(
+            &scene,
+            node,
+            control_widget(42, "", ControlKind::Button(ButtonStyle::Secondary), true),
+        )
+        .unwrap();
+    widgets
+        .set_accessible_name(&mut scene, node, "Search".into())
+        .unwrap();
+    widgets
+        .set_icon(
+            &mut scene,
+            node,
+            Some(IconStyle {
+                icon: Icon::named("search").unwrap(),
+                side: 16,
+                tint: None,
+            }),
+        )
+        .unwrap();
+    let ax_id = AxId(node.a11y_number());
+    let tree = widgets.ax_project(&mut scene, "Icons", VIEW, 1.);
+    let button = find(&tree, ax_id).unwrap();
+    assert_eq!(button.role(), Role::Button);
+    assert_eq!(button.label(), Some("Search"));
+    assert!(
+        matches!(widgets.ax_action(&mut scene, call(Action::Click, ax_id, None), 1.), Some(WidgetMessage::Control(event)) if event.control == ControlId(42) && event.change == ControlChange::Activated)
+    );
 }
 
 #[test]

@@ -38,6 +38,8 @@ mod dropdown;
 pub use dropdown::DropdownSpec;
 mod grid;
 pub use grid::{GridItem, VirtualGrid};
+mod icon;
+pub use icon::{BUILTIN_ICONS, Icon, IconStyle};
 mod label;
 pub use label::{LabelAlign, LabelFormat, LabelIcon, LabelLayout, LabelOverflow, TextRole};
 mod list_rows;
@@ -147,6 +149,8 @@ pub struct Widgets {
     by_node: NodeMap<Widget>,
     custom: custom::CustomWidgets,
     label_formats: Metadata<NodeId, LabelFormat>,
+    icons: Metadata<NodeId, IconStyle>,
+    item_icons: Metadata<NodeId, Metadata<RowKey, IconStyle>>,
     text_roles: Metadata<NodeId, TextRole>,
     dropdowns: Metadata<ControlId, dropdown::Dropdown>,
     pickers: Metadata<NodeId, picker::Mounted>,
@@ -212,6 +216,8 @@ impl Widgets {
             by_node: NodeMap::new(),
             custom: custom::CustomWidgets::default(),
             label_formats: Metadata::new(),
+            icons: Metadata::new(),
+            item_icons: Metadata::new(),
             text_roles: Metadata::new(),
             dropdowns: Metadata::new(),
             pickers: Metadata::new(),

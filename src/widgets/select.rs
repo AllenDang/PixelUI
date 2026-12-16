@@ -116,7 +116,7 @@ pub(super) struct Select {
     pub(super) popup: NodeId,
     query: NodeId,
     searchable: bool,
-    list: NodeId,
+    pub(super) list: NodeId,
     status: NodeId,
     apply: Option<NodeId>,
     bar: Option<SelectionBar>,
@@ -861,6 +861,7 @@ impl Widgets {
                 )
             {
                 self.by_node.remove(&node);
+                self.forget_icons(node);
                 self.select_parts.remove(&node);
                 self.text_roles.remove(&node);
                 #[cfg(feature = "accessibility")]

@@ -469,6 +469,7 @@ impl Widgets {
                     scene.remove(member)?;
                 }
                 self.by_node.remove(&member);
+                self.forget_icons(member);
                 self.text_roles.remove(&member);
                 #[cfg(feature = "accessibility")]
                 self.accessible_names.remove(&member);

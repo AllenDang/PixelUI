@@ -117,6 +117,10 @@ impl List {
             == Some(super::ListRowKind::Section)
     }
 
+    pub(super) fn is_keyed(&self) -> bool {
+        self.directory.is_some()
+    }
+
     pub(super) fn is_disabled_row(&self, row: RowIndex) -> bool {
         self.directory.as_ref().and_then(|order| order.kind(row)) == Some(ListRowKind::Disabled)
     }

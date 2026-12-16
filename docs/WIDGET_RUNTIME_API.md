@@ -23,6 +23,21 @@ Use `Widgets::widget(&scene, node)` to read a live built-in binding as `&Widget`
 | Text and search fields | `text_editor`; owner reads and protected external text are separate | `edit_text`, configured submit/suggestion bindings | `TextChanged` for document edits and `SearchSubmitted` for submission. Selection/preedit are not document changes; IME state is not an application command. |
 | Custom primitive | Application-defined typed data via `custom_widget` | `edit_custom`; custom input and AX handled on the primitive | `CustomResponse::Emit { code, changed }` sends window-local `WidgetMessage::Custom { node, code }` for input/AX. Read payload/state using `custom_widget` in the callback. `changed` requests paint and AX invalidation; lifecycle notifications only honor the invalidation flag. Custom IME and AX descendants remain out of scope. |
 
+## Icons
+
+With `widgets`, use `Icon::named("search")` for a built-in icon; `BUILTIN_ICONS` lists all names. For a custom icon, use `Icon::from_pattern` with rectangular ASCII rows (`#` is ink; `.` or space is transparent), or `Icon::from_rows` with 16 bit rows (bit 15 is leftmost). Both constructors are `const`. The mask is 32 bytes and stores no color.
+
+```rust,ignore
+let spark = Icon::from_pattern(&["..#..", ".###.", "#####", ".###.", "..#.."]).unwrap();
+widgets.set_icon(&mut scene, button, Some(IconStyle { icon: spark, side: 16, tint: None }))?;
+```
+
+`set_icon` is optional on labels, tooltips, form/section headings, buttons and other controls (including tabs and menus), picker triggers, progress, spinner, status, swatch, and text fields. Size the host to leave room for the leading icon. `tint: None` uses the widget's ink; disabled controls use muted ink even with an explicit tint. An empty button label centers the icon; call `set_accessible_name` with `accessibility` so the action has a name. Pass `None` to remove the icon. A mask on a label takes precedence over its `LabelFormat` image while installed; use `Image` for multicolor artwork.
+
+`set_item_icon` targets a `RowKey` in a keyed list, outline, virtual grid, Select, or ComboBox. The icon survives filtering and row reordering. Explicitly remove per-key icons that the application no longer needs. Icons are decorative: they do not replace accessible text or change selection semantics.
+
+## Picker workflows
+
 For a dropdown-style date, time, date-time, or color picker, use `mount_picker_popup(scene, parent, label, spec)` and lay out only `picker.layout()`. Date-only closes on a day pick. `PickerSpec::DateTime { date, time, week_start }` opens a calendar and two time columns as one editor; Apply sends one `PickerChange::DateTime { date, time }`. Time and color also use Apply. Escape or an outside click discards unsaved changes. The scrollable body never takes Apply/Cancel away, and `picker_value` and `PickerChanged` refer to the trigger node.
 
 Use `mount_picker` for inline date, time, and color controls; `DateTime` always opens as a popup. Remove or hide the returned root as a unit. Use `CivilMonth`, `CivilTime`, or `ColorDraft` directly for custom compositions.

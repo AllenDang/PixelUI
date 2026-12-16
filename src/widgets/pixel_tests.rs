@@ -210,6 +210,129 @@ fn formatted_label_paints_aspect_fit_icon_and_invalidates_on_reset() {
 }
 
 #[test]
+fn optional_button_icon_invalidates_pixels_without_changing_the_control() {
+    let (theme, mut widgets, mut scene, node) =
+        fixture(ControlKind::Button(crate::controls::ButtonStyle::Secondary));
+    let clean = render(&widgets, &mut scene, VIEW, 1.25);
+    scene.take_damage();
+    let accent = color(0, 255, 200);
+    let icon = IconStyle {
+        icon: Icon::named("save").unwrap(),
+        side: 16,
+        tint: Some(accent),
+    };
+    widgets.set_icon(&mut scene, node, Some(icon)).unwrap();
+    assert_eq!(scene.take_damage(), Some(AREA));
+    widgets.set_icon(&mut scene, node, Some(icon)).unwrap();
+    assert_eq!(scene.take_damage(), None);
+    let tinted = Pixel::from_straight(accent);
+    assert!(render(&widgets, &mut scene, VIEW, 1.25).contains(&tinted));
+    widgets.set_icon(&mut scene, node, None).unwrap();
+    assert_eq!(render(&widgets, &mut scene, VIEW, 1.25), clean);
+    widgets.set_icon(&mut scene, node, Some(icon)).unwrap();
+    widgets
+        .perform(&mut scene, ControlId(1), ControlAction::SetEnabled(false))
+        .unwrap();
+    let disabled = render(&widgets, &mut scene, VIEW, 1.25);
+    assert!(!disabled.contains(&tinted));
+    assert!(disabled.contains(&Pixel::from_straight(theme.muted_text)));
+    assert_eq!(widgets.control_parts(node).unwrap().1, "CINDER");
+}
+
+#[test]
+fn list_icon_follows_key_when_rows_move_and_can_be_cleared() {
+    let mut scene = Scene::new(VIEW).unwrap();
+    let node = scene
+        .insert(NodeSpec {
+            bounds: AREA,
+            parent: None,
+            fill: color(0, 0, 0),
+            visible: true,
+            focusable: true,
+            hit_testable: true,
+        })
+        .unwrap();
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    let rows = || {
+        vec![
+            ListRow::item(RowKey(5), "Open"),
+            ListRow::item(RowKey(8), "Save"),
+        ]
+    };
+    widgets
+        .bind(
+            &scene,
+            node,
+            Widget::List(List::from_rows(24, rows()).unwrap()),
+        )
+        .unwrap();
+    let tint = color(255, 24, 205);
+    let icon = IconStyle {
+        icon: Icon::named("save").unwrap(),
+        side: 16,
+        tint: Some(tint),
+    };
+    widgets
+        .set_item_icon(&mut scene, node, RowKey(8), Some(icon))
+        .unwrap();
+    let first_y = |pixels: Vec<Pixel>| {
+        pixels
+            .iter()
+            .position(|pixel| *pixel == Pixel::from_straight(tint))
+            .map(|offset| offset / EXTENT.width as usize)
+    };
+    let before = first_y(render(&widgets, &mut scene, VIEW, 1.)).unwrap();
+    let mut reversed = rows();
+    reversed.reverse();
+    widgets
+        .replace_list_rows(&mut scene, node, reversed)
+        .unwrap();
+    let after = first_y(render(&widgets, &mut scene, VIEW, 1.)).unwrap();
+    assert_eq!(before - after, 24);
+    widgets
+        .set_item_icon(&mut scene, node, RowKey(8), None)
+        .unwrap();
+    assert_eq!(first_y(render(&widgets, &mut scene, VIEW, 1.)), None);
+}
+
+#[cfg(feature = "text-widgets")]
+#[test]
+fn icon_prefix_moves_editor_caret_and_native_candidate_anchor_together() {
+    let theme = Theme::default();
+    let mut editor = TextField::search(128, "Query".into()).unwrap();
+    let mut painter = TextPainter::new();
+    for scale in [1., 1.25, 2.] {
+        editor.set_icon(None);
+        let before = painter
+            .editor_anchor(&mut editor, AREA, VIEW, theme, scale)
+            .unwrap();
+        editor.set_icon(Some(IconStyle {
+            icon: Icon::named("search").unwrap(),
+            side: 16,
+            tint: None,
+        }));
+        let (body, rect) = editor.areas(AREA, theme, scale).unwrap();
+        let rect = rect.unwrap();
+        let after = painter
+            .editor_anchor(&mut editor, AREA, VIEW, theme, scale)
+            .unwrap();
+        assert!(body.left > rect.right);
+        assert_eq!(after.left - before.left, body.left - rect.left);
+        let end = painter.editor_hit(
+            &editor,
+            AREA,
+            crate::scene::PointPx {
+                x: after.left,
+                y: after.top,
+            },
+            theme,
+            scale,
+        );
+        assert_eq!(end, Some("Query".len()));
+    }
+}
+
+#[test]
 fn swatch_checker_is_stable_in_clipped_damage_and_accepts_alpha_extrema() {
     let theme = Theme::default();
     let color = color(25, 65, 160);
