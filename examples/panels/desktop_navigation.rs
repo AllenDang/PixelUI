@@ -149,7 +149,11 @@ pub fn mount(
     }
     let files = item(
         Some(details),
-        Widget::List(List::from_rows(19, rows)?.with_selection_mode(ListSelectionMode::Multiple)),
+        Widget::List(
+            List::from_rows(19, rows)?
+                .with_selection_mode(ListSelectionMode::Multiple)
+                .with_reordering()?,
+        ),
     )?;
     let open = item(
         Some(home),
@@ -414,6 +418,11 @@ pub fn mount(
             if matches!(event, WidgetMessage::ListSelectionChanged { node, .. } if node == files) {
                 let count = widgets.list_selection(files).map_or(0, |rows| rows.len());
                 widgets.set_label(scene, document, format!("2048 files · {count} selected"))?;
+            }
+            if let WidgetMessage::ListReordered { node, row, .. } = event
+                && node == files
+            {
+                widgets.set_label(scene, document, format!("Moved FILE {:04}", row.0))?;
             }
             Ok(())
         }),

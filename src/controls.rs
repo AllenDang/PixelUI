@@ -235,6 +235,19 @@ impl Controls {
         &self.states
     }
 
+    // A disabled accordion header cannot act, but it does not keep its body
+    // open when another member is expanded.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn collapse_disclosure_peer(&mut self, control: ControlId) -> bool {
+        let Some(slot) = self.slot(control) else {
+            return false;
+        };
+        let ControlKind::Disclosure { expanded } = &mut self.states[slot].1.kind else {
+            return false;
+        };
+        std::mem::replace(expanded, false)
+    }
+
     pub fn apply(
         &mut self,
         control: ControlId,

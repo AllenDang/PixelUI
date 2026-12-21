@@ -52,6 +52,15 @@ impl Panel {
         )?;
         #[cfg(feature = "widgets")]
         if let Some(state) = &mut self.widgets {
+            // A resize or modal change may reach paint before about_to_wait.
+            state.widgets.toast_tick(
+                &mut self.model.scene,
+                scale,
+                std::time::Instant::now(),
+                !state.occluded,
+                self.input.focused(),
+                self.input.pointer(),
+            );
             state.widgets.reconcile_input_owners(&mut self.model.scene);
         }
         #[cfg(feature = "text-widgets")]

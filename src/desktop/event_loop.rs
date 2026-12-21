@@ -241,7 +241,7 @@ impl ApplicationHandler<NativeEvent> for App {
                         surface.window().scale_factor(),
                         now,
                         visible,
-                        panel.input.focused(),
+                        &panel.input,
                     );
                     if dirty {
                         surface.window().request_redraw();

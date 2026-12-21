@@ -185,30 +185,21 @@ impl Civil {
         Ok(())
     }
 
-    fn sync_calendar(&self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
-        let Some(calendar) = &self.calendar else {
+    fn sync_calendar(
+        &mut self,
+        scene: &mut Scene,
+        widgets: &mut Widgets,
+    ) -> Result<(), WidgetError> {
+        let Some(calendar) = &mut self.calendar else {
             return Ok(());
         };
-        for (cell, date) in calendar
-            .days
-            .iter()
-            .zip(calendar.shown.cells(calendar.week_start))
-        {
-            widgets.perform(
-                scene,
-                cell.id,
-                ControlAction::SetEnabled(date.is_some_and(|date| self.limits.date(date))),
-            )?;
-        }
-        calendar.sync(scene, widgets)?;
-        for (control, delta) in calendar.navigation.into_iter().zip([-1, 1]) {
-            let valid = calendar
-                .shown
-                .checked_add_months(delta)
-                .is_some_and(|month| self.limits.month(month));
-            widgets.perform(scene, control.id, ControlAction::SetEnabled(valid))?;
-        }
-        Ok(())
+        calendar.sync_grid(
+            scene,
+            widgets,
+            Some(calendar.value),
+            |date| self.limits.date(date),
+            |month| self.limits.month(month),
+        )
     }
 
     fn validate(&self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
@@ -235,7 +226,11 @@ impl Civil {
         widgets.set_label(scene, self.status, status.into())
     }
 
-    pub(super) fn sync(&self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
+    pub(super) fn sync(
+        &mut self,
+        scene: &mut Scene,
+        widgets: &mut Widgets,
+    ) -> Result<(), WidgetError> {
         let (date, time) = civil_parts(self.saved).expect("civil picker value");
         if let (Some(date), Some(node)) = (date, self.date) {
             widgets.edit_text(scene, node, Edit::ReplaceAll(&span::day_text(date)))?;
@@ -571,4 +566,72 @@ impl Widgets {
         self.pickers.insert(editor, picker);
         true
     }
+}
+
+#[cfg(test)]
+#[test]
+fn opening_civil_picker_keeps_disallowed_calendar_cells_disabled() {
+    let mut scene = Scene::new(RectPx {
+        left: 0,
+        top: 0,
+        right: 450,
+        bottom: 440,
+    })
+    .unwrap();
+    let mut widgets = Widgets::new(Theme::default()).unwrap();
+    let month = CivilMonth::new(2026, 12).unwrap();
+    let date = |day| CivilDate::new(month, day).unwrap();
+    let picker = widgets
+        .mount_civil_picker(
+            &mut scene,
+            None,
+            "Schedule",
+            PickerSpec::Date {
+                value: date(15),
+                week_start: Weekday::Monday,
+            },
+            CivilLimits {
+                dates: Some(DateSpan {
+                    start: date(14),
+                    end: date(18),
+                }),
+                disabled_dates: &[date(16)],
+                ..CivilLimits::default()
+            },
+        )
+        .unwrap();
+    scene
+        .set_bounds(
+            picker.node,
+            RectPx {
+                left: 10,
+                top: 10,
+                right: 180,
+                bottom: 41,
+            },
+        )
+        .unwrap();
+    let event = widgets.activate(&mut scene, picker.node).unwrap().unwrap();
+    widgets.control_message(&mut scene, event).unwrap();
+    assert!(scene.modal_root().is_some());
+
+    let editor = widgets.picker_editor(picker.node);
+    let Model::Civil(civil) = &widgets.pickers.get(&editor).unwrap().model else {
+        panic!("civil picker missing")
+    };
+    let grid = civil.calendar.as_ref().unwrap();
+    for (cell, day) in grid.days.iter().zip(month.cells(Weekday::Monday)) {
+        let Some(day) = day else { continue };
+        assert_eq!(
+            widgets.enabled(cell.node).is_some(),
+            (14..=18).contains(&day.day()) && day.day() != 16,
+            "day {}",
+            day.day()
+        );
+    }
+    assert!(
+        grid.navigation
+            .iter()
+            .all(|control| widgets.enabled(control.node).is_none())
+    );
 }

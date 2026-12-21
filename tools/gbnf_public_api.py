@@ -51,14 +51,6 @@ def join_angle(values):
     return "<" + ",".join(values) + ">" if values else ""
 
 
-def note(item):
-    doc = item["docs"] or ""
-    paragraph = " ".join(doc.split("\n\n", 1)[0].split())
-    paragraph = re.sub(r"\[(`?[^\]]+`?)\](?:\([^)]*\))?", r"\1", paragraph).replace("`", "")
-    # Keep whole short contracts; longer workflows belong to the usage notes.
-    return " — " + paragraph if paragraph and len(paragraph) <= 115 else ""
-
-
 class Rustdoc:
     def __init__(self, data):
         if data["format_version"] != 57:
@@ -263,7 +255,7 @@ class Rustdoc:
             decl = self.declaration(kind, value, name)
             if item.get("deprecation"):
                 decl += " [deprecated]"
-            return (owner, hidden, decl + note(item))
+            return (owner, hidden, decl)
 
         for path, item, kind, data in self.exports:
             hidden = kind.endswith("-hidden")
@@ -278,7 +270,7 @@ class Rustdoc:
                 # Keep variant records separate when their cfgs can differ.
                 attrs = [self.item(i)["attrs"] for i in data["variants"]]
                 if not any(attrs):
-                    yield (owner, hidden, self.declaration(kind, data, name) + " {" + ",".join(self.item(i)["name"] for i in data["variants"]) + "}" + note(item))
+                    yield (owner, hidden, self.declaration(kind, data, name) + " {" + ",".join(self.item(i)["name"] for i in data["variants"]) + "}")
                 else:
                     yield row(owner, hidden, kind, data, name, item)
                     for i in data["variants"]:

@@ -132,6 +132,8 @@ RECIPES = """\
 # Never log/display passwords; wait for a confirmed clipboard receipt before cut.
 #
 # Use RowKey across refreshes; replace_list_rows/move_list_row for lists.
+# Use List::from_rows(...).with_reordering() for drag and Alt/Option+Up/Down.
+# Save the keys from ListReordered; don't call move_list_row again for that event.
 # Box TableView, OutlineView, VirtualGrid. OutlineModel keys parent links.
 # Table: column ordering -> sort -> selection -> replace_rows; check is_selected
 # and display_index. TableColumnResized gives a clamped logical width.
@@ -141,10 +143,21 @@ RECIPES = """\
 # emits DialogResolved; ToolbarSpec links overflow aliases; DropdownSpec anchors menus.
 # bind_tooltip uses a hidden noninteractive node; ScrollArea lays out content under
 # its clip, with only the viewport node in outer layout.
+# Retained composites live under widgets::components. Breadcrumb and Pagination
+# map WidgetEvent to app navigation via action(); use with_layout before measuring.
+# Steps reflects app state. Collapsible/Accordion bind ordinary disclosure controls
+# to caller-laid-out body roots; hidden bodies retain their child state.
+# display mounts passive avatar, skeleton, badge, key cap, and banner nodes;
+# RichText renders styled runs on one passive node (no markup or interactive spans).
+# FloatingPanel owns its shell and body layout; mount its leaves via layout_body,
+# not the outer layout. show_toast mounts a nonmodal, window-local notification.
+# bind_menu_bar groups sibling headings after layout_overlay and bind_menu_button.
 #
 # Lay out picker.layout(). Date closes on pick; other popups Apply, Esc cancels.
 # mount_civil_picker: YYYY-MM-DD, HH:MM, month jump and inclusive CivilLimits.
 # DateRange includes both endpoints; text-widgets adds exact entry.
+# CalendarRange is inline: choose both endpoints to emit the inclusive range;
+# Escape discards the pending endpoint without altering the committed range.
 # Period represents civil month/year/quarter/ISO week, never an invented date.
 # Popup Color has an SV plane, hue/opacity, and (text-widgets) Hex or R,G,B,A
 # bytes. Hex accepts #RRGGBB (opaque) or #RRGGBBAA; invalid text/preedit blocks

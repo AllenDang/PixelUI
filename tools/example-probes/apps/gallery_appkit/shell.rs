@@ -97,7 +97,7 @@ impl Slot {
             window.setAcceptsMouseMovedEvents(true);
             window.makeFirstResponder(Some(&view));
             window.center();
-            view.raster(window.backingScaleFactor())?;
+            view.raster(window.backingScaleFactor(), None)?;
             (window, delegate)
         };
         Ok(Self {
@@ -144,7 +144,7 @@ impl Slot {
         let geometry = (view.bounds(), self.window.backingScaleFactor());
         let geometry_changed = self.backing != Some(geometry);
         self.backing = Some(geometry);
-        let (deadline, update, sheet, lost_owner) = {
+        let (mut deadline, update, sheet, lost_owner) = {
             let mut frame = state.frame.borrow_mut();
             let previous = frame.appkit_text_epoch();
             let mut clipboard = Pasteboard(mtm);
@@ -164,7 +164,13 @@ impl Slot {
                     }
                 }
             }
-            let (deadline, _) = frame.tick(now, next);
+            // A geometry change will tick after resize in raster, so hover
+            // and timer deadlines are based on the new backing bounds.
+            let deadline = if geometry_changed {
+                None
+            } else {
+                frame.tick(now, next).0
+            };
             (
                 deadline,
                 geometry_changed || focus_changed || frame.needs_redraw(),
@@ -183,7 +189,7 @@ impl Slot {
             self.sheet = Some(Sheet::begin(mtm, &self.window, id, request));
         }
         if update || started_sheet {
-            view.raster(geometry.1)?;
+            deadline = view.raster(geometry.1, Some((now, next)))?;
             if let Some(context) = view.inputContext() {
                 context.invalidateCharacterCoordinates();
             }

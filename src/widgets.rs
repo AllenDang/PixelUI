@@ -23,6 +23,7 @@ pub use color::{ColorChange, ColorChannel, ColorDraft, ColorEdit};
 mod appearance;
 use appearance::color;
 pub use appearance::{Image, Skin, Theme};
+pub mod components;
 mod control_input;
 mod dispatch;
 mod list;
@@ -172,7 +173,7 @@ pub struct Widgets {
     composite_capture: Option<(NodeId, u64)>,
     canvas_drag: Option<NodeId>,
     tab_pages: Metadata<crate::controls::RadioGroup, PageDeck>,
-    disclosures: Metadata<ControlId, NodeId>,
+    disclosures: Metadata<ControlId, components::disclosure::DisclosureBinding>,
     #[cfg(feature = "text-widgets")]
     text_action_guards: Metadata<NodeId, Vec<ControlId>>,
     #[cfg(feature = "text-widgets")]
@@ -190,6 +191,8 @@ pub struct Widgets {
     dialog_buttons: Metadata<NodeId, (NodeId, DialogOutcome)>,
     command_items: Metadata<ControlId, Vec<NodeId>>,
     menu_buttons: Metadata<NodeId, NodeId>,
+    menu_bars: Vec<Vec<NodeId>>,
+    menu_bar_hover: Option<NodeId>,
     context_menus: Metadata<NodeId, NodeId>,
     menu_parents: Vec<menu::MenuParent>,
     menu_point: Option<PointPx>,
@@ -198,11 +201,14 @@ pub struct Widgets {
     toolbars: Vec<toolbar::Toolbar>,
     tooltips: Metadata<NodeId, tooltip::Tooltip>,
     help: tooltip::HoverHelp,
+    toasts: components::toast::Toasts,
     spinner_nodes: Vec<NodeId>,
     spinner_step: u8,
     spinner_due: Option<std::time::Instant>,
     #[cfg(feature = "accessibility")]
     accessible_names: Metadata<NodeId, String>,
+    #[cfg(feature = "accessibility")]
+    accessible_identities: a11y::AccessibleIdentities,
 }
 
 impl Widgets {
@@ -256,6 +262,8 @@ impl Widgets {
             dialog_buttons: Metadata::new(),
             command_items: Metadata::new(),
             menu_buttons: Metadata::new(),
+            menu_bars: Vec::new(),
+            menu_bar_hover: None,
             context_menus: Metadata::new(),
             menu_parents: Vec::new(),
             menu_point: None,
@@ -264,11 +272,14 @@ impl Widgets {
             toolbars: Vec::new(),
             tooltips: Metadata::new(),
             help: tooltip::HoverHelp::default(),
+            toasts: components::toast::Toasts::default(),
             spinner_nodes: Vec::new(),
             spinner_step: 0,
             spinner_due: None,
             #[cfg(feature = "accessibility")]
             accessible_names: Metadata::new(),
+            #[cfg(feature = "accessibility")]
+            accessible_identities: a11y::AccessibleIdentities::default(),
         })
     }
 
@@ -598,7 +609,7 @@ impl Widgets {
     }
 
     pub(crate) fn accepts_input_owner(&self, scene: &Scene, node: NodeId) -> bool {
-        if !scene.contains_node(node) {
+        if !scene.contains_node(node) || !self.toast_button_allowed(scene, node) {
             return false;
         }
         #[cfg(feature = "text-widgets")]

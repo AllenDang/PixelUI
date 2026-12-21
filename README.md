@@ -44,11 +44,16 @@ cargo run --locked --features text-widgets --example quick_notes
 
 # The interactive widget gallery
 cargo run --locked --release --features text-widgets,desktop-services,accessibility --example gallery
+
+# Retained composites: pagination, disclosure, rich text, floating panels, and toasts
+cargo run --locked --features widgets --example components
 ```
 
 In the Gallery, open **Date & time** under **Controls → Calendar & Time**, **Color** under **Drawing → Color Mixer**, or either searchable picker under **Text → Search & Forms**.
 
 The Gallery shows [built-in and custom monochrome icons](docs/WIDGET_RUNTIME_API.md#icons) on labels, controls, menus, and search fields.
+
+See the [CPUI comparison](docs/COMPONENT_CATALOG.md#cpui-comparison) for equivalent controls and the new retained composites.
 
 See the [build guide](docs/BUILD.md) for feature flags and platform notes.
 

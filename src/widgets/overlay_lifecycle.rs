@@ -31,17 +31,8 @@ impl Widgets {
         #[cfg(feature = "text-widgets")]
         self.dismiss_combo(scene)?;
         self.admit_layout_write(scene)?;
-        let placed =
-            scene.reflow(|scene| self.reflow_scope(scene, Some(node), self.dropdown_scale))?;
-        if !placed {
+        if !self.place_modal_overlay(scene, node, true)? {
             return Ok(());
-        }
-        scene.set_visible(node, true)?;
-        self.park_toolbar_focus(scene);
-        if let Err(error) = scene.set_modal(Some(node)) {
-            scene.set_visible(node, false)?;
-            self.restore_toolbar_menu_focus(scene);
-            return Err(error.into());
         }
         self.refresh_modal_restore(scene);
         self.overlay = Some(node);
@@ -60,6 +51,41 @@ impl Widgets {
         }
         self.dialog_cancel_focus(scene, node);
         Ok(())
+    }
+
+    pub(super) fn place_modal_overlay(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        park_toolbar_focus: bool,
+    ) -> Result<bool, WidgetError> {
+        scene.reflow(|scene| {
+            let was_visible = scene.widget_spec(node).is_some_and(|spec| spec.visible);
+            // Nested writers need the destination's clip, but the old modal
+            // keeps input until placement succeeds and the new modal takes over.
+            scene.set_visible(node, true)?;
+            let opened = self
+                .reflow_scope(scene, Some(node), self.dropdown_scale)
+                .and_then(|placed| {
+                    if !placed {
+                        return Ok(false);
+                    }
+                    if park_toolbar_focus {
+                        self.park_toolbar_focus(scene);
+                    }
+                    if let Err(error) = scene.set_modal(Some(node)) {
+                        if park_toolbar_focus {
+                            self.restore_toolbar_menu_focus(scene);
+                        }
+                        return Err(error.into());
+                    }
+                    Ok(true)
+                });
+            if !matches!(opened, Ok(true)) {
+                scene.set_visible(node, was_visible)?;
+            }
+            opened
+        })
     }
 
     pub(super) fn open_anchored_popup(
@@ -89,6 +115,10 @@ impl Widgets {
         }
         if self.overlay == Some(node) || self.menu_parents.iter().any(|parent| parent.root == node)
         {
+            let heading = self
+                .overlay
+                .and_then(|active| self.menu_bar_heading(active));
+            let opener = scene.modal_opener();
             if let Some(active) = self.overlay.take() {
                 self.refresh_modal_restore(scene);
                 scene.set_modal(None)?;
@@ -99,6 +129,17 @@ impl Widgets {
                 let _ = scene.set_visible(parent.root, false);
             }
             self.menu_point = None;
+            self.menu_bar_hover = None;
+            // A switch may have outlived the original modal opener.
+            if let Some(heading) = heading
+                && self.accepts_input_owner(scene, heading)
+                && scene.widget_clip(heading).is_some()
+            {
+                scene.set_focus(Some(heading))?;
+            }
+            if let Some(opener) = opener {
+                self.defer_toast_modal_focus(scene, opener);
+            }
         }
         scene.set_visible(node, false)?;
         self.set_pressed(scene, None);
@@ -118,6 +159,7 @@ impl Widgets {
                 let _ = scene.set_visible(parent.root, false);
             }
             self.menu_point = None;
+            self.menu_bar_hover = None;
             self.set_pressed(scene, None);
             self.set_hovered_control(scene, None);
             self.set_key_press(scene, None);
@@ -134,6 +176,25 @@ impl Widgets {
         route: Routing,
         pointer: Option<PointPx>,
     ) -> Result<ControlFlow<Option<WidgetMessage>>, WidgetError> {
+        if matches!(
+            event,
+            Input::PointerLeft | Input::WindowFocused { focused: false }
+        ) {
+            self.menu_bar_hover = None;
+        }
+        if scene.modal_root().is_none()
+            && matches!(
+                event,
+                Input::Key {
+                    key: Key::Down,
+                    phase: Phase::Pressed
+                }
+            )
+            && let Some(heading) = route.target
+            && self.menu_bar_down(scene, heading)?
+        {
+            return Ok(ControlFlow::Break(None));
+        }
         if let Some(node) = scene.modal_root()
             && let Some(Widget::Overlay(kind)) = self.by_node.get(&node)
         {
@@ -160,6 +221,11 @@ impl Widgets {
                     }
                 );
             if kind == OverlayKind::Menu {
+                if let Input::PointerMoved { position } = event
+                    && self.menu_bar_pointer(scene, node, position)?
+                {
+                    return Ok(ControlFlow::Break(None));
+                }
                 let back = escape
                     || matches!(
                         event,
@@ -182,13 +248,12 @@ impl Widgets {
                 {
                     return Ok(ControlFlow::Break(None));
                 }
-                if matches!(
-                    event,
-                    Input::Key {
-                        key: Key::Left | Key::Right,
-                        phase: Phase::Pressed
-                    }
-                ) {
+                if let Input::Key {
+                    key: key @ (Key::Left | Key::Right),
+                    phase: Phase::Pressed,
+                } = event
+                {
+                    self.menu_bar_step(scene, node, key == Key::Left)?;
                     return Ok(ControlFlow::Break(None));
                 }
             }

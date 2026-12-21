@@ -53,6 +53,7 @@ impl Widgets {
     /// Mount an anchored picker button. Lay out only the returned button leaf.
     /// Date selection closes the popup; time, DateTime and color require Apply.
     /// Escape or an outside click discards uncommitted edits.
+    /// `CalendarRange` is inline-only; use `mount_picker` for it.
     pub fn mount_picker_popup(
         &mut self,
         scene: &mut Scene,
@@ -60,6 +61,9 @@ impl Widgets {
         label: &str,
         spec: PickerSpec<'_>,
     ) -> Result<Picker, WidgetError> {
+        if matches!(spec, PickerSpec::CalendarRange { .. }) {
+            return Err(WidgetError::InvalidPicker);
+        }
         Self::check_picker_spec(spec)?;
         self.mount_anchored_picker(
             scene,
@@ -281,7 +285,7 @@ impl Widgets {
             }
             #[cfg(feature = "text-widgets")]
             Model::Tree(tree) => tree.label(),
-            Model::RangeSlider(_) | Model::Recorder(_) => return None,
+            Model::CalendarRange(_) | Model::RangeSlider(_) | Model::Recorder(_) => return None,
             #[cfg(feature = "text-widgets")]
             Model::Number(_) => return None,
             Model::Color(color) => {
@@ -784,7 +788,9 @@ impl Widgets {
                 self.dismiss_civil(scene, editor, escape)?;
                 return Ok(Some(None));
             }
-            Model::RangeSlider(_) | Model::Recorder(_) => return Ok(None),
+            Model::CalendarRange(_) | Model::RangeSlider(_) | Model::Recorder(_) => {
+                return Ok(None);
+            }
             #[cfg(feature = "text-widgets")]
             Model::Number(_) => return Ok(None),
         };

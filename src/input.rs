@@ -56,6 +56,12 @@ pub enum Key {
     Right,
     Up,
     Down,
+    /// Move a focused item up (Alt/Option + Up in desktop windows).
+    MoveUp,
+    /// Move a focused item down (Alt/Option + Down in desktop windows).
+    MoveDown,
+    Home,
+    End,
     ZoomIn,
     ZoomOut,
 }

@@ -140,7 +140,7 @@ python3 tools/gbnf_public_api.py merge target/api-{macos,linux,windows}.json --o
 python3 tools/pixelui_grammar.py --reference target/api-reference.txt --write
 ```
 
-For starter, composition rule or recipe edits without API changes, run `python3 tools/pixelui_grammar.py --write`. The 96 KiB guard applies to the whole file. Neither the grammar nor any of its tools is a runtime dependency.
+For starter, composition rule or recipe edits without API changes, run `python3 tools/pixelui_grammar.py --write`. The API inventory lists signatures and feature/target gates; keep usage guidance in the recipes instead of copying rustdoc into every entry. The 96 KiB guard applies to the whole file. Neither the grammar nor any of its tools is a runtime dependency.
 
 ## Internal probes and legacy fixtures
 

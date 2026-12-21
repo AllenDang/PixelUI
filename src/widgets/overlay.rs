@@ -337,8 +337,8 @@ impl Widgets {
             .find(|id| matches!(widgets.get(id), Some(Widget::Overlay(_))))
     }
 
-    // Place a root before the scroll content and strip writers that depend on
-    // its new bounds. A child menu then uses the freshly placed trigger.
+    // Place a root before the nested viewport and strip writers that depend
+    // on its bounds. A child menu then uses the freshly placed trigger.
     pub(super) fn reflow_scope(
         &mut self,
         scene: &mut Scene,
@@ -350,7 +350,7 @@ impl Widgets {
         {
             return Ok(false);
         }
-        self.reflow_scroll_scope(scene, root, scale)?;
+        self.reflow_scroll_and_floating_scope(scene, root, scale)?;
         self.reflow_toolbars(scene, root, scale)?;
         self.reflow_pickers(scene, root, scale)?;
         Ok(true)

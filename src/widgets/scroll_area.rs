@@ -348,7 +348,7 @@ impl Widgets {
         Ok(changed)
     }
 
-    pub(super) fn reflow_scroll_scope(
+    pub(super) fn reflow_scroll_and_floating_scope(
         &mut self,
         scene: &mut Scene,
         scope: Option<NodeId>,
@@ -357,12 +357,23 @@ impl Widgets {
         if scope.is_none() {
             self.scroll_areas.retain(|&node| scene.contains_node(node));
         }
+        // Both lists are in node order. A writer places only its own node or
+        // descendants, so its nested writers must run later regardless of kind.
+        // No allocation or extra layout pass is needed when there are no panels.
+        let panels: Vec<_> = self.floating_roots(scene).collect();
+        let mut panels = panels.into_iter().peekable();
         for &node in &self.scroll_areas {
+            while let Some(panel) = panels.next_if(|panel| *panel < node) {
+                self.place_floating(scene, panel, scope, scale)?;
+            }
             if self.placement_scope(scene, node) == scope
                 && let Some(Widget::ScrollArea(area)) = self.by_node.get_mut(&node)
             {
                 area.arrange(scene, node, scale)?;
             }
+        }
+        for panel in panels {
+            self.place_floating(scene, panel, scope, scale)?;
         }
         Ok(())
     }
@@ -373,7 +384,7 @@ impl Widgets {
         scene: &mut Scene,
         scale: f64,
     ) -> Result<(), WidgetError> {
-        self.reflow_scroll_scope(scene, None, scale)
+        self.reflow_scroll_and_floating_scope(scene, None, scale)
     }
 
     pub(super) fn scroll_ancestor(

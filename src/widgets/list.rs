@@ -37,6 +37,7 @@ pub struct List {
     #[cfg(feature = "text-widgets")]
     pub(super) search: Option<NodeId>,
     row_height: u16,
+    reorderable: bool,
     #[cfg(feature = "accessibility")]
     pub(super) activate_on_ax_click: bool,
 }
@@ -58,6 +59,7 @@ impl List {
             #[cfg(feature = "text-widgets")]
             search: None,
             row_height: row_height_logical,
+            reorderable: false,
             #[cfg(feature = "accessibility")]
             activate_on_ax_click: false,
         })
@@ -146,6 +148,59 @@ impl List {
         .or(self.selected)
     }
 
+    /// Opt into pointer drag and Alt/Option+Up/Down reordering. Only keyed
+    /// lists from `from_rows` are eligible. Disabled rows and sections can
+    /// serve as anchors but never move. Changes emit `ListReordered`.
+    pub fn with_reordering(mut self) -> Result<Self, WidgetError> {
+        if !self.is_keyed() {
+            return Err(WidgetError::InvalidList);
+        }
+        self.reorderable = true;
+        Ok(self)
+    }
+
+    fn insertion_slot(&self, position: PointPx, bounds: RectPx, scale: f64) -> Option<usize> {
+        if !bounds.contains(position) {
+            return None;
+        }
+        let (height, content, viewport) = self.dimensions(bounds, scale);
+        let y = u64::from(position.y.abs_diff(bounds.top)) + self.scroll.offset(content, viewport);
+        Some(((y + height / 2) / height).min(self.labels.len() as u64) as usize)
+    }
+
+    pub(super) fn insertion_y(&self, slot: usize, bounds: RectPx, scale: f64) -> i32 {
+        let (height, content, viewport) = self.dimensions(bounds, scale);
+        let y = i64::from(bounds.top) + (height * slot as u64) as i64
+            - self.scroll.offset(content, viewport) as i64;
+        y.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+    }
+
+    fn reorder_row(
+        &mut self,
+        scene: &mut Scene,
+        node: NodeId,
+        visual: (RectPx, f64),
+        row: RowIndex,
+        slot: usize,
+    ) -> Option<WidgetMessage> {
+        let directory = self.directory.as_mut()?;
+        let row_key = directory.key(row)?;
+        let before = directory.source_at(slot).and_then(|r| directory.key(r));
+        if !directory.move_before(row_key, before).ok()? {
+            return None;
+        }
+        let display = directory.display_of(row)? as u64;
+        let (height, content, viewport) = self.dimensions(visual.0, visual.1);
+        let top = display * height;
+        self.scroll.reveal(top, top + height, content, viewport);
+        scene.invalidate_content(node);
+        Some(WidgetMessage::ListReordered {
+            node,
+            row: row_key,
+            before,
+        })
+    }
+
     /// In multiple mode clicks and Space toggle rows; arrows move the cursor
     /// without clearing other selections. Enter activates the cursor row.
     pub fn with_selection_mode(mut self, mode: ListSelectionMode) -> Self {
@@ -224,6 +279,46 @@ impl List {
 }
 
 impl Widgets {
+    pub(super) fn take_list_press(&mut self, scene: &mut Scene) -> Option<ListPress> {
+        let press = self.list_press.take()?;
+        if press.insertion.is_some() {
+            scene.invalidate_content(press.node);
+        }
+        Some(press)
+    }
+
+    /// A wheel event can change the row under a stationary captured pointer.
+    pub(super) fn refresh_list_drop(
+        &mut self,
+        scene: &mut Scene,
+        pointer: Option<PointPx>,
+        scale: f64,
+    ) {
+        let Some(press) = self.list_press.filter(|press| press.dragging) else {
+            return;
+        };
+        let insertion = pointer
+            .filter(|&point| self.widget_hit_test(scene, point, scale) == Some(press.node))
+            .and_then(|point| {
+                let Some(Widget::List(list)) = self.by_node.get(&press.node) else {
+                    return None;
+                };
+                list.insertion_slot(point, scene.widget_bounds(press.node)?, scale)
+            });
+        if let Some(armed) = &mut self.list_press
+            && armed.insertion != insertion
+        {
+            armed.insertion = insertion;
+            scene.invalidate_content(armed.node);
+        }
+    }
+
+    fn clear_list_press_for(&mut self, scene: &mut Scene, node: NodeId) {
+        if self.list_press.is_some_and(|press| press.node == node) {
+            self.take_list_press(scene);
+        }
+    }
+
     pub(super) fn is_select_chip_list(&self, _node: NodeId) -> bool {
         #[cfg(feature = "text-widgets")]
         {
@@ -319,7 +414,7 @@ impl Widgets {
         list.directory = Some(Box::new(directory));
         let (_, content, viewport) = list.dimensions(bounds, self.dropdown_scale);
         list.scroll.set_offset(offset, content, viewport);
-        self.list_press = self.list_press.filter(|press| press.node != node);
+        self.clear_list_press_for(scene, node);
         if self.key_press.is_some_and(|press| press.node == node) {
             self.set_key_press(scene, None);
         }
@@ -384,7 +479,7 @@ impl Widgets {
             old != list.scroll.offset(content, viewport)
         });
         if changed {
-            self.list_press = self.list_press.filter(|press| press.node != node);
+            self.clear_list_press_for(scene, node);
             if self.key_press.is_some_and(|press| press.node == node) {
                 self.set_key_press(scene, None);
             }
@@ -432,7 +527,7 @@ impl Widgets {
         {
             return Ok(None);
         }
-        self.list_press = self.list_press.filter(|press| press.node != node);
+        self.clear_list_press_for(scene, node);
         scene.invalidate_content(node);
         Ok(Some(WidgetMessage::ListReordered { node, row, before }))
     }
@@ -471,6 +566,9 @@ pub(super) struct ListPress {
     pub(super) node: NodeId,
     row: RowIndex,
     pub(super) capture_version: u64,
+    pub(super) origin: Option<PointPx>,
+    dragging: bool,
+    pub(super) insertion: Option<usize>,
 }
 
 /// The capture information needed to distinguish pointer activation from a passive release.
@@ -508,14 +606,44 @@ impl List {
                 phase: Phase::Pressed,
             } => {
                 let row = hit.and_then(|p| self.row_at(p, bounds, scale));
+                if let Some(old) = list_press.take().filter(|old| old.insertion.is_some()) {
+                    scene.invalidate_content(old.node);
+                }
                 *list_press = row
                     .filter(|_| scene.capture_owner() == Some(node))
                     .map(|row| ListPress {
                         node,
                         row,
                         capture_version: scene.capture_version(),
+                        origin: hit.filter(|_| self.reorderable),
+                        dragging: false,
+                        insertion: None,
                     });
                 row
+            }
+            Input::PointerMoved { position } => {
+                if let Some(press) = list_press.as_mut().filter(|press| press.node == node)
+                    && let Some(origin) = press.origin
+                {
+                    let threshold = (4. * scale).round().clamp(1., f64::from(u32::MAX)) as u32;
+                    press.dragging |= origin.y.abs_diff(position.y) >= threshold;
+                    let insertion = hit
+                        .filter(|_| press.dragging)
+                        .and_then(|point| self.insertion_slot(point, bounds, scale));
+                    if press.insertion != insertion {
+                        press.insertion = insertion;
+                        scene.invalidate_content(node);
+                    }
+                }
+                None
+            }
+            Input::PointerLeft => {
+                if let Some(press) = list_press.as_mut().filter(|press| press.node == node)
+                    && press.insertion.take().is_some()
+                {
+                    scene.invalidate_content(node);
+                }
+                None
             }
             Input::PointerButton {
                 button: PointerButton::Primary,
@@ -527,8 +655,21 @@ impl List {
                     && ((scene.capture_owner() == Some(node) && version == press.capture_version)
                         || (released_capture == Some(node)
                             && version == press.capture_version.wrapping_add(1)))
-                    && hit.and_then(|point| self.row_at(point, bounds, scale)) == Some(press.row)
                 {
+                    if press.dragging {
+                        let message = hit
+                            .and_then(|point| self.insertion_slot(point, bounds, scale))
+                            // A programmatic rearrangement may move rows between
+                            // the last marker update and the physical release.
+                            .filter(|&slot| press.insertion == Some(slot))
+                            .and_then(|slot| {
+                                self.reorder_row(scene, node, (bounds, scale), press.row, slot)
+                            });
+                        return ControlFlow::Break(message);
+                    }
+                    if hit.and_then(|point| self.row_at(point, bounds, scale)) != Some(press.row) {
+                        return ControlFlow::Break(None);
+                    }
                     let row = press.row;
                     if self.is_multiple() {
                         if self.selected != Some(row)
@@ -542,6 +683,35 @@ impl List {
                     return ControlFlow::Break(Some(WidgetMessage::ListActivated { node, row }));
                 }
                 None
+            }
+            Input::Key {
+                key: Key::MoveUp | Key::MoveDown,
+                phase: Phase::Pressed,
+            } if self.reorderable => {
+                let message = self.selected.and_then(|row| {
+                    let display = self.display_of(row)?;
+                    let slot = if matches!(
+                        event,
+                        Input::Key {
+                            key: Key::MoveUp,
+                            ..
+                        }
+                    ) {
+                        display.checked_sub(1)?
+                    } else {
+                        display
+                            .checked_add(2)
+                            .filter(|slot| *slot <= self.labels.len())?
+                    };
+                    self.reorder_row(scene, node, (bounds, scale), row, slot)
+                });
+                if message.is_some() {
+                    *key_press = None;
+                    if list_press.is_some_and(|press| press.node == node) {
+                        *list_press = None;
+                    }
+                }
+                return ControlFlow::Break(message);
             }
             Input::Key {
                 key: Key::Up | Key::Down,

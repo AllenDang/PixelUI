@@ -363,8 +363,19 @@ pub(super) fn normalize_key(
         NativeKey::Named(NamedKey::Space) if !repeat => Key::Space,
         NativeKey::Named(NamedKey::Backspace) => Key::Backspace,
         NativeKey::Named(NamedKey::Delete) => Key::Delete,
+        NativeKey::Named(NamedKey::Home) => Key::Home,
+        NativeKey::Named(NamedKey::End) => Key::End,
         NativeKey::Named(NamedKey::ArrowLeft) => Key::Left,
         NativeKey::Named(NamedKey::ArrowRight) => Key::Right,
+        NativeKey::Named(NamedKey::ArrowUp | NamedKey::ArrowDown)
+            if modifiers == ModifiersState::ALT =>
+        {
+            if matches!(key, NativeKey::Named(NamedKey::ArrowUp)) {
+                Key::MoveUp
+            } else {
+                Key::MoveDown
+            }
+        }
         NativeKey::Named(NamedKey::ArrowUp) => Key::Up,
         NativeKey::Named(NamedKey::ArrowDown) => Key::Down,
         NativeKey::Character(ref text) if text == "+" || text == "=" => Key::ZoomIn,

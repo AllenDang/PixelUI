@@ -3,7 +3,7 @@ use super::{Canvas, ExtentPx, Pixel, RectPx, Rgba};
 use crate::scene::PointPx;
 
 pub(crate) enum GlyphPixels<'a> {
-    // Swash uses the mask byte as alpha, replacing (not multiplying) the base alpha.
+    // Swash uses the mask byte as alpha; optional opacity is applied separately.
     Coverage { samples: &'a [u8], color: Rgba },
     StraightRgba(&'a [u8]),
 }
@@ -15,6 +15,7 @@ impl Canvas<'_> {
         extent: ExtentPx,
         pixels: GlyphPixels<'_>,
         clip: RectPx,
+        opacity: u8,
     ) {
         let Ok(width) = i32::try_from(extent.width) else {
             return;
@@ -54,7 +55,13 @@ impl Canvas<'_> {
             match pixels {
                 GlyphPixels::Coverage { color, .. } => {
                     for (pixel, &alpha) in dest.iter_mut().zip(row) {
-                        blend(pixel, Rgba { alpha, ..color });
+                        blend(
+                            pixel,
+                            Rgba {
+                                alpha: modulate(alpha, opacity),
+                                ..color
+                            },
+                        );
                     }
                 }
                 GlyphPixels::StraightRgba(_) => {
@@ -67,13 +74,21 @@ impl Canvas<'_> {
                                 red,
                                 green,
                                 blue,
-                                alpha,
+                                alpha: modulate(alpha, opacity),
                             },
                         );
                     }
                 }
             }
         }
+    }
+}
+
+fn modulate(alpha: u8, opacity: u8) -> u8 {
+    if opacity == 255 {
+        alpha
+    } else {
+        ((u16::from(alpha) * u16::from(opacity) + 127) / 255) as u8
     }
 }
 
@@ -88,6 +103,40 @@ fn blend(dest: &mut Pixel, color: Rgba) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn glyph_opacity_modulates_masks_and_color_images() {
+        let extent = ExtentPx {
+            width: 1,
+            height: 1,
+        };
+        let origin = PointPx { x: 0, y: 0 };
+        let clip = RectPx {
+            left: 0,
+            top: 0,
+            right: 1,
+            bottom: 1,
+        };
+        let color = Rgba {
+            red: 255,
+            green: 0,
+            blue: 0,
+            alpha: 128,
+        };
+        for glyph in [
+            GlyphPixels::Coverage {
+                samples: &[128],
+                color,
+            },
+            GlyphPixels::StraightRgba(&[255, 0, 0, 128]),
+        ] {
+            let mut pixels = [Pixel::TRANSPARENT];
+            Canvas::new(&mut pixels, extent, 1)
+                .unwrap()
+                .composite_glyph(origin, extent, glyph, clip, 128);
+            assert_eq!(pixels[0].rgba(), [64, 0, 0, 64]);
+        }
+    }
 
     #[test]
     fn clipped_glyph_rows_match_one_pixel_fills_for_masks_and_color() {
@@ -140,6 +189,7 @@ mod tests {
                         }
                     },
                     clip,
+                    255,
                 );
             let mut canvas = Canvas::new(&mut reference, canvas_extent, 7).unwrap();
             for (i, &alpha) in mask.iter().enumerate() {
@@ -175,6 +225,7 @@ mod tests {
                 glyph_extent,
                 GlyphPixels::StraightRgba(&rgba[..32]),
                 clip,
+                255,
             );
             assert_eq!(actual, reference);
         }

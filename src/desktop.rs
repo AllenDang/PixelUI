@@ -127,17 +127,20 @@ fn tick_widgets(
     scale: f64,
     now: std::time::Instant,
     visible: bool,
-    focused: bool,
+    input: &InputState,
 ) -> (Option<std::time::Instant>, bool) {
-    let (tooltip, tip_dirty) = widgets.tooltip_tick(scene, scale, now, visible && focused);
+    let (tooltip, tip_dirty) = widgets.tooltip_tick(scene, scale, now, visible && input.focused());
+    let (toast, toast_dirty) =
+        widgets.toast_tick(scene, scale, now, visible, input.focused(), input.pointer());
     let spin = widgets.animate_spinners(scene, now, visible);
     let deadline = tooltip
         .into_iter()
+        .chain(toast)
         .chain(spin.map(|(deadline, _)| deadline))
         .min();
     (
         deadline,
-        tip_dirty || spin.is_some_and(|(_, changed)| changed),
+        tip_dirty || toast_dirty || spin.is_some_and(|(_, changed)| changed),
     )
 }
 

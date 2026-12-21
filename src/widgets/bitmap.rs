@@ -18,6 +18,24 @@ fn snap(cell: i64, pitch: i64) -> i64 {
     (cell * pitch + SUBPIXELS / 2) / SUBPIXELS
 }
 
+fn ink_width(count: usize, pitch: i64) -> i64 {
+    snap((count as i64 * 6 - 1).max(0), pitch)
+}
+
+#[cfg(not(feature = "pixel-font-zh-hans"))]
+pub(super) fn fits(text: &str, area: RectPx, font_px: f32) -> bool {
+    let ascii = text.is_ascii();
+    let count = if ascii {
+        text.len()
+    } else {
+        text.chars().count()
+    };
+    let pitch = pitch(font_px);
+    supported(text, ascii)
+        && ink_width(count, pitch) <= i64::from(area.right) - i64::from(area.left)
+        && snap(7, pitch) <= i64::from(area.bottom) - i64::from(area.top)
+}
+
 // Leave unsupported strings to the shaper as a whole, never paint a prefix of
 // a mixed-script label. Keep byte iteration for the usual ASCII labels.
 fn supported(text: &str, ascii: bool) -> bool {
@@ -48,7 +66,6 @@ pub(super) fn formatted(
     };
     let pitch = pitch(style.0);
     let width = i64::from(area.right) - i64::from(area.left);
-    let ink_width = |n: usize| snap((n as i64 * 6 - 1).max(0), pitch);
     let capacity = (((width * SUBPIXELS + SUBPIXELS / 2 - 1) / pitch + 1) / 6).max(0) as usize;
     // Capacity and alignment count glyphs; slicing (including wrap points)
     // must still use UTF-8 byte offsets.
@@ -67,7 +84,7 @@ pub(super) fn formatted(
         } else {
             row.chars().count()
         };
-        let extra = (width - ink_width(count)).max(0);
+        let extra = (width - ink_width(count, pitch)).max(0);
         let offset = match layout.align {
             LabelAlign::Left => 0,
             LabelAlign::Center => extra / 2,

@@ -260,7 +260,7 @@ impl EditorText {
                 {
                     continue;
                 }
-                paint.glyph(physical, color);
+                paint.glyph(physical, color, 255);
             }
         }
     }

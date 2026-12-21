@@ -20,7 +20,54 @@ mod text_runs;
 ))]
 mod text_value;
 
+#[derive(Default)]
+pub(super) struct AccessibleIdentities {
+    by_node: Metadata<NodeId, AxId>,
+    by_alias: Metadata<AxId, NodeId>,
+}
+
 impl Widgets {
+    pub(in crate::widgets) fn renew_accessible_identity(
+        &mut self,
+        node: NodeId,
+    ) -> Result<(), WidgetError> {
+        self.renew_accessible_identities(std::iter::once(node))
+    }
+
+    pub(in crate::widgets) fn renew_accessible_identities(
+        &mut self,
+        nodes: impl ExactSizeIterator<Item = NodeId>,
+    ) -> Result<(), WidgetError> {
+        let first = NodeId::allocate_range(nodes.len() as u64)?;
+        let identities = &mut self.accessible_identities;
+        for (offset, node) in nodes.enumerate() {
+            let alias = AxId(first + offset as u64);
+            if let Some(old) = identities.by_node.get(&node) {
+                identities.by_alias.remove(old);
+            }
+            identities.by_node.insert(node, alias);
+            identities.by_alias.insert(alias, node);
+        }
+        Ok(())
+    }
+
+    fn accessible_id(&self, node: NodeId) -> AxId {
+        self.accessible_identities
+            .by_node
+            .get(&node)
+            .copied()
+            .unwrap_or(AxId(node.a11y_number()))
+    }
+
+    fn resolve_accessible_id(&self, id: AxId) -> Option<NodeId> {
+        if let Some(&node) = self.accessible_identities.by_alias.get(&id) {
+            return Some(node);
+        }
+        let node = NodeId::from_a11y_number(id.0);
+        // A rebound node's original ID is retired; removed aliases cannot name scene nodes.
+        (!self.accessible_identities.by_node.contains_key(&node)).then_some(node)
+    }
+
     /// Supply a semantic name for non-text widgets, or override the displayed label.
     pub fn set_accessible_name(
         &mut self,
@@ -58,6 +105,9 @@ impl Widgets {
             .is_some_and(|widget| matches!(widget, Widget::Overlay(OverlayKind::Menu)));
         for (paint, spec) in placed {
             let id = paint.node;
+            if self.toast_ax_decorative(id) {
+                continue;
+            }
             let parent = spec
                 .parent
                 .and_then(|parent| indices.get(&parent.storage_key()).copied())
@@ -227,8 +277,9 @@ impl Widgets {
                         if let Some(combo) = self.combos.get(&id) {
                             node.set_expanded(self.active_combo == Some(id));
                             node.set_has_popup(accesskit::HasPopup::Listbox);
+                            let list_id = self.accessible_id(combo.list).0;
                             if self.active_combo == Some(id)
-                                && combo.list.a11y_number() < MAX_OWNER
+                                && list_id < MAX_OWNER
                                 && let Some(Widget::List(view)) = self.by_node.get(&combo.list)
                                 && let (Some(bounds), Some(clip), Some(row)) = (
                                     scene.widget_bounds(combo.list),
@@ -242,7 +293,7 @@ impl Widgets {
                                 })
                             {
                                 node.set_active_descendant(AxId(
-                                    ROW_TAG | (combo.list.a11y_number() << 32) | row.0 as u64,
+                                    ROW_TAG | (list_id << 32) | row.0 as u64,
                                 ));
                             }
                         }
@@ -255,7 +306,7 @@ impl Widgets {
                             && scene.accessible_node(list).is_some()
                         {
                             node.set_has_popup(accesskit::HasPopup::Listbox);
-                            node.push_controlled(AxId(list.a11y_number()));
+                            node.push_controlled(self.accessible_id(list));
                         }
                         node
                     }
@@ -300,10 +351,20 @@ impl Widgets {
                     result
                 }
                 None => self
-                    .custom
-                    .ax_node(id, name, spec.hit_testable || spec.focusable)
+                    .toast_ax_status(id)
+                    .or_else(|| {
+                        self.custom
+                            .ax_node(id, name, spec.hit_testable || spec.focusable)
+                    })
                     .unwrap_or_else(|| Node::new(Role::GenericContainer)),
             };
+            if retained.is_none()
+                && let Some(value) = self.calendar_range_accessible_value(id)
+            {
+                widget.set_role(Role::Group);
+                widget.set_label(name.unwrap_or("Calendar range"));
+                widget.set_value(value);
+            }
             if let Some(spec) = self.tooltips.get(&id)
                 && let Some(Widget::Tooltip { text }) = self.by_node.get(&spec.tip)
             {
@@ -337,7 +398,8 @@ impl Widgets {
             } else {
                 widget.set_bounds(bounds(paint.bounds));
             }
-            let ax_id = AxId(id.a11y_number());
+            let ax_id = self.accessible_id(id);
+            let ax_owner = NodeId::from_a11y_number(ax_id.0);
             indices.insert(id.storage_key(), nodes.len());
             nodes[parent].1.push_child(ax_id);
             let index = nodes.len();
@@ -348,7 +410,7 @@ impl Widgets {
                 Some(Widget::Table(table)) => table.ax_children(
                     &mut nodes,
                     index,
-                    id,
+                    ax_owner,
                     paint.layout_bounds,
                     paint.bounds,
                     scale,
@@ -357,7 +419,7 @@ impl Widgets {
                     &mut nodes,
                     index,
                     grid,
-                    id,
+                    ax_owner,
                     paint.layout_bounds,
                     paint.bounds,
                     scale,
@@ -366,7 +428,7 @@ impl Widgets {
                     &mut nodes,
                     index,
                     outline,
-                    id,
+                    ax_owner,
                     paint.layout_bounds,
                     paint.bounds,
                     scale,
@@ -375,7 +437,7 @@ impl Widgets {
                     &mut nodes,
                     index,
                     list,
-                    id,
+                    ax_owner,
                     paint.layout_bounds,
                     paint.bounds,
                     (scale, input_allowed, self.is_select_chip_list(id)),
@@ -387,7 +449,7 @@ impl Widgets {
             .focus()
             .filter(|&id| self.accepts_input_owner(scene, id))
             .filter(|id| indices.contains_key(&id.storage_key()))
-            .map_or(ROOT, |id| AxId(id.a11y_number()));
+            .map_or(ROOT, |id| self.accessible_id(id));
         let mut tree = TreeInfo::new(ROOT);
         tree.toolkit_name = Some("pixelui".into());
         tree.toolkit_version = Some(env!("CARGO_PKG_VERSION").into());
@@ -412,7 +474,8 @@ impl Widgets {
             if request.action != Action::Click {
                 return None;
             }
-            let id = table_ax::owner(request.target_node);
+            let owner = table_ax::owner(request.target_node);
+            let id = self.resolve_accessible_id(AxId(owner.a11y_number()))?;
             let spec = scene.accessible_node(id)?;
             let clip = scene.widget_clip(id)?;
             let Some(Widget::Table(table)) = self.by_node.get_mut(&id) else {
@@ -427,7 +490,8 @@ impl Widgets {
             return event;
         }
         if request.target_node.0 & ROW_TAG != 0 {
-            let list_node = NodeId::from_a11y_number((request.target_node.0 & !ROW_TAG) >> 32);
+            let owner = AxId((request.target_node.0 & !ROW_TAG) >> 32);
+            let list_node = self.resolve_accessible_id(owner)?;
             let row = RowIndex(request.target_node.0 as u32 as usize);
             let (spec, clip) = (
                 scene.accessible_node(list_node)?,
@@ -517,7 +581,14 @@ impl Widgets {
             if self.key_press.is_some_and(|press| press.node == list_node) {
                 self.key_press = None;
             }
-            self.list_press = self.list_press.filter(|press| press.node != list_node);
+            if self.list_press.is_some_and(|press| press.node == list_node)
+                && self
+                    .list_press
+                    .take()
+                    .is_some_and(|press| press.insertion.is_some())
+            {
+                scene.invalidate_content(list_node);
+            }
             let _ = scene.set_focus(Some(list_node));
             if list.is_multiple() {
                 scene.invalidate_content(list_node);
@@ -552,7 +623,7 @@ impl Widgets {
             #[cfg(not(feature = "text-widgets"))]
             return message;
         }
-        let node = NodeId::from_a11y_number(request.target_node.0);
+        let node = self.resolve_accessible_id(request.target_node)?;
         let spec = scene.accessible_node(node)?;
         let control = self.enabled(node);
         if !self.accepts_input_owner(scene, node) {
@@ -584,12 +655,13 @@ impl Widgets {
             return None;
         }
         if self.custom.contains_key(&node) {
-            return self.custom.ax_event(
+            let message = self.custom.ax_event(
                 scene,
                 node,
                 request.action,
                 spec.hit_testable || spec.focusable,
             );
+            return self.toast_button_message(scene, message).ok().flatten();
         }
         let widget = self.by_node.get_mut(&node);
         #[cfg(any(

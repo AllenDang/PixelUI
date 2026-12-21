@@ -197,6 +197,15 @@ impl Widgets {
             }
             self.claim_layout(area.layout(), &mut owned, &mut paired_dividers)?;
         }
+        for (nodes, layout) in self.floating_layouts(scene) {
+            self.claim_nodes(
+                &mut owned,
+                nodes.filter(|&node| !allow_retired || scene.contains_node(node)),
+            )?;
+            if let Some(layout) = layout {
+                self.claim_layout(layout, &mut owned, &mut paired_dividers)?;
+            }
+        }
         for bar in &self.toolbars {
             self.claim_nodes(
                 &mut owned,

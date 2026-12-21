@@ -5,7 +5,12 @@ use accesskit::{Action, Node, Role};
 
 fn descriptor(entry: &Entry) -> Option<CustomAccessibility<'_>> {
     let semantics = entry.widget.accessibility()?;
-    if semantics.name.trim().is_empty() || Widgets::check_label(semantics.name).is_err() {
+    let checked = if semantics.role == CustomRole::Label {
+        check_static_text(semantics.name)
+    } else {
+        Widgets::check_label(semantics.name)
+    };
+    if semantics.name.trim().is_empty() || checked.is_err() {
         return None;
     }
     if let CustomRole::Slider { min, max, value } = semantics.role
@@ -46,10 +51,15 @@ impl CustomWidgets {
         };
         let mut node = Node::new(match semantics.role {
             CustomRole::Canvas => Role::Canvas,
+            CustomRole::Label => Role::Label,
             CustomRole::Button => Role::Button,
             CustomRole::Slider { .. } => Role::Slider,
         });
-        node.set_label(name_override.unwrap_or(semantics.name));
+        if semantics.role == CustomRole::Label {
+            node.set_value(name_override.unwrap_or(semantics.name));
+        } else {
+            node.set_label(name_override.unwrap_or(semantics.name));
+        }
         if let CustomRole::Slider { min, max, value } = semantics.role {
             node.set_min_numeric_value(min);
             node.set_max_numeric_value(max);

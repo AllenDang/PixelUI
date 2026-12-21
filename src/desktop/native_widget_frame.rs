@@ -34,6 +34,7 @@ pub struct NativeWidgetFrame {
     scale: f64,
     layout_failed: bool,
     host_focused: bool,
+    last_tick_visible: bool,
     #[cfg(feature = "desktop-services")]
     handler: Option<Box<DesktopCallback>>,
     #[cfg(feature = "desktop-services")]
@@ -67,6 +68,7 @@ impl NativeWidgetFrame {
             scale: 1.,
             layout_failed: false,
             host_focused: false,
+            last_tick_visible: false,
             #[cfg(feature = "desktop-services")]
             handler: None,
             #[cfg(feature = "desktop-services")]
@@ -358,13 +360,14 @@ impl NativeWidgetFrame {
         now: std::time::Instant,
         visible: bool,
     ) -> (Option<std::time::Instant>, bool) {
+        self.last_tick_visible = visible;
         tick_widgets(
             &mut self.widgets.widgets,
             &mut self.model.scene,
             self.scale,
             now,
             visible && self.extent.is_some(),
-            self.input.focused(),
+            &self.input,
         )
     }
 
@@ -475,6 +478,13 @@ impl NativeWidgetFrame {
         }
         let viewport = extent.bounds().map_err(SceneAppError::Raster)?;
         self.arrange_view(extent, viewport, self.scale)?;
+        // A resize can reach paint before the next timer sample. Reposition
+        // the stack now, leaving pause and resume to the host's next tick.
+        self.widgets.widgets.reflow_toasts(
+            &mut self.model.scene,
+            self.scale,
+            self.last_tick_visible,
+        );
         for change in [self.model.scene.take_damage(), expose]
             .into_iter()
             .flatten()

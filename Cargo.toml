@@ -80,6 +80,11 @@ name = "minimal"
 path = "examples/minimal.rs"
 
 [[example]]
+name = "components"
+path = "examples/components.rs"
+required-features = ["widgets"]
+
+[[example]]
 name = "gallery"
 path = "examples/gallery.rs"
 required-features = ["text-widgets", "desktop-services", "accessibility"]

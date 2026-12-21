@@ -4,7 +4,7 @@ use super::*;
 use crate::{raster::Canvas, scene::FillRect};
 
 pub(crate) struct TextPainter {
-    backend: FontEngine,
+    pub(super) backend: FontEngine,
     #[cfg(feature = "text-widgets")]
     editor: text_field::EditorPainter,
 }
@@ -200,13 +200,24 @@ impl Widgets {
         text: &mut TextPainter,
         focused: bool,
     ) -> Result<(), WidgetError> {
-        let Some(widget) = self.by_node.get(&item.node) else {
-            self.custom.paint(item, clip, scale, canvas, focused);
-            return Ok(());
-        };
         let theme = self.text_theme(item.node);
         let bounds = item.layout_bounds;
         let Some(clip) = bounds.intersect(clip) else {
+            return Ok(());
+        };
+        let Some(widget) = self.by_node.get(&item.node) else {
+            self.custom.paint(
+                item.node,
+                CustomPaint {
+                    canvas,
+                    bounds,
+                    clip,
+                    scale,
+                    focused,
+                    text,
+                    theme,
+                },
+            );
             return Ok(());
         };
         if self
@@ -521,6 +532,24 @@ impl Widgets {
                     {
                         pixel::focus(canvas, row, clip, scale, theme.text);
                     }
+                }
+                if let Some(slot) = self
+                    .list_press
+                    .filter(|press| press.node == item.node)
+                    .and_then(|press| press.insertion)
+                {
+                    let y = list.insertion_y(slot, bounds, scale);
+                    let bottom = y.saturating_add(grid).min(bounds.bottom);
+                    fill(
+                        canvas,
+                        RectPx {
+                            top: y.saturating_sub(grid).max(bounds.top),
+                            bottom,
+                            ..bounds
+                        },
+                        clip,
+                        theme.accent,
+                    );
                 }
                 let seam = RectPx {
                     left: bounds.right.saturating_sub(grid),

@@ -32,6 +32,29 @@ Reference: macOS-usable families in Apple's [SwiftUI overview](https://developer
 | C01-24 | Pixel canvas/image preview | `PixelCanvas`, explicit physical zoom and texel hit | PRESENT | #57: selected texel, captured drag, centered/integer zoom, then confirm repaint and hit equivalence under clip and scale. |
 | C01-25 | Desktop accessibility and clipboard/file-service demo | AccessKit projection, `run_desktop_windows` | PARTIAL | #45/#57: same cross-process Unicode clipboard, native open/save/cancel and drop, observable accessibility names/states/actions. The Gallery demonstrates real services; T4 must still pass on native targets. |
 
+## CPUI comparison
+
+Compared with the local CPUI catalog and `crates/cpui/src/ui` sources. Coverage
+here means there is a retained PixelUI control or composition, not a port of
+CPUI's immediate-mode API or a promise of identical options.
+
+| CPUI family | PixelUI counterpart |
+|---|---|
+| Text, images, icons, controls, pickers, tabs, lists, tables, trees, scrolling, canvas | Existing retained controls; use `GroupKind::Form`, `label_field`, and ordinary labels for fields/forms. Use tab/segment controls in a column with a split pane for sidebars, and segments or toggles for single/multi button groups. |
+| Empty state, dialog, sheet/drawer, popover, hover help | Existing `StatusKind::Empty`, overlay layout, modal `Sheet`/`Dialog`, `Popup`, and tooltip binding. The slide animation and touch-specific presentation are not PixelUI contracts. |
+| Avatar/group, badge, key cap, skeleton, inline alert, description list | `widgets::components::display`; layout the returned nodes with ordinary leaves. Skeletons are static placeholders. |
+| Breadcrumb, pagination, steps | `widgets::components::navigation`; compose their layout with `with_layout` before measuring. Handle typed navigation requests in the app. |
+| Collapsible, accordion | `widgets::components::disclosure`; body state survives hiding. The app owns geometry (no collapse animation or automatic layout compaction). |
+| Rich text | `widgets::components::rich_text`; shaped, wrapping, styled display runs. No markup parsing, selection, or clickable spans. |
+| Calendar range / date-range picker | Inline `PickerSpec::CalendarRange` plus the existing transactional `PickerSpec::DateRange` popup. |
+| Reorderable list | `List::from_rows(...).with_reordering()`; drag or Alt/Option+Up/Down emits `ListReordered` with stable keys. This reorders list rows, not arbitrary subtrees or cross-window drag payloads. |
+| In-window menu bar | `bind_menu_bar` groups existing anchored menu buttons; not a native desktop menu bar. |
+| Floating panel | `widgets::components::floating`; drag or use arrow keys on its title and optional lower-right resize grip. |
+| Toast | `widgets::components::toast`; nonmodal and window-local, with timed or persistent notifications. |
+
+Run `cargo run --locked --features widgets --example components` to try the
+composites. Keyed reordering is also shown in the Gallery's **Navigation → Tabs & Forms** panel.
+
 ## Shared constraints
 
 - New variants use the existing retained ownership, `Scene` clipping/invalidation, focus/capture, public typed actions and local window routing. Compose labels, shells, buttons and overlays rather than inventing an independent event, focus, text or layout stack per family.

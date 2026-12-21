@@ -14,6 +14,24 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 pub struct NodeId(u64);
 
 impl NodeId {
+    // Retained nodes and AX aliases share the same non-recycled identity space.
+    pub(crate) fn allocate_range(count: u64) -> Result<u64, SceneError> {
+        // The Linux comparison also reserves bit 62 for AX text runs.
+        let bits = if cfg!(all(
+            target_os = "linux",
+            feature = "linux-native-shell-experiment"
+        )) {
+            62
+        } else {
+            63
+        };
+        NEXT_ID
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |start| {
+                start.checked_add(count).filter(|&end| end <= 1 << bits)
+            })
+            .map_err(|_| SceneError::IdsExhausted)
+    }
+
     pub(crate) fn storage_key(self) -> u64 {
         self.0
     }
@@ -210,22 +228,7 @@ impl Scene {
         if let Some(parent) = spec.parent {
             self.node(parent)?;
         }
-        let id = NodeId(
-            NEXT_ID
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| {
-                    // The Linux comparison also reserves bit 62 for AX text runs.
-                    let bits = if cfg!(all(
-                        target_os = "linux",
-                        feature = "linux-native-shell-experiment"
-                    )) {
-                        62
-                    } else {
-                        63
-                    };
-                    (id < 1 << bits).then_some(id + 1)
-                })
-                .map_err(|_| SceneError::IdsExhausted)?,
-        );
+        let id = NodeId(NodeId::allocate_range(1)?);
         if let Some(parent) = spec.parent {
             self.nodes.get_mut(&parent).unwrap().children.push(id);
         } else {
@@ -637,6 +640,26 @@ impl Scene {
             return true;
         }
         false
+    }
+
+    #[cfg(feature = "widgets")]
+    pub(crate) fn modal_return_focus(&self) -> Option<NodeId> {
+        self.modal.and_then(|scope| scope.restore_focus)
+    }
+
+    // Unlike a redirect, this replaces an opener whose node no longer
+    // represents the saved action. The caller refreshes widget eligibility.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn rebind_modal_return_focus(&mut self, from: NodeId, to: Option<NodeId>) {
+        if let Some(scope) = &mut self.modal
+            && scope.restore_focus == Some(from)
+        {
+            scope.restore_focus = to;
+            if scope.opener == Some(from) {
+                scope.opener = to;
+                scope.restore_source = None;
+            }
+        }
     }
 
     fn exit_modal(&mut self) {

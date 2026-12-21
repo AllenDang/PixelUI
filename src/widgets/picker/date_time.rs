@@ -17,7 +17,11 @@ impl DateTime {
         self.saved = (date, time);
     }
 
-    pub(super) fn sync(&self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
+    pub(super) fn sync(
+        &mut self,
+        scene: &mut Scene,
+        widgets: &mut Widgets,
+    ) -> Result<(), WidgetError> {
         self.calendar.sync(scene, widgets)?;
         for (node, key) in self.time_columns() {
             widgets.set_list_selection_keys(scene, node, &[key])?;

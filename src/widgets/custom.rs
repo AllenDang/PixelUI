@@ -2,7 +2,7 @@
 //! remains the authority for geometry, clipping, input, and damage.
 
 use super::WidgetMessage;
-use super::{WidgetError, Widgets};
+use super::{MAX_LABEL_BYTES, TextPainter, Theme, WidgetError, Widgets};
 use crate::input::{Input, Key, Phase, PointerButton, Routing};
 use crate::raster::{Canvas, Pixmap, RasterError, SliceInsetsPx};
 use crate::scene::{NodeId, PointPx, RectPx, Rgba, Scene};
@@ -39,11 +39,13 @@ pub trait CustomWidget: Any + Send + Sync {
 /// Apply drawing only inside the intersection of the widget, ancestor clips,
 /// and current damage. Coordinates are window-local physical pixels.
 pub struct CustomPaint<'a, 'pixels> {
-    canvas: &'a mut Canvas<'pixels>,
-    bounds: RectPx,
-    clip: RectPx,
-    scale: f64,
-    focused: bool,
+    pub(super) canvas: &'a mut Canvas<'pixels>,
+    pub(super) bounds: RectPx,
+    pub(super) clip: RectPx,
+    pub(super) scale: f64,
+    pub(super) focused: bool,
+    pub(super) text: &'a mut TextPainter,
+    pub(super) theme: Theme,
 }
 
 impl CustomPaint<'_, '_> {
@@ -145,6 +147,8 @@ pub enum CustomAction {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CustomRole {
     Canvas,
+    /// Non-interactive display text. The name contains the visible text and may span lines.
+    Label,
     Button,
     /// Values must be finite with `min < max` and `min <= value <= max`.
     Slider {
@@ -155,12 +159,24 @@ pub enum CustomRole {
 }
 
 /// Single-node semantics. Button promises `Activate`; Slider promises
-/// `Increment`/`Decrement` away from its bounds. Canvas has no custom action.
+/// `Increment`/`Decrement` away from its bounds. Canvas and Label have no custom actions.
 /// Invalid labels or numeric ranges do not publish actionable semantics.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CustomAccessibility<'a> {
     pub name: &'a str,
     pub role: CustomRole,
+}
+
+pub(super) fn check_static_text(text: &str) -> Result<(), WidgetError> {
+    if text.len() > MAX_LABEL_BYTES
+        || text
+            .chars()
+            .any(|ch| ch.is_control() && ch != '\n' && ch != '\t')
+    {
+        Err(WidgetError::InvalidLabel)
+    } else {
+        Ok(())
+    }
 }
 
 #[derive(Default)]
@@ -221,22 +237,9 @@ impl CustomWidgets {
         });
     }
 
-    pub(super) fn paint(
-        &self,
-        item: &crate::scene::FillRect,
-        clip: RectPx,
-        scale: f64,
-        canvas: &mut Canvas<'_>,
-        focused: bool,
-    ) {
-        if let Some(entry) = self.0.get(&item.node) {
-            entry.widget.paint(&mut CustomPaint {
-                canvas,
-                bounds: item.layout_bounds,
-                clip,
-                scale,
-                focused,
-            });
+    pub(super) fn paint(&self, node: NodeId, mut paint: CustomPaint<'_, '_>) {
+        if let Some(entry) = self.0.get(&node) {
+            entry.widget.paint(&mut paint);
         }
     }
 
@@ -441,7 +444,7 @@ impl Widgets {
             self.set_key_press(scene, None);
         }
         if stale_list {
-            self.list_press = None;
+            self.take_list_press(scene);
         }
         if stale_composite {
             self.composite_capture = None;

@@ -78,18 +78,22 @@ impl CivilMonth {
 
     /// Six rows, seven columns, in the caller's weekday order. Empty cells are `None`.
     pub fn cells(self, week_start: Weekday) -> [Option<CivilDate>; 42] {
+        let first = usize::from((self.first_weekday() + 7 - week_start as u8) % 7);
+        let mut cells = [None; 42];
+        for day in 1..=self.days() {
+            cells[first + usize::from(day - 1)] = Some(CivilDate { month: self, day });
+        }
+        cells
+    }
+
+    fn first_weekday(self) -> u8 {
         let year = u32::from(self.year - 1);
         let mut prior_days = year * 365 + year / 4 - year / 100 + year / 400;
         for month in 1..self.month {
             prior_days += u32::from(Self { month, ..self }.days());
         }
         // 0001-01-01 was Monday in the proleptic Gregorian calendar.
-        let first = ((prior_days + 7 - u32::from(week_start as u8)) % 7) as usize;
-        let mut cells = [None; 42];
-        for day in 1..=self.days() {
-            cells[first + usize::from(day - 1)] = Some(CivilDate { month: self, day });
-        }
-        cells
+        (prior_days % 7) as u8
     }
 }
 
@@ -113,6 +117,27 @@ impl CivilDate {
     }
     pub const fn day(self) -> u8 {
         self.day
+    }
+
+    pub(super) fn weekday_index(self) -> u8 {
+        (self.month.first_weekday() + self.day - 1) % 7
+    }
+
+    pub(super) fn checked_add_days(self, delta: i8) -> Option<Self> {
+        let mut month = self.month;
+        let mut day = i16::from(self.day) + i16::from(delta);
+        while day < 1 {
+            month = month.checked_add_months(-1)?;
+            day += i16::from(month.days());
+        }
+        while day > i16::from(month.days()) {
+            day -= i16::from(month.days());
+            month = month.checked_add_months(1)?;
+        }
+        Some(Self {
+            month,
+            day: day as u8,
+        })
     }
 
     /// Move to another month, clamping the day (for example March 31 → February 28).

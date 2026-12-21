@@ -78,11 +78,14 @@ impl Widgets {
             return Err(invalid());
         }
         scene.set_visible(content, expanded)?;
-        self.disclosures.insert(id, content);
+        self.disclosures.insert(
+            id,
+            components::disclosure::DisclosureBinding::standalone(content),
+        );
         Ok(())
     }
 
-    fn visibility_owned(&self, node: NodeId) -> bool {
+    pub(super) fn visibility_owned(&self, node: NodeId) -> bool {
         #[cfg(feature = "text-widgets")]
         if matches!(self.by_node.get(&node), Some(Widget::List(list)) if list.search.is_some()) {
             return true;
@@ -97,12 +100,15 @@ impl Widgets {
 
     pub(super) fn bound_visibility_owns(&self, node: NodeId) -> bool {
         self.tab_pages.values().any(|deck| deck.owns_root(node))
-            || self.disclosures.values().any(|&body| body == node)
+            || self
+                .disclosures
+                .values()
+                .any(|binding| binding.content == node)
     }
 
     pub(super) fn bound_visibility_live(&self, scene: &Scene, id: ControlId) -> bool {
-        if let Some(&body) = self.disclosures.get(&id) {
-            return scene.contains_node(body);
+        if let Some(binding) = self.disclosures.get(&id) {
+            return scene.contains_node(binding.content);
         }
         if let Some(ControlKind::Tab { group, .. }) = self.state(id).map(|state| state.kind)
             && let Some(deck) = self.tab_pages.get(&group)
@@ -117,7 +123,7 @@ impl Widgets {
             .tab_pages
             .values()
             .flat_map(PageDeck::roots)
-            .chain(self.disclosures.values().copied())
+            .chain(self.disclosures.values().map(|binding| binding.content))
         {
             if !scene.contains_node(node) {
                 return Err(WidgetError::UnknownNode { node });
@@ -138,17 +144,15 @@ impl Widgets {
         // Validate and change visibility before the matching control action.
         // The enabled Tab/Disclosure activation itself cannot fail afterward.
         match state.kind {
-            ControlKind::Disclosure { expanded } => {
-                if let Some(&body) = self.disclosures.get(&id) {
-                    match action {
-                        ControlAction::Activate => scene.set_visible(body, !expanded)?,
-                        ControlAction::SetExpanded(value) if expanded != value => {
-                            scene.set_visible(body, value)?
-                        }
-                        _ => {}
-                    }
+            ControlKind::Disclosure { expanded } => match action {
+                ControlAction::Activate => {
+                    self.apply_disclosure_visibility(scene, id, !expanded)?
                 }
-            }
+                ControlAction::SetExpanded(value) if expanded != value => {
+                    self.apply_disclosure_visibility(scene, id, value)?;
+                }
+                _ => {}
+            },
             ControlKind::Tab {
                 group,
                 selected: false,

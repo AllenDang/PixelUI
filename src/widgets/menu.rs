@@ -144,6 +144,206 @@ impl Widgets {
         Ok(())
     }
 
+    /// Groups already-bound sibling menu buttons in Left/Right navigation order.
+    /// Headings must be in window content, anchor top-level menus, and belong to
+    /// at most one bar. An empty slice does nothing.
+    ///
+    /// Down opens the focused heading. While open, entering another enabled
+    /// heading switches menus; Left/Right wrap unless a submenu handles the key.
+    pub fn bind_menu_bar(&mut self, scene: &Scene, headings: &[NodeId]) -> Result<(), WidgetError> {
+        let Some(&first) = headings.first() else {
+            return Ok(());
+        };
+        let bad = |node| WidgetError::InvalidOverlayLayout { node };
+        let parent = scene.widget_spec(first).ok_or_else(|| bad(first))?.parent;
+        for (index, &heading) in headings.iter().enumerate() {
+            let menu = self.menu_bar_menu(heading).ok_or_else(|| bad(heading))?;
+            if scene
+                .widget_spec(heading)
+                .is_none_or(|spec| spec.parent != parent)
+                || self.placement_scope(scene, heading).is_some()
+                || !scene.contains_node(menu)
+                || headings[..index].contains(&heading)
+                || self.menu_bar(heading).is_some()
+            {
+                return Err(bad(heading));
+            }
+        }
+        self.menu_bars.push(headings.to_vec());
+        Ok(())
+    }
+
+    fn menu_bar(&self, heading: NodeId) -> Option<&[NodeId]> {
+        self.menu_bars
+            .iter()
+            .find(|bar| bar.contains(&heading))
+            .map(Vec::as_slice)
+    }
+
+    fn menu_bar_menu(&self, heading: NodeId) -> Option<NodeId> {
+        let &menu = self.menu_buttons.get(&heading)?;
+        (!self.is_toolbar_menu(menu)
+            && self.overlay_layouts.get(&menu)?.placement == OverlayPlacement::Anchor(heading))
+        .then_some(menu)
+    }
+
+    pub(super) fn menu_bar_heading(&self, current: NodeId) -> Option<NodeId> {
+        let root = self
+            .menu_parents
+            .first()
+            .map_or(current, |parent| parent.root);
+        let OverlayPlacement::Anchor(heading) = self.overlay_layouts.get(&root)?.placement else {
+            return None;
+        };
+        (self.overlay == Some(current)
+            && self.menu_bar_menu(heading) == Some(root)
+            && self.menu_bar(heading).is_some())
+        .then_some(heading)
+    }
+
+    fn live_menu_bar_heading(&self, scene: &Scene, heading: NodeId) -> bool {
+        self.accepts_input_owner(scene, heading)
+            && scene.widget_clip(heading).is_some()
+            && self
+                .menu_bar_menu(heading)
+                .is_some_and(|menu| scene.contains_node(menu))
+    }
+
+    pub(super) fn menu_bar_down(
+        &mut self,
+        scene: &mut Scene,
+        heading: NodeId,
+    ) -> Result<bool, WidgetError> {
+        if scene.focus() != Some(heading)
+            || self.menu_bar(heading).is_none()
+            || !self.live_menu_bar_heading(scene, heading)
+        {
+            return Ok(false);
+        }
+        self.menu_button(scene, heading)
+    }
+
+    pub(super) fn menu_bar_step(
+        &mut self,
+        scene: &mut Scene,
+        current: NodeId,
+        backwards: bool,
+    ) -> Result<(), WidgetError> {
+        let Some(heading) = self.menu_bar_heading(current) else {
+            return Ok(());
+        };
+        let bar = self.menu_bar(heading).unwrap();
+        let index = bar.iter().position(|&node| node == heading).unwrap();
+        let count = bar.len();
+        for offset in 1..count {
+            let next_index = (index + if backwards { count - offset } else { offset }) % count;
+            let next = self.menu_bar(heading).unwrap()[next_index];
+            if self.live_menu_bar_heading(scene, next)
+                && self.switch_menu_bar(scene, current, next)?
+            {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn menu_bar_pointer(
+        &mut self,
+        scene: &mut Scene,
+        current: NodeId,
+        position: PointPx,
+    ) -> Result<bool, WidgetError> {
+        let Some(heading) = self.menu_bar_heading(current) else {
+            return Ok(false);
+        };
+        if scene.capture_owner().is_some() {
+            return Ok(false);
+        }
+        let bar = self.menu_bar(heading).unwrap();
+        // Popup surfaces (including parked parents) cover headings even where
+        // they have no hit-testable row. Never route pointer input outside the modal.
+        let covered = std::iter::once(current)
+            .chain(self.menu_parents.iter().map(|parent| parent.root))
+            .any(|root| {
+                scene
+                    .widget_clip(root)
+                    .is_some_and(|clip| clip.contains(position))
+            });
+        let over = if !covered
+            && bar.iter().any(|&node| {
+                scene
+                    .widget_clip(node)
+                    .is_some_and(|clip| clip.contains(position))
+            }) {
+            let hits: Vec<_> = scene
+                .paint_commands()
+                .filter(|fill| {
+                    fill.bounds.contains(position)
+                        && self.custom_hit(fill, position, self.dropdown_scale)
+                })
+                .map(|fill| fill.node)
+                .collect();
+            hits.into_iter()
+                .rev()
+                .find(|&node| {
+                    scene
+                        .widget_spec(node)
+                        .is_some_and(|spec| spec.hit_testable)
+                })
+                .filter(|node| bar.contains(node))
+        } else {
+            None
+        };
+        let before = std::mem::replace(&mut self.menu_bar_hover, over);
+        if let Some(next) = over
+            && Some(next) != before
+            && next != heading
+            && self.live_menu_bar_heading(scene, next)
+        {
+            return self.switch_menu_bar(scene, current, next);
+        }
+        Ok(false)
+    }
+
+    fn switch_menu_bar(
+        &mut self,
+        scene: &mut Scene,
+        current: NodeId,
+        heading: NodeId,
+    ) -> Result<bool, WidgetError> {
+        let Some(menu) = self.menu_bar_menu(heading) else {
+            return Ok(false);
+        };
+        self.admit_layout_write(scene)?;
+        if !self.place_modal_overlay(scene, menu, false)? {
+            return Ok(false);
+        }
+        if let Some(opener) = scene.modal_opener() {
+            scene.redirect_modal_return(opener, heading);
+        }
+        self.refresh_modal_restore(scene);
+        self.overlay = Some(menu);
+        scene.set_visible(current, false)?;
+        for parent in self.menu_parents.drain(..) {
+            let _ = scene.set_visible(parent.root, false);
+        }
+        self.restore_toolbar_menu_focus(scene);
+        self.hide_tooltip(scene);
+        self.cancel_drag();
+        self.set_pressed(scene, None);
+        self.set_hovered_control(scene, None);
+        self.set_key_press(scene, None);
+        if scene
+            .focus()
+            .is_none_or(|node| !self.accepts_input_owner(scene, node))
+        {
+            scene.step_focus_filtered(FocusDirection::Forward, |scene, node| {
+                self.accepts_input_owner(scene, node)
+            });
+        }
+        Ok(true)
+    }
+
     /// Registers a context menu on an existing hit-testable node. Secondary
     /// click uses the pointer as anchor; the keyboard Menu key uses focus.
     pub fn bind_context_menu(
@@ -193,18 +393,8 @@ impl Widgets {
             let Some(root) = scene.modal_root() else {
                 return Ok(true);
             };
-            if !scene.in_subtree(root, trigger)
-                || !scene
-                    .reflow(|scene| self.reflow_scope(scene, Some(menu), self.dropdown_scale))?
-            {
+            if !scene.in_subtree(root, trigger) || !self.place_modal_overlay(scene, menu, true)? {
                 return Ok(true);
-            }
-            scene.set_visible(menu, true)?;
-            self.park_toolbar_focus(scene);
-            if let Err(error) = scene.set_modal(Some(menu)) {
-                scene.set_visible(menu, false)?;
-                self.restore_toolbar_menu_focus(scene);
-                return Err(error.into());
             }
             self.menu_parents.push(MenuParent { root, trigger });
             self.overlay = Some(menu);
@@ -219,7 +409,14 @@ impl Widgets {
                 });
             }
         } else if scene.modal_root().is_none() {
-            self.open_overlay(scene, menu)?;
+            if self.menu_bar(trigger).is_some() && self.menu_bar_menu(trigger) == Some(menu) {
+                let hover = self.hovered_control.filter(|&node| node == trigger);
+                if self.open_anchored_popup(scene, trigger, menu)? {
+                    self.menu_bar_hover = hover;
+                }
+            } else {
+                self.open_overlay(scene, menu)?;
+            }
         }
         Ok(true)
     }

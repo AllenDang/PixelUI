@@ -24,6 +24,23 @@ fn native_repeat_does_not_rearm_space_but_drives_navigation() {
 }
 
 #[test]
+fn alt_arrows_are_distinct_from_ordinary_navigation() {
+    for (named, plain, modified) in [
+        (NamedKey::ArrowUp, Key::Up, Key::MoveUp),
+        (NamedKey::ArrowDown, Key::Down, Key::MoveDown),
+    ] {
+        assert_eq!(
+            normalize_key(NativeKey::Named(named), ModifiersState::empty(), false),
+            Some(plain)
+        );
+        assert_eq!(
+            normalize_key(NativeKey::Named(named), ModifiersState::ALT, true),
+            Some(modified)
+        );
+    }
+}
+
+#[test]
 fn large_window_shrink_releases_cpu_capacity() {
     let mut pixels = Vec::new();
     resize_cpu_pixels(&mut pixels, BIG_RASTER_PIXELS * 2).unwrap();

@@ -105,13 +105,16 @@ fn cannot_paint_outside_damage_and_ancestor_clip() {
         18,
     )
     .unwrap();
-    widgets.custom.paint(
-        &paint,
-        damage.intersect(paint.bounds).unwrap(),
-        1.,
-        &mut canvas,
-        false,
-    );
+    widgets
+        .paint(
+            &paint,
+            damage.intersect(paint.bounds).unwrap(),
+            1.,
+            &mut canvas,
+            &mut TextPainter::new(),
+            false,
+        )
+        .unwrap();
     for y in 0..12 {
         for x in 0..18 {
             let expected = if (6..12).contains(&x) && (2..6).contains(&y) {

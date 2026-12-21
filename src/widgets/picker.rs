@@ -59,6 +59,18 @@ pub enum PickerSpec<'a> {
         time: CivilTime,
         week_start: Weekday,
     },
+    /// Inline, inclusive range selection. A first activation starts a preview;
+    /// the second commits ordered endpoints. Disabled days may lie between them.
+    CalendarRange {
+        value: Option<DateSpan>,
+        /// Month to show when `value` is `None`, clamped to `min`/`max`.
+        initial_month: CivilMonth,
+        min: Option<CivilDate>,
+        max: Option<CivilDate>,
+        disabled_dates: &'a [CivilDate],
+        disabled_weekdays: &'a [Weekday],
+        week_start: Weekday,
+    },
     DateRange {
         value: DateSpan,
         min: Option<CivilDate>,
@@ -92,6 +104,7 @@ pub enum PickerValue {
         date: CivilDate,
         time: CivilTime,
     },
+    CalendarRange(Option<DateSpan>),
     DateRange(DateSpan),
     Period(CivilPeriod),
     /// The committed color, not a preview.
@@ -103,6 +116,7 @@ pub enum PickerChange {
     Date(CivilDate),
     Time(CivilTime),
     DateTime { date: CivilDate, time: CivilTime },
+    CalendarRange(DateSpan),
     DateRange(DateSpan),
     Period(CivilPeriod),
     Color(ColorChange),
@@ -206,6 +220,7 @@ struct Date {
     days: Vec<Control>,
     group: RadioGroup,
     shown: CivilMonth,
+    bound_month: CivilMonth,
     value: CivilDate,
     week_start: Weekday,
 }
@@ -291,6 +306,7 @@ enum Model {
     Date(Date),
     Time(Time),
     DateTime(date_time::DateTime),
+    CalendarRange(Box<span::InlineRange>),
     Range(Box<span::DateRange>),
     Period(span::Period),
     Color(Color),
@@ -313,6 +329,7 @@ impl Model {
         match self {
             Self::Date(date) => Some(date),
             Self::DateTime(value) => Some(&value.calendar),
+            Self::CalendarRange(value) => Some(&value.calendar),
             Self::Range(value) => Some(&value.calendar),
             #[cfg(feature = "text-widgets")]
             Self::Civil(value) => value.calendar.as_ref(),
@@ -339,19 +356,20 @@ impl Mounted {
             && self.leaves().all(|leaf| scene.contains_node(leaf))
     }
 
-    fn sync(&self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
+    fn sync(&mut self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
         let mut set = |control: Control, value| {
             widgets
                 .perform(scene, control.id, ControlAction::SetValue(value))
                 .map(|_| ())
         };
-        match &self.model {
+        match &mut self.model {
             Model::Date(date) => date.sync(scene, widgets),
             Model::Time(time) => {
                 set(time.hour, i32::from(time.value.hour()))?;
                 set(time.minute, i32::from(time.value.minute()))
             }
             Model::DateTime(value) => value.sync(scene, widgets),
+            Model::CalendarRange(value) => value.sync(scene, widgets),
             Model::Range(value) => value.sync(scene, widgets, true),
             Model::Period(value) => value.sync(scene, widgets),
             Model::RangeSlider(value) => value.sync(scene, widgets),
@@ -399,7 +417,35 @@ impl Date {
         }
     }
 
-    fn sync(&self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
+    fn sync(&mut self, scene: &mut Scene, widgets: &mut Widgets) -> Result<(), WidgetError> {
+        self.sync_grid(scene, widgets, Some(self.value), |_| true, |_| true)
+    }
+
+    fn sync_grid(
+        &mut self,
+        scene: &mut Scene,
+        widgets: &mut Widgets,
+        marked: Option<CivilDate>,
+        allows_day: impl Fn(CivilDate) -> bool,
+        allows_month: impl Fn(CivilMonth) -> bool,
+    ) -> Result<(), WidgetError> {
+        if self.bound_month != self.shown {
+            // Day nodes survive a month change, but no longer represent the dates that armed them.
+            let owns_day = |node| self.days.iter().any(|cell| cell.node == node);
+            if widgets.pressed.is_some_and(|press| owns_day(press.node)) {
+                widgets.set_pressed(scene, None);
+            }
+            if scene.capture_owner().is_some_and(owns_day) {
+                scene.set_capture(None)?;
+            }
+            if widgets.key_press.is_some_and(|press| owns_day(press.node)) {
+                widgets.set_key_press(scene, None);
+            }
+            if widgets.hovered_control.is_some_and(owns_day) {
+                widgets.set_hovered_control(scene, None);
+            }
+            self.bound_month = self.shown;
+        }
         widgets.set_label(
             scene,
             self.header,
@@ -410,7 +456,11 @@ impl Date {
             scene.set_visible(cell.node, day.is_some())?;
             if let Some(day) = day {
                 widgets.set_label(scene, cell.node, day.day().to_string())?;
-                if day == self.value {
+                let enabled = allows_day(day);
+                if widgets.enabled(cell.node).is_some() != enabled {
+                    widgets.perform(scene, cell.id, ControlAction::SetEnabled(enabled))?;
+                }
+                if enabled && marked == Some(day) {
                     selected = Some(cell.id);
                 }
             }
@@ -424,7 +474,11 @@ impl Date {
             widgets.perform(
                 scene,
                 control.id,
-                ControlAction::SetEnabled(self.shown.checked_add_months(delta).is_some()),
+                ControlAction::SetEnabled(
+                    self.shown
+                        .checked_add_months(delta)
+                        .is_some_and(&allows_month),
+                ),
             )?;
         }
         Ok(())
@@ -599,6 +653,7 @@ impl Builder<'_> {
                 days,
                 group,
                 shown: value.month(),
+                bound_month: value.month(),
                 value,
                 week_start,
             },
@@ -870,8 +925,9 @@ impl Widgets {
         Ok(())
     }
 
-    /// Mount an inline date, time or color editor, or an anchored DateTime.
-    /// `DateTime` is always an anchored editor; use `mount_picker_popup` to name its trigger.
+    /// Mount an inline date, calendar range, time or color editor, or an anchored editor.
+    /// `DateTime`, `DateRange` and `Period` are anchored; use `mount_picker_popup`
+    /// to name their trigger.
     pub fn mount_picker(
         &mut self,
         scene: &mut Scene,
@@ -906,6 +962,20 @@ impl Widgets {
                 time,
                 week_start,
             } => build.date_time(date, time, week_start),
+            PickerSpec::CalendarRange {
+                value,
+                initial_month,
+                min,
+                max,
+                disabled_dates,
+                disabled_weekdays,
+                week_start,
+            } => build.calendar_range(
+                value,
+                initial_month,
+                week_start,
+                span::RangeLimits::new(min, max, disabled_dates, disabled_weekdays),
+            ),
             PickerSpec::DateRange {
                 value,
                 min,
@@ -958,7 +1028,7 @@ impl Widgets {
         };
         let built = build_body(&mut build);
         let parts = build.parts;
-        let picker = match built.and_then(|picker| {
+        let picker = match built.and_then(|mut picker| {
             picker.sync(scene, self)?;
             Ok(picker)
         }) {
@@ -999,6 +1069,7 @@ impl Widgets {
                 date: value.saved.0,
                 time: value.saved.1,
             },
+            Model::CalendarRange(value) => PickerValue::CalendarRange(value.value()),
             Model::Range(value) => PickerValue::DateRange(value.saved),
             Model::Period(value) => PickerValue::Period(value.saved),
             Model::Color(color) if color.gradient.is_some() => return None,
@@ -1079,6 +1150,14 @@ impl Widgets {
                 (Model::DateTime(value), PickerValue::DateTime { date, time }) => {
                     value.reset(date, time);
                     Ok(())
+                }
+                (Model::CalendarRange(range), PickerValue::CalendarRange(value)) => {
+                    let changed = range.value() != value;
+                    range.reset(self, value).map(|()| {
+                        if changed {
+                            scene.invalidate_content(node);
+                        }
+                    })
                 }
                 #[cfg(feature = "text-widgets")]
                 (Model::Range(range), PickerValue::DateRange(_)) if range.composing(self) => {
@@ -1182,6 +1261,17 @@ impl Widgets {
                     value.calendar.edit(part, change);
                     None
                 }
+                (Model::CalendarRange(range), part, change) => match range.edit(self, part, change)
+                {
+                    Ok(value) => value.map(|span| {
+                        scene.invalidate_content(node);
+                        PickerChange::CalendarRange(span)
+                    }),
+                    Err(error) => {
+                        self.pickers.insert(node, picker);
+                        return Err(error);
+                    }
+                },
                 (
                     Model::Time(time),
                     part @ (Part::Hour | Part::Minute),
@@ -1254,32 +1344,51 @@ impl Widgets {
         &mut self,
         scene: &mut Scene,
         target: Option<NodeId>,
-    ) -> Result<Option<WidgetMessage>, WidgetError> {
+    ) -> Result<Option<Option<WidgetMessage>>, WidgetError> {
         let Some(&(node, _)) = target.and_then(|target| self.picker_parts.get(&target)) else {
             return Ok(None);
         };
         if self.picker_popover(node).is_some() {
             return Ok(None);
         }
-        if self.pickers.get(&node).is_some_and(|p| match &p.model {
-            Model::Color(color) => {
-                #[cfg(feature = "text-widgets")]
-                if let Some(hex) = color.hex {
-                    if hex.composing(self) {
-                        return false;
+        if let Some(picker) = self.pickers.get(&node)
+            && picker.live(scene, node)
+            && match &picker.model {
+                Model::CalendarRange(range) => range.pending(),
+                Model::Color(color) => (|| {
+                    #[cfg(feature = "text-widgets")]
+                    if let Some(hex) = color.hex {
+                        if hex.composing(self) {
+                            return false;
+                        }
+                        if hex.read(self).is_none() {
+                            return true;
+                        }
                     }
-                    if hex.read(self).is_none() {
-                        return true;
-                    }
-                }
-                if color.hsv.as_ref().is_some_and(hsv::Editor::dirty) {
-                    return true;
-                }
-                color.draft.current() != color.draft.committed()
+                    color.hsv.as_ref().is_some_and(hsv::Editor::dirty)
+                        || color.draft.current() != color.draft.committed()
+                })(),
+                _ => false,
             }
-            _ => false,
-        }) {
-            return self.picker_event(scene, node, Part::Cancel, ControlChange::Activated);
+        {
+            let calendar_range = matches!(picker.model, Model::CalendarRange(_));
+            self.set_key_press(scene, None);
+            if calendar_range {
+                let owns_part = |child| {
+                    self.picker_parts
+                        .get(&child)
+                        .is_some_and(|&(owner, _)| owner == node)
+                };
+                if scene.capture_owner().is_some_and(owns_part) {
+                    scene.set_capture(None)?;
+                }
+                if self.pressed.is_some_and(|press| owns_part(press.node)) {
+                    self.set_pressed(scene, None);
+                }
+            }
+            return self
+                .picker_event(scene, node, Part::Cancel, ControlChange::Activated)
+                .map(Some);
         }
         Ok(None)
     }

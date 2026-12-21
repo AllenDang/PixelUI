@@ -1,6 +1,10 @@
 //! Inclusive date ranges and civil period values, using the shared picker transaction.
 use super::*;
 
+mod inline;
+pub(super) use inline::{InlineRange, RangeLimits};
+
+/// An inclusive range of civil dates. Pickers reject a start after the end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DateSpan {
     pub start: CivilDate,
@@ -100,6 +104,17 @@ pub(super) fn day_text(date: CivilDate) -> String {
 }
 
 impl DateSpan {
+    fn between(a: CivilDate, b: CivilDate) -> Self {
+        Self {
+            start: a.min(b),
+            end: a.max(b),
+        }
+    }
+
+    fn contains(self, day: CivilDate) -> bool {
+        self.start <= day && day <= self.end
+    }
+
     pub(super) fn label(self) -> String {
         format!("{} – {}", day_text(self.start), day_text(self.end))
     }
@@ -108,6 +123,15 @@ impl DateSpan {
         self.start <= self.end
             && min.is_none_or(|min| min <= self.start)
             && max.is_none_or(|max| self.end <= max)
+    }
+}
+
+fn choose_endpoint(anchor: &mut Option<CivilDate>, day: CivilDate) -> Option<DateSpan> {
+    if let Some(first) = anchor.take() {
+        Some(DateSpan::between(first, day))
+    } else {
+        *anchor = Some(day);
+        None
     }
 }
 
@@ -184,35 +208,24 @@ impl DateRange {
     }
 
     pub(super) fn sync(
-        &self,
+        &mut self,
         scene: &mut Scene,
         widgets: &mut Widgets,
         _replace: bool,
     ) -> Result<(), WidgetError> {
-        for (cell, date) in self
-            .calendar
-            .days
-            .iter()
-            .zip(self.calendar.shown.cells(self.calendar.week_start))
-        {
-            widgets.perform(
-                scene,
-                cell.id,
-                ControlAction::SetEnabled(date.is_some_and(|date| self.contains(date))),
-            )?;
+        let (min, max) = (self.min, self.max);
+        self.calendar.sync_grid(
+            scene,
+            widgets,
+            Some(self.calendar.value),
+            |date| min.is_none_or(|min| min <= date) && max.is_none_or(|max| date <= max),
+            |month| {
+                min.is_none_or(|min| min.month() <= month)
+                    && max.is_none_or(|max| month <= max.month())
+            },
+        )?;
+        for cell in &self.calendar.days {
             scene.invalidate_content(cell.node);
-        }
-        self.calendar.sync(scene, widgets)?;
-        for (control, delta) in self.calendar.navigation.into_iter().zip([-1, 1]) {
-            let enabled = self
-                .calendar
-                .shown
-                .checked_add_months(delta)
-                .is_some_and(|next| {
-                    self.min.is_none_or(|min| min.month() <= next)
-                        && self.max.is_none_or(|max| next <= max.month())
-                });
-            widgets.perform(scene, control.id, ControlAction::SetEnabled(enabled))?;
         }
         #[cfg(feature = "text-widgets")]
         if _replace {
@@ -476,19 +489,8 @@ impl Widgets {
                                 .filter(|&date| range.contains(date))
                             {
                                 range.calendar.value = day;
-                                range.draft = match range.anchor.take() {
-                                    Some(start) => DateSpan {
-                                        start: start.min(day),
-                                        end: start.max(day),
-                                    },
-                                    None => {
-                                        range.anchor = Some(day);
-                                        DateSpan {
-                                            start: day,
-                                            end: day,
-                                        }
-                                    }
-                                };
+                                range.draft = choose_endpoint(&mut range.anchor, day)
+                                    .unwrap_or_else(|| DateSpan::between(day, day));
                                 reset_fields = true;
                             }
                         }
@@ -602,15 +604,21 @@ impl Widgets {
         let Some(&(editor, Part::Day(index))) = self.picker_parts.get(&node) else {
             return false;
         };
-        let Some(Mounted {
-            model: Model::Range(range),
-            ..
-        }) = self.pickers.get(&editor)
-        else {
-            return false;
-        };
-        range.calendar.shown.cells(range.calendar.week_start)[index]
-            .is_some_and(|date| range.draft.start <= date && date <= range.draft.end)
+        match self.pickers.get(&editor).map(|picker| &picker.model) {
+            Some(Model::Range(range)) => range.calendar.shown.cells(range.calendar.week_start)
+                [index]
+                .is_some_and(|date| range.draft.contains(date)),
+            Some(Model::CalendarRange(range)) => {
+                let hovered = self.hovered_control.and_then(|node| {
+                    let &(owner, Part::Day(index)) = self.picker_parts.get(&node)? else {
+                        return None;
+                    };
+                    (owner == editor).then_some(index)
+                });
+                range.highlighted(index, hovered)
+            }
+            _ => false,
+        }
     }
 }
 

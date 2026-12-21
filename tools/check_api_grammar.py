@@ -34,6 +34,7 @@ COMPOSITIONS = {
     "compose_palette": ("widgets",),
     "compose_pickers": ("widgets",),
     "compose_range_slider": ("widgets",),
+    "compose_retained_components": ("widgets",),
     "compose_screen_color": ("screen-color",),
     "compose_select": TEXT_FEATURES,
     "compose_shortcut_recorder": ("widgets",),

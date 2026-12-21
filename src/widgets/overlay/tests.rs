@@ -4,7 +4,10 @@ use crate::{
     input::{Input, InputState, Key, Phase, PointerButton, Shortcut},
     layout::LayoutNode,
     scene::{NodeSpec, PointPx, Rgba},
-    widgets::{GroupKind, Theme, ToolbarItem, ToolbarSpec, WidgetMessage},
+    widgets::{
+        GroupKind, Theme, ToolbarItem, ToolbarSpec, WidgetMessage,
+        components::floating::{FloatingPanel, FloatingPanelSpec},
+    },
 };
 use std::time::{Duration, Instant};
 
@@ -1121,4 +1124,378 @@ fn removing_a_toolbar_command_removes_its_alias_and_does_not_reserve_overflow_wi
     assert!(t.scene.widget_clip(gone).is_none());
     assert!(t.scene.widget_clip(more).is_none());
     assert!(t.scene.widget_clip(survivor).is_some());
+}
+
+fn menu_bar_heading(t: &mut Test, id: u32, x: i32) -> NodeId {
+    let heading = t.add(None, button(id), true);
+    t.scene
+        .set_bounds(
+            heading,
+            RectPx {
+                left: x,
+                top: 0,
+                right: x + 40,
+                bottom: 24,
+            },
+        )
+        .unwrap();
+    heading
+}
+
+fn menu_bar_panel(t: &mut Test, heading: NodeId, row: Widget) -> (NodeId, NodeId) {
+    let menu = t.add(None, Widget::Overlay(OverlayKind::Menu), false);
+    let row = t.add(Some(menu), row, true);
+    t.place(menu, OverlayPlacement::Anchor(heading), &[row]);
+    t.widgets.bind_menu_button(&t.scene, heading, menu).unwrap();
+    (menu, row)
+}
+
+fn menu_with_floating_panel(
+    t: &mut Test,
+    trigger: NodeId,
+    placement: OverlayPlacement,
+) -> (NodeId, FloatingPanel) {
+    let menu = t.add(None, Widget::Overlay(OverlayKind::Menu), false);
+    let leaf = t.add(
+        Some(menu),
+        Widget::Label {
+            text: String::new(),
+        },
+        true,
+    );
+    t.place(menu, placement, &[leaf]);
+    t.widgets.bind_menu_button(&t.scene, trigger, menu).unwrap();
+    let panel = FloatingPanel::install(
+        &mut t.scene,
+        &mut t.widgets,
+        Some(menu),
+        FloatingPanelSpec {
+            title: "Inspector".into(),
+            position: [0, 0],
+            size: LogicalSize {
+                width: 60,
+                height: 25,
+            },
+            resize_minimum: None,
+        },
+    )
+    .unwrap();
+    (menu, panel)
+}
+
+fn assert_floating_title_focused(t: &mut Test, panel: FloatingPanel) {
+    let bounds = t
+        .scene
+        .widget_clip(panel.root())
+        .expect("floating panel was laid out");
+    let title = t
+        .scene
+        .hit_test(PointPx {
+            x: bounds.left + 1,
+            y: bounds.top + 1,
+        })
+        .expect("floating title is hit-testable");
+    assert_eq!(
+        t.scene.widget_spec(title).unwrap().parent,
+        Some(panel.root())
+    );
+    assert_eq!(t.scene.focus(), Some(title));
+}
+
+fn menu_bar_move(t: &mut Test, x: i32, y: i32) {
+    t.send(Input::PointerMoved {
+        position: PointPx { x, y },
+    });
+}
+
+#[test]
+fn menu_bar_hover_replaces_only_its_branch_and_does_not_retarget_clicks() {
+    let mut t = Test::new();
+    let first = menu_bar_heading(&mut t, 1, 0);
+    let disabled = menu_bar_heading(&mut t, 2, 44);
+    let last = menu_bar_heading(&mut t, 3, 88);
+    let independent = menu_bar_heading(&mut t, 4, 132);
+    let (first_menu, branch) = menu_bar_panel(&mut t, first, button(5));
+    menu_bar_panel(&mut t, disabled, button(6));
+    let (last_menu, last_row) = menu_bar_panel(&mut t, last, button(7));
+    menu_bar_panel(&mut t, independent, button(8));
+    let sub = t.add(None, Widget::Overlay(OverlayKind::Menu), false);
+    let sub_row = t.add(Some(sub), button(9), true);
+    t.place(sub, OverlayPlacement::Side(branch), &[sub_row]);
+    t.widgets.bind_menu_button(&t.scene, branch, sub).unwrap();
+    t.widgets
+        .bind_menu_bar(&t.scene, &[first, disabled, last])
+        .unwrap();
+    t.widgets
+        .perform(
+            &mut t.scene,
+            ControlId(2),
+            crate::controls::ControlAction::SetEnabled(false),
+        )
+        .unwrap();
+
+    menu_bar_move(&mut t, 12, 10);
+    assert_eq!(t.scene.modal_root(), None);
+    for phase in [Phase::Pressed, Phase::Released] {
+        assert!(
+            t.send(Input::PointerButton {
+                button: PointerButton::Primary,
+                phase
+            })
+            .is_none()
+        );
+    }
+    assert_eq!(t.scene.modal_root(), Some(first_menu));
+    t.key(Key::Right);
+    assert_eq!(t.scene.modal_root(), Some(sub));
+    menu_bar_move(&mut t, 144, 10);
+    menu_bar_move(&mut t, 56, 10);
+    assert_eq!(t.scene.modal_root(), Some(sub));
+
+    let row = t.scene.widget_clip(sub_row).unwrap();
+    menu_bar_move(&mut t, row.left + 1, row.top + 1);
+    t.send(Input::PointerButton {
+        button: PointerButton::Primary,
+        phase: Phase::Pressed,
+    });
+    menu_bar_move(&mut t, 100, 10);
+    assert_eq!(t.scene.modal_root(), Some(sub)); // The row still owns pointer capture.
+    assert!(
+        t.send(Input::PointerButton {
+            button: PointerButton::Primary,
+            phase: Phase::Released
+        })
+        .is_none()
+    );
+    menu_bar_move(&mut t, 101, 10);
+    assert_eq!(t.scene.modal_root(), Some(last_menu));
+    assert_eq!(t.scene.focus(), Some(last_row));
+    assert_eq!(t.scene.widget_clip(first_menu), None);
+    assert_eq!(t.scene.widget_clip(sub), None);
+    assert_eq!(t.scene.hit_test(PointPx { x: 12, y: 10 }), None);
+
+    t.key(Key::Left);
+    assert_eq!(t.scene.modal_root(), Some(first_menu));
+    menu_bar_move(&mut t, 102, 10);
+    assert_eq!(t.scene.modal_root(), Some(first_menu)); // Still in the same heading.
+    menu_bar_move(&mut t, 180, 10);
+    menu_bar_move(&mut t, 102, 10);
+    assert_eq!(t.scene.modal_root(), Some(last_menu));
+    t.scene.remove(first).unwrap();
+    t.key(Key::Escape);
+    assert_eq!(t.scene.modal_root(), None);
+    assert_eq!(t.scene.focus(), Some(last));
+
+    t.key(Key::Down);
+    assert_eq!(t.scene.modal_root(), Some(last_menu));
+    menu_bar_move(&mut t, 144, 10);
+    assert!(matches!(
+        t.send(Input::PointerButton { button: PointerButton::Primary, phase: Phase::Pressed }),
+        Some(WidgetMessage::OverlayDismissed { node, kind: OverlayKind::Menu }) if node == last_menu
+    ));
+    t.send(Input::PointerButton {
+        button: PointerButton::Primary,
+        phase: Phase::Released,
+    });
+    assert_eq!(t.scene.modal_root(), None); // The dismissal press never reached the other trigger.
+    assert_eq!(t.scene.focus(), Some(last));
+}
+
+#[test]
+fn menu_bar_keyboard_wraps_in_binding_order_and_submenus_take_precedence() {
+    let mut t = Test::new();
+    let file = menu_bar_heading(&mut t, 1, 0);
+    let edit = menu_bar_heading(&mut t, 2, 44);
+    let view = menu_bar_heading(&mut t, 3, 88);
+    let help = menu_bar_heading(&mut t, 4, 132);
+    t.add(None, button(6), true);
+    let (file_menu, branch) = menu_bar_panel(&mut t, file, button(5));
+    let (edit_menu, edit_row) =
+        menu_bar_panel(&mut t, edit, Widget::CommandItem { id: ControlId(6) });
+    menu_bar_panel(&mut t, view, button(7));
+    menu_bar_panel(&mut t, help, button(8));
+    let sub = t.add(None, Widget::Overlay(OverlayKind::Menu), false);
+    let sub_row = t.add(Some(sub), button(9), true);
+    t.place(sub, OverlayPlacement::Side(branch), &[sub_row]);
+    t.widgets.bind_menu_button(&t.scene, branch, sub).unwrap();
+    t.widgets
+        .bind_menu_bar(&t.scene, &[file, help, view, edit])
+        .unwrap();
+    t.widgets
+        .perform(
+            &mut t.scene,
+            ControlId(4),
+            crate::controls::ControlAction::SetEnabled(false),
+        )
+        .unwrap();
+    t.scene.set_visible(view, false).unwrap();
+
+    t.scene.set_focus(Some(file)).unwrap();
+    assert!(t.key(Key::Down).is_none());
+    assert_eq!(t.scene.modal_root(), Some(file_menu));
+    assert_eq!(t.scene.focus(), Some(branch));
+    t.key(Key::Right);
+    assert_eq!(t.scene.modal_root(), Some(sub));
+    assert_eq!(t.scene.focus(), Some(sub_row));
+    t.key(Key::Left);
+    assert_eq!(t.scene.modal_root(), Some(file_menu));
+    assert_eq!(t.scene.focus(), Some(branch));
+    t.key(Key::Left);
+    assert_eq!(t.scene.modal_root(), Some(edit_menu));
+    assert_eq!(t.scene.focus(), Some(edit_row));
+    t.key(Key::Right);
+    assert_eq!(t.scene.modal_root(), Some(file_menu));
+    t.key(Key::Right);
+    t.key(Key::Right); // No child to open; cross the bar instead.
+    assert_eq!(t.scene.modal_root(), Some(edit_menu));
+    assert_eq!(t.scene.widget_clip(sub), None);
+    assert!(matches!(
+        t.enter(),
+        Some(WidgetMessage::Control(event)) if event.node == edit_row && event.control == ControlId(6)
+    ));
+    assert_eq!(t.scene.modal_root(), None);
+    assert_eq!(t.scene.focus(), Some(edit));
+}
+
+#[test]
+fn menu_bar_switch_focuses_the_destination_floating_title() {
+    let mut t = Test::new();
+    let first = menu_bar_heading(&mut t, 1, 0);
+    let second = menu_bar_heading(&mut t, 2, 44);
+    let (first_menu, first_row) = menu_bar_panel(&mut t, first, button(3));
+    let (second_menu, panel) =
+        menu_with_floating_panel(&mut t, second, OverlayPlacement::Anchor(second));
+    t.widgets.bind_menu_bar(&t.scene, &[first, second]).unwrap();
+
+    t.scene.set_focus(Some(first)).unwrap();
+    t.key(Key::Down);
+    assert_eq!(t.scene.modal_root(), Some(first_menu));
+    assert_eq!(t.scene.focus(), Some(first_row));
+    assert_eq!(t.scene.widget_clip(panel.root()), None);
+
+    t.key(Key::Right);
+    assert_eq!(t.scene.modal_root(), Some(second_menu));
+    assert_eq!(t.scene.widget_clip(first_menu), None);
+    assert_floating_title_focused(&mut t, panel);
+    t.key(Key::Escape);
+    assert_eq!(t.scene.focus(), Some(second));
+}
+
+#[test]
+fn submenu_open_focuses_the_floating_title() {
+    let mut t = Test::new();
+    let heading = menu_bar_heading(&mut t, 1, 0);
+    let (menu, branch) = menu_bar_panel(&mut t, heading, button(2));
+    let (submenu, panel) = menu_with_floating_panel(&mut t, branch, OverlayPlacement::Side(branch));
+
+    t.scene.set_focus(Some(heading)).unwrap();
+    t.enter();
+    assert_eq!(t.scene.modal_root(), Some(menu));
+    assert_eq!(t.scene.focus(), Some(branch));
+    assert_eq!(t.scene.widget_clip(panel.root()), None);
+
+    t.key(Key::Right);
+    assert_eq!(t.scene.modal_root(), Some(submenu));
+    assert_floating_title_focused(&mut t, panel);
+    t.key(Key::Escape);
+    assert_eq!(t.scene.modal_root(), Some(menu));
+    assert_eq!(t.scene.focus(), Some(branch));
+}
+
+#[test]
+fn menu_bar_keyboard_cycles_past_unplaceable_headings() {
+    let mut t = Test::new();
+    let first = menu_bar_heading(&mut t, 1, 0);
+    let middle = menu_bar_heading(&mut t, 2, 44);
+    let last = menu_bar_heading(&mut t, 3, 88);
+    for (heading, bottom) in [(first, 16), (middle, 28), (last, 16)] {
+        let bounds = t.scene.widget_bounds(heading).unwrap();
+        t.scene
+            .set_bounds(heading, RectPx { bottom, ..bounds })
+            .unwrap();
+    }
+    let (first_menu, first_row) = menu_bar_panel(&mut t, first, button(4));
+    let (middle_menu, _) = menu_bar_panel(&mut t, middle, button(5));
+    let (last_menu, last_row) = menu_bar_panel(&mut t, last, button(6));
+    t.widgets
+        .bind_menu_bar(&t.scene, &[first, middle, last])
+        .unwrap();
+
+    t.scene.set_focus(Some(first)).unwrap();
+    t.key(Key::Down);
+    assert_eq!(t.scene.modal_root(), Some(first_menu));
+    t.scene.reflow(|scene| {
+        scene.set_viewport(RectPx { bottom: 32, ..VIEW }).unwrap();
+        t.widgets.reflow_overlays(scene, 1.).unwrap();
+    });
+
+    // The heading is still live, but the four pixels below it cannot fit a row.
+    assert!(t.scene.widget_clip(middle).is_some());
+    menu_bar_move(&mut t, 56, 10);
+    assert_eq!(t.scene.modal_root(), Some(first_menu));
+    assert_eq!(t.scene.focus(), Some(first_row));
+
+    for (key, menu, row) in [
+        (Key::Right, last_menu, last_row),
+        (Key::Right, first_menu, first_row),
+        (Key::Left, last_menu, last_row),
+        (Key::Left, first_menu, first_row),
+    ] {
+        t.key(key);
+        assert_eq!(t.scene.modal_root(), Some(menu));
+        assert_eq!(t.scene.focus(), Some(row));
+        assert_eq!(t.scene.widget_clip(middle_menu), None);
+    }
+
+    let bounds = t.scene.widget_bounds(last).unwrap();
+    t.scene
+        .set_bounds(
+            last,
+            RectPx {
+                bottom: 28,
+                ..bounds
+            },
+        )
+        .unwrap();
+    for key in [Key::Right, Key::Left] {
+        t.key(key);
+        assert_eq!(t.scene.modal_root(), Some(first_menu));
+        assert_eq!(t.scene.focus(), Some(first_row));
+        assert!(!t.scene.widget_spec(middle_menu).unwrap().visible);
+        assert!(!t.scene.widget_spec(last_menu).unwrap().visible);
+    }
+}
+
+#[test]
+fn menu_bar_binding_is_atomic_and_leaves_independent_menus_unchanged() {
+    let mut t = Test::new();
+    let first = menu_bar_heading(&mut t, 1, 0);
+    let second = menu_bar_heading(&mut t, 2, 44);
+    let unbound = menu_bar_heading(&mut t, 3, 88);
+    let (menu, branch) = menu_bar_panel(&mut t, first, button(4));
+    menu_bar_panel(&mut t, second, button(5));
+    let sub = t.add(None, Widget::Overlay(OverlayKind::Menu), false);
+    let sub_row = t.add(Some(sub), button(6), true);
+    t.place(sub, OverlayPlacement::Side(branch), &[sub_row]);
+    t.widgets.bind_menu_button(&t.scene, branch, sub).unwrap();
+    for bad in [
+        vec![first, unbound],
+        vec![first, first],
+        vec![first, branch],
+        vec![branch],
+    ] {
+        assert!(t.widgets.bind_menu_bar(&t.scene, &bad).is_err());
+    }
+    t.scene.set_focus(Some(first)).unwrap();
+    t.key(Key::Down);
+    assert_eq!(t.scene.modal_root(), None);
+    t.enter();
+    assert_eq!(t.scene.modal_root(), Some(menu));
+    menu_bar_move(&mut t, 55, 10);
+    t.key(Key::Left);
+    assert_eq!(t.scene.modal_root(), Some(menu));
+    t.key(Key::Escape);
+    assert_eq!(t.scene.focus(), Some(first));
+    t.widgets.bind_menu_bar(&t.scene, &[first, second]).unwrap();
+    assert!(t.widgets.bind_menu_bar(&t.scene, &[second]).is_err());
 }

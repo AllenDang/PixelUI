@@ -118,10 +118,17 @@ impl Widgets {
                         return self.activate(scene, press.node);
                     }
                 }
+                (Key::Up | Key::Down | Key::Home | Key::End, Phase::Pressed, Some(node))
+                    if self.navigate_accordion(scene, node, key) =>
+                {
+                    self.set_key_press(scene, None);
+                }
                 (Key::Left | Key::Down | Key::Right | Key::Up, Phase::Pressed, Some(node)) => {
                     let forward = matches!(key, Key::Right | Key::Down);
                     if let Some((id, kind)) = self.enabled(node) {
-                        if self.picker_popup_move_day(scene, node, key) {
+                        if self.inline_range_move_day(scene, node, key)?
+                            || self.picker_popup_move_day(scene, node, key)
+                        {
                             return Ok(None);
                         }
                         if key == Key::Down
@@ -196,6 +203,7 @@ impl Widgets {
         let old = self.hovered_control;
         if old != next {
             self.hovered_control = next;
+            self.invalidate_range_hover(scene, old, next);
             for node in old.into_iter().chain(next) {
                 scene.invalidate_content(node);
             }
@@ -301,7 +309,8 @@ impl Widgets {
         let mut event = self.perform(scene, id, action)?;
         if event.change == ControlChange::Unchanged
             && action == ControlAction::Activate
-            && self.picker_popup_selected_day(scene, event.node)
+            && (self.inline_range_day(scene, event.node)
+                || self.picker_popup_selected_day(scene, event.node))
         {
             event.change = ControlChange::Activated;
         }

@@ -1,6 +1,93 @@
 use super::*;
 
 #[test]
+fn submit_places_toasts_after_resize_and_recovers_the_timer_wake() {
+    use crate::{scene::PointPx, widgets::components::toast::ToastSpec};
+    use std::time::{Duration, Instant};
+
+    let old = ExtentPx {
+        width: 640,
+        height: 400,
+    };
+    let new = ExtentPx {
+        width: 240,
+        height: 180,
+    };
+    let theme = Theme::default();
+    let mut frame = NativeWidgetFrame::new(WidgetWindow {
+        view: SceneWindow {
+            options: WindowOptions {
+                title: "toast resize".into(),
+                width: old.width,
+                height: old.height,
+            },
+            scene: Scene::new(old.bounds().unwrap()).unwrap(),
+            layout: None,
+            background: theme.workspace,
+        },
+        widgets: Widgets::new(theme).unwrap(),
+    })
+    .unwrap();
+    frame.resize(old, 1.).unwrap();
+    let background = submit(&mut frame)[0];
+    frame
+        .input(Input::WindowFocused { focused: true }, false)
+        .unwrap();
+    let duration = Duration::from_secs(4);
+    frame
+        .widgets
+        .widgets
+        .show_toast(
+            &mut frame.model.scene,
+            ToastSpec::new("Resize me").duration(duration),
+        )
+        .unwrap();
+    let now = Instant::now();
+    let remaining = frame.tick(now, true).0.unwrap() - now;
+    frame
+        .input(
+            Input::PointerMoved {
+                position: PointPx { x: 600, y: 360 },
+            },
+            false,
+        )
+        .unwrap();
+    assert_eq!(frame.tick(now, true).0, None); // Hover pauses the timer.
+    assert!(
+        frame
+            .model
+            .scene
+            .hit_test(PointPx { x: 600, y: 360 })
+            .is_some()
+    );
+    submit(&mut frame);
+
+    frame.resize(new, 1.).unwrap();
+    let words = submit(&mut frame);
+    assert_eq!(words.len(), (new.width * new.height) as usize);
+    assert_eq!(words[0], background);
+    assert_ne!(words[(140 * new.width + 210) as usize], background);
+    assert!(
+        frame
+            .model
+            .scene
+            .hit_test(PointPx { x: 210, y: 140 })
+            .is_some()
+    );
+
+    // The host was idle until the resize moved the stack away from the pointer.
+    // Its next tick must resume with the full remaining time, not charge the idle interval.
+    let resumed = now + 10 * duration;
+    let wake = resumed + remaining;
+    assert_eq!(frame.tick(resumed, true), (Some(wake), false));
+    assert_eq!(frame.tick(wake, true), (None, true));
+    assert_eq!(
+        submit(&mut frame)[(140 * new.width + 210) as usize],
+        background
+    );
+}
+
+#[test]
 fn nested_editor_spends_wheel_delta_before_its_scroll_area() {
     use crate::{scene::PointPx, text::TextMode, widgets::ScrollArea};
     let extent = ExtentPx {

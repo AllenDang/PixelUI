@@ -25,6 +25,7 @@ use pixelui::{
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
+    time::Instant,
 };
 
 pub(super) type Result<T> = std::result::Result<T, SceneAppError>;
@@ -368,18 +369,23 @@ impl View {
         }
     }
 
-    pub(super) fn raster(&self, scale: f64) -> Result<()> {
+    pub(super) fn raster(
+        &self,
+        scale: f64,
+        tick: Option<(Instant, bool)>,
+    ) -> Result<Option<Instant>> {
         let bounds = self.bounds();
         let extent = ExtentPx {
             width: (bounds.size.width * scale).round() as u32,
             height: (bounds.size.height * scale).round() as u32,
         };
         if extent.width == 0 || extent.height == 0 {
-            return Ok(());
+            return Ok(None);
         }
         let mut frame = self.ivars().frame.borrow_mut();
         let previous = frame.appkit_text_epoch();
         frame.resize(extent, scale)?;
+        let deadline = tick.and_then(|(now, visible)| frame.tick(now, visible).0);
         let mut changed = false;
         frame.submit(None, |extent, pixels, _| {
             let image = Image::copy_from(extent, pixels).ok_or("create AppKit image")?;
@@ -398,7 +404,7 @@ impl View {
                 self.setNeedsDisplay(true);
             }
         }
-        Ok(())
+        Ok(deadline)
     }
 
     pub(super) fn focus(&self, focused: bool) {

@@ -117,13 +117,13 @@ impl Widgets {
             self.cancel_drag();
         }
         let released_list = if primary_release {
-            self.list_press.take()
+            self.take_list_press(scene)
         } else {
             if self.list_press.is_some_and(|press| {
                 scene.capture_owner() != Some(press.node)
                     || scene.capture_version() != press.capture_version
             }) {
-                self.list_press = None;
+                self.take_list_press(scene);
             }
             None
         };
@@ -133,12 +133,33 @@ impl Widgets {
                 key: Key::Escape,
                 phase: Phase::Pressed
             }
+        ) && self.list_press.is_some_and(|press| press.origin.is_some())
+        {
+            self.take_list_press(scene);
+            return Ok(None);
+        }
+        if matches!(
+            event,
+            Input::Key {
+                key: Key::Escape,
+                phase: Phase::Pressed
+            }
         ) && let Some(message) = self.picker_escape(scene, route.target)?
         {
-            return Ok(Some(message));
+            return Ok(message);
         }
         if let ControlFlow::Break(message) = self.overlay_input(scene, event, route, pointer)? {
             return Ok(message);
+        }
+        if matches!(
+            event,
+            Input::Key {
+                key: Key::Escape,
+                phase: Phase::Pressed,
+            }
+        ) && self.toast_escape(scene)
+        {
+            return Ok(None);
         }
         #[cfg(feature = "text-widgets")]
         if let Input::Key {
@@ -194,12 +215,19 @@ impl Widgets {
         }
         if let ControlFlow::Break(message) = self.custom.input(scene, event, route, pointer, scale)
         {
+            let message = self.floating_input(scene, message, scale)?;
+            let message = self.toast_button_message(scene, message)?;
             return self.picker_primitive_message(scene, message);
         }
         if let Some(node) = route.target
             && let Some(bounds) = scene.widget_bounds(node)
         {
-            let hit = if matches!(event, Input::PointerButton { .. } | Input::Scroll { .. })
+            let list_drag = matches!(event, Input::PointerMoved { .. })
+                && self
+                    .list_press
+                    .is_some_and(|press| press.node == node && press.origin.is_some());
+            let hit = if (matches!(event, Input::PointerButton { .. } | Input::Scroll { .. })
+                || list_drag)
                 && matches!(
                     self.by_node.get(&node),
                     Some(
@@ -221,6 +249,7 @@ impl Widgets {
                 && !matches!(self.by_node.get(&node), Some(Widget::PixelCanvas(_)))
             {
                 self.scroll_ancestor(scene, node, scale, delta_x_px, delta_y_px);
+                self.refresh_list_drop(scene, pointer, scale);
                 return Ok(None);
             }
             match self.by_node.get_mut(&node) {
