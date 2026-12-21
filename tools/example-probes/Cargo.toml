@@ -21,6 +21,7 @@ accessibility = ["pixelui/accessibility", "widgets"]
 pixel-font-zh-hans = ["pixelui/pixel-font-zh-hans", "widgets"]
 perf-tools = ["pixelui/perf-tools", "text-widgets", "desktop-services", "accessibility"]
 macos-native-shell-experiment = ["pixelui/macos-native-shell-experiment", "appkit-client", "text-widgets", "desktop-services", "accessibility", "dep:accesskit", "dep:accesskit_macos", "dep:block2"]
+macos-iosurface-experiment = ["pixelui/macos-iosurface-experiment"]
 
 [dependencies]
 pixelui = { path = "../..", default-features = false }
@@ -165,6 +166,11 @@ required-features = ["macos-native-shell-experiment"]
 [[bin]]
 name = "pan_v1"
 path = "apps/pan_v1.rs"
+required-features = ["perf-tools"]
+
+[[bin]]
+name = "footprint_probe"
+path = "../footprint/pixelui.rs"
 required-features = ["perf-tools"]
 
 # Keep comparison profiles identical to those of the ordinary package.

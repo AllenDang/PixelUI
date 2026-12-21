@@ -59,14 +59,11 @@ impl Panel {
         #[cfg(feature = "perf-tools")]
         let diag_frame = pan_v1::before_frame(self, extent)?;
         let surface = self.native.as_mut().expect("drawing requires a surface");
-        let stride = size.width as usize;
-        let length = stride
+        let length = (size.width as usize)
             .checked_mul(size.height as usize)
             .ok_or(SceneAppError::FrameAllocation)?;
         if self.extent != Some(extent) {
-            surface
-                .resize(width, height)
-                .map_err(|error| SceneAppError::Surface(Box::new(error)))?;
+            surface.resize(width, height)?;
             self.damage.invalidate();
             self.painted_scale = None;
             self.extent = Some(extent);
@@ -87,14 +84,16 @@ impl Panel {
                 )
             });
         }
-        let mut buffer = surface
-            .buffer_mut()
-            .map_err(|error| SceneAppError::Surface(Box::new(error)))?;
+        let Some(mut buffer) = surface.acquire()? else {
+            return Ok(()); // Hidden or busy: the scene's damage is still pending.
+        };
+        let stride = buffer.stride();
+        let bgra = buffer.uses_bgra();
         let age = buffer.age();
         // AppKit's current presenter always acquires a fresh, exclusively borrowed buffer.
         // Paint it directly to avoid a second large resident frame. On platforms with aged
         // buffers keep the incremental CPU frame and repair only the required native area.
-        let direct = cfg!(target_os = "macos") && age == 0;
+        let direct = cfg!(target_os = "macos") && age == 0 && !bgra;
         let scene_damage = self.model.scene.take_damage();
         let change = if self.painted_scale == Some(scale) {
             scene_damage
@@ -109,10 +108,30 @@ impl Panel {
         let started = self.benchmark.as_ref().map(|_| std::time::Instant::now());
         #[cfg(feature = "perf-tools")]
         let painted;
-        if direct {
+        if bgra {
+            // These are the compositor's pixels, not a second CPU backing frame. Outside
+            // the repair area they are already flattened; don't blend into them again.
+            if let Some(area) = plan.repaint() {
+                let mut canvas =
+                    Canvas::new_native_region(buffer.words_mut(), extent, stride, area)
+                        .map_err(SceneAppError::Raster)?;
+                paint_canvas(
+                    &mut self.model.scene,
+                    &mut canvas,
+                    area,
+                    #[cfg(feature = "widgets")]
+                    self.widgets.as_mut().map(|widgets| (widgets, scale)),
+                )?;
+                canvas.finish_native_bgra(self.model.background);
+            }
+            #[cfg(feature = "perf-tools")]
+            {
+                painted = started.map(|_| std::time::Instant::now());
+            }
+        } else if direct {
             self.pixels = Vec::new();
             self.painted_scale = None;
-            let mut canvas = Canvas::new_native_words(&mut buffer, extent, stride)
+            let mut canvas = Canvas::new_native_words(buffer.words_mut(), extent, stride)
                 .map_err(SceneAppError::Raster)?;
             let restored = self
                 .direct_cache
@@ -161,13 +180,13 @@ impl Panel {
             if let Some(area) = plan.repaint() {
                 Canvas::new(&mut self.pixels, extent, stride)
                     .map_err(SceneAppError::Raster)?
-                    .write_xrgb(area, self.model.background, &mut buffer, stride)
+                    .write_xrgb(area, self.model.background, buffer.words_mut(), stride)
                     .map_err(SceneAppError::Raster)?;
             }
         }
         #[cfg(feature = "perf-tools")]
         if let Some(benchmark) = &mut self.benchmark {
-            benchmark.compare_presented(diag_frame, &buffer)?;
+            benchmark.compare_presented(diag_frame, buffer.words(), stride, bgra)?;
         }
         #[cfg(feature = "perf-tools")]
         let submit = started.map(|_| std::time::Instant::now());
@@ -180,17 +199,9 @@ impl Panel {
             target_os = "windows"
         ))
         .then_some(viewport);
-        if let Some(area) = plan.repaint().or(full_submit) {
-            buffer.present_with_damage(&[softbuffer::Rect {
-                x: area.left as u32,
-                y: area.top as u32,
-                width: NonZeroU32::new(area.right.abs_diff(area.left)).unwrap(),
-                height: NonZeroU32::new(area.bottom.abs_diff(area.top)).unwrap(),
-            }])
-        } else {
-            buffer.present()
-        }
-        .map_err(|error| SceneAppError::Surface(Box::new(error)))?;
+        buffer.submit(plan.repaint().or(full_submit), scale)?;
+        #[cfg(all(feature = "perf-tools", target_os = "macos"))]
+        footprint::submitted(extent, scale);
         #[cfg(feature = "perf-tools")]
         if let (Some(bench), Some(started), Some(painted), Some(submit)) =
             (&mut self.benchmark, started, painted, submit)
@@ -204,9 +215,12 @@ impl Panel {
             );
         }
         plan.confirm();
+        if bgra {
+            self.painted_scale = Some(scale);
+        }
         #[cfg(target_os = "macos")]
         {
-            self.raster_idle_at = (length >= BIG_RASTER_PIXELS)
+            self.raster_idle_at = (bgra || length >= BIG_RASTER_PIXELS)
                 .then(|| std::time::Instant::now() + RASTER_IDLE_DELAY);
         }
         Ok(())
@@ -235,8 +249,11 @@ impl Panel {
         if now < deadline {
             return Some(deadline);
         }
-        // AppKit's CALayer already owns the displayed image. Free only local scratch;
-        // the first later draw rebuilds the CPU frame, without causing a new present here.
+        // The displayed frame stays on the layer. Release unused presentation surfaces
+        // and local scratch without submitting another frame.
+        if let Some(surface) = &mut self.native {
+            surface.release_spares();
+        }
         #[cfg(feature = "perf-tools")]
         if self.benchmark.is_some() {
             println!(

@@ -116,26 +116,24 @@ fn recycled_native_word_buffers_match_full_alpha_renders() {
         height: 8,
     };
     const PIXELS: usize = 96;
-    fn paint(scene: &mut Scene, words: &mut [u32; PIXELS], area: RectPx) {
-        let mut pixels = [Pixel::TRANSPARENT; PIXELS];
-        let mut canvas = Canvas::new(&mut pixels, EXTENT, 12).unwrap();
+    const PADDED: usize = 15;
+    const BACKGROUND: Rgb = Rgb {
+        red: 6,
+        green: 8,
+        blue: 9,
+    };
+    fn draw(scene: &mut Scene, canvas: &mut Canvas<'_>, area: RectPx) {
         for cmd in scene.paint_commands() {
             if let Some(bounds) = cmd.bounds.intersect(area) {
                 canvas.fill(bounds, cmd.color);
             }
         }
-        canvas
-            .write_xrgb(
-                area,
-                Rgb {
-                    red: 6,
-                    green: 8,
-                    blue: 9,
-                },
-                words,
-                12,
-            )
-            .unwrap();
+    }
+    fn paint(scene: &mut Scene, words: &mut [u32; PIXELS], area: RectPx) {
+        let mut pixels = [Pixel::TRANSPARENT; PIXELS];
+        let mut canvas = Canvas::new(&mut pixels, EXTENT, 12).unwrap();
+        draw(scene, &mut canvas, area);
+        canvas.write_xrgb(area, BACKGROUND, words, 12).unwrap();
     }
     let full = rect(0, 0, 12, 8);
     let mut scene = Scene::new(full).unwrap();
@@ -156,6 +154,7 @@ fn recycled_native_word_buffers_match_full_alpha_renders() {
         .unwrap();
     let mut journal = DamageJournal::default();
     let mut buffers = [[u32::MAX; PIXELS]; 3];
+    let mut bgra = [[0xdead_beef; PADDED * 8]; 3];
     let mut last = [None; 3];
     for (frame, buffer) in [0, 1, 0, 2, 1, 1, 0, 1, 2, 2, 1, 0].into_iter().enumerate() {
         scene.set_visible(node, frame % 4 != 1).unwrap();
@@ -167,10 +166,26 @@ fn recycled_native_word_buffers_match_full_alpha_renders() {
         let plan = journal.plan(EXTENT, age, change).unwrap();
         if let Some(area) = plan.repaint() {
             paint(&mut scene, &mut buffers[buffer], area);
+            let mut canvas =
+                Canvas::new_native_region(&mut bgra[buffer], EXTENT, PADDED, area).unwrap();
+            draw(&mut scene, &mut canvas, area);
+            canvas.finish_native_bgra(BACKGROUND);
         }
         let mut expected = [0; PIXELS];
         paint(&mut scene, &mut expected, full);
         assert_eq!(buffers[buffer], expected, "frame {frame}, age {age}");
+        for (row, expected) in bgra[buffer]
+            .chunks_exact(PADDED)
+            .zip(expected.chunks_exact(12))
+        {
+            assert!(
+                row[..12]
+                    .iter()
+                    .zip(expected)
+                    .all(|(&word, &xrgb)| word == xrgb | 0xff00_0000)
+            );
+            assert_eq!(&row[12..], &[0xdead_beef; PADDED - 12]);
+        }
         plan.confirm();
         last[buffer] = Some(frame);
     }

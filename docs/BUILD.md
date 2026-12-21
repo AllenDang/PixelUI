@@ -207,6 +207,32 @@ python3 tools/runtime_sizes.py
 
 `runtime_sizes.py` builds the complete Gallery by default and writes local comparison ZIPs and separate feature/import reports under `target/q01/gallery/`. Add `--example text_editing` to measure the editor preview, or `--offline` to require a populated Cargo cache. These are local fixtures, not distributed packages; check the import report for required runtimes outside the archive.
 
+## Compare macOS physical footprint
+
+On an unlocked macOS desktop with enough room on a 2× display, and a local CPUI checkout beside PixelUI:
+
+```sh
+python3 tools/footprint_probe.py --runs 3 --output target/footprint-baseline
+```
+
+The runner builds each fixture with its toolkit's release profile. The CPUI checkout is read-only; the runner builds a small peer under `target/footprint-build/`. Use `--cpui /path/to/cpui` to select a different checkout. It uses Swift to locate a 2× display; `--at x,y` skips detection and uses explicit global logical coordinates. Leave the windows focused and unobstructed, and keep the pointer outside the probe while it runs.
+
+Each toolkit runs the same 800×600 logical window, first with no widgets, then with a Chinese label, a counter button, and an editable Chinese string. The redraw case changes the counter at a targeted 60 Hz. The runner checks native geometry (1600×1200 at 2×), focus/occlusion, zero steady presents for idle, and sustained presents for redraw. It reports the process's startup high-water at 2 seconds for idle workloads and the median and maximum of five once-per-second samples starting at 6 seconds. A mixed-DPI startup that presents at another size before reaching the target is flagged; don't compare that startup peak directly.
+
+Output is macOS `footprint`'s physical footprint in MiB, **not** RSS or a Q03 result. PixelUI's probe uses `perf-tools` and its normal native scene presenter (no widgets in the blank case); the comparison does not isolate accessibility, font libraries, or other dependencies. See `summary.json`, per-run `samples.json`, and `trace.log` under the output directory.
+
+### A/B the experimental IOSurface presenter
+
+```sh
+python3 tools/footprint_probe.py --pixelui-ab --runs 3 --output target/footprint-iosurface-ab
+```
+
+This builds one PixelUI binary with `macos-iosurface-experiment`, changes only the presenter between processes, and checks the actual backend in the trace. CPUI isn't needed. Add `--case blank` to run just the blank-window gate. The same geometry, visibility and frame-count qualification applies to both variants.
+
+For an individual winit scene/widget runner, the experiment requires both the Cargo feature and `PIXELUI_MACOS_PRESENTER=iosurface`. Without that setting it still uses softbuffer. The experiment paints into a bounded pool of IOSurfaces, keeps only the displayed one after three idle seconds, and releases the contents once occluded. It does not change the separate `run_blank_window` quick-start path or the native shell experiments.
+
+To verify the acquired pixels on macOS before comparing memory, build the `pan_v1` probe with `--features perf-tools,macos-iosurface-experiment` (see the build command above) and run `PIXELUI_MACOS_PRESENTER=iosurface target/release-z/pan_v1 verify 1080p`. This exercises the real backend against the existing 120-state raster oracle; it does not establish the Q03 performance criteria.
+
 ## External AppKit desktop checks
 
 ```sh

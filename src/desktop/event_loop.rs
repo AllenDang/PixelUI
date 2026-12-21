@@ -106,6 +106,8 @@ impl ApplicationHandler<NativeEvent> for App {
         else {
             return;
         };
+        #[cfg(all(feature = "perf-tools", target_os = "macos"))]
+        footprint::event(&event);
         #[cfg(all(feature = "desktop-services", target_os = "linux"))]
         if let Some(wayland) = &mut self.wayland {
             wayland.begin_input(id, &event);
@@ -167,7 +169,14 @@ impl ApplicationHandler<NativeEvent> for App {
             let next = self
                 .panels
                 .iter_mut()
-                .filter_map(|panel| panel.reclaim_quiet_raster(now))
+                .filter_map(|panel| {
+                    let idle = panel.reclaim_quiet_raster(now);
+                    let retry = panel
+                        .native
+                        .as_mut()
+                        .and_then(|surface| surface.next_retry(now));
+                    idle.into_iter().chain(retry).min()
+                })
                 .min();
             if let Some(next) = next {
                 event_loop.set_control_flow(ControlFlow::WaitUntil(next));

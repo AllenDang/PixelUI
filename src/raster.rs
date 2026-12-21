@@ -268,15 +268,6 @@ impl<'a> Canvas<'a> {
         Ok(canvas)
     }
 
-    #[cfg(any(
-        test,
-        all(target_os = "macos", feature = "macos-native-shell-experiment"),
-        all(
-            target_os = "linux",
-            target_env = "gnu",
-            feature = "linux-native-shell-experiment"
-        )
-    ))]
     pub(crate) fn new_native_region(
         words: &'a mut [u32],
         extent: ExtentPx,
@@ -339,10 +330,19 @@ impl<'a> Canvas<'a> {
     }
 
     pub(crate) fn finish_native_words(self, background: Rgb) {
+        self.finish_display_words(background, 0);
+    }
+
+    /// Flatten to BGRA8 with opaque alpha for an IOSurface layer.
+    pub(crate) fn finish_native_bgra(self, background: Rgb) {
+        self.finish_display_words(background, 0xff00_0000);
+    }
+
+    fn finish_display_words(self, background: Rgb, alpha: u32) {
         let area = self.layout.bounds;
         for y in area.top..area.bottom {
             for pixel in &mut self.pixels[self.layout.span(y, area)] {
-                pixel.0.bits = pixel.opaque_word(background);
+                pixel.0.bits = pixel.opaque_word(background) | alpha;
             }
         }
     }

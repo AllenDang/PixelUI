@@ -363,16 +363,28 @@ fn reference(source: &[[u8; 4]], x: usize, y: usize, id: u64) -> u32 {
 
 enum OracleFrame<'a> {
     Rgba(&'a [Pixel]),
-    Xrgb(&'a [u32]),
+    Native {
+        words: &'a [u32],
+        stride: usize,
+        bgra: bool,
+    },
 }
 
 impl OracleFrame<'_> {
-    fn sample(&self, index: usize, expected: u32) -> (u32, u32) {
+    fn sample(&self, x: usize, y: usize, width: usize, expected: u32) -> (u32, u32) {
         match self {
-            Self::Rgba(pixels) => (u32::from_le_bytes(pixels[index].rgba()), expected),
-            Self::Xrgb(words) => {
+            Self::Rgba(pixels) => (u32::from_le_bytes(pixels[y * width + x].rgba()), expected),
+            Self::Native {
+                words,
+                stride,
+                bgra,
+            } => {
                 let [red, green, blue, _] = expected.to_le_bytes();
-                (words[index], u32::from_be_bytes([0, red, green, blue]))
+                let alpha = if *bgra { 255 } else { 0 };
+                (
+                    words[y * stride + x],
+                    u32::from_be_bytes([alpha, red, green, blue]),
+                )
             }
         }
     }
@@ -394,14 +406,14 @@ impl Oracle {
     ) -> Result<(), SceneAppError> {
         let width = canvas_width(fixture.extent) as usize;
         let height = fixture.extent.height as usize;
-        let stride = fixture.extent.width as usize;
+        let logical_stride = fixture.extent.width as usize;
         let previous = (id + PERIOD - 1) % PERIOD;
         let mut changed = 0;
         let mut hash = FNV_OFFSET;
         for y in 0..height {
             for x in 0..width {
                 let expected = reference(&fixture.source, x, y, id);
-                let (actual, representation) = frame.sample(y * stride + x, expected);
+                let (actual, representation) = frame.sample(x, y, logical_stride, expected);
                 if actual != representation {
                     return Err(failure(format!(
                         "state {id} pixel ({x},{y}): {actual:08x} != {representation:08x}"
@@ -591,10 +603,19 @@ impl Benchmark {
         &mut self,
         frame: Option<Frame>,
         words: &[u32],
+        stride: usize,
+        bgra: bool,
     ) -> Result<(), SceneAppError> {
         if let Some(frame) = frame.filter(|frame| frame.verify) {
-            self.oracle
-                .compare(&self.fixture, frame.id, OracleFrame::Xrgb(words))?;
+            self.oracle.compare(
+                &self.fixture,
+                frame.id,
+                OracleFrame::Native {
+                    words,
+                    stride,
+                    bgra,
+                },
+            )?;
         }
         Ok(())
     }

@@ -47,8 +47,15 @@ impl Panel {
                 self.present()?;
                 None
             }
-            #[cfg(feature = "widgets")]
             WindowEvent::Occluded(value) => {
+                if surface.set_occluded(value) {
+                    self.damage.invalidate();
+                    self.painted_scale = None;
+                    if !value {
+                        surface.window().request_redraw();
+                    }
+                }
+                #[cfg(feature = "widgets")]
                 if let Some(state) = &mut self.widgets {
                     state.occluded = value;
                 }

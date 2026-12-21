@@ -54,6 +54,9 @@ jobs:
           cargo clippy --workspace --all-targets --locked --features text-widgets,desktop-services,accessibility,macos-native-shell-experiment -- -D warnings
           cargo clippy --locked --manifest-path tools/example-probes/Cargo.toml --target-dir target --features macos-native-shell-experiment --bin gallery_appkit_experiment -- -D warnings
           cargo test --locked -p pixelui-integration-tests --features macos-native-shell-experiment --test gallery_tabs --test custom_primitive_offscreen
+      - name: Test IOSurface allocation and buffer policy on macOS
+        if: runner.os == 'macOS'
+        run: cargo test --locked -p pixelui --lib --features macos-iosurface-experiment desktop::native_surface::iosurface::tests
       - name: Check the Linux shell without the optional pixel font
         if: runner.os == 'Linux'
         run: |

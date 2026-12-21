@@ -2,7 +2,7 @@
 
 use std::{error::Error, fmt, num::NonZeroU32};
 
-use softbuffer::{Context, Surface};
+use softbuffer::Context;
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -31,6 +31,10 @@ mod delivery;
 mod direct_cache;
 
 mod event_loop;
+#[cfg(all(feature = "perf-tools", target_os = "macos"))]
+mod footprint;
+mod native_surface;
+use native_surface::NativeSurface;
 mod presentation;
 #[cfg(feature = "widgets")]
 mod ui_sender;
@@ -406,8 +410,6 @@ type DesktopCallback = dyn FnMut(
     &mut DesktopAccess<'_>,
 ) -> Result<(), DesktopError>;
 
-type NativeSurface = Surface<OwnedDisplayHandle, std::sync::Arc<Window>>;
-
 struct Panel {
     model: SceneWindow,
     #[cfg(feature = "accessibility")]
@@ -585,6 +587,15 @@ impl Panel {
             .with_title(options.title.as_str())
             .with_visible(visible)
             .with_inner_size(LogicalSize::new(options.width, options.height));
+        #[cfg(all(feature = "perf-tools", target_os = "macos"))]
+        let attributes = if let Some(at) = footprint::position() {
+            attributes
+                .with_position(at)
+                .with_visible(false)
+                .with_resizable(false)
+        } else {
+            attributes
+        };
         #[cfg(feature = "perf-tools")]
         let attributes = if let Some(benchmark) = &self.benchmark {
             benchmark.attributes(attributes, event_loop)
@@ -594,8 +605,16 @@ impl Panel {
         let window = event_loop
             .create_window(attributes)
             .map_err(|error| SceneAppError::OpenWindow(Box::new(error)))?;
-        let surface = Surface::new(context, std::sync::Arc::new(window))
-            .map_err(|error| SceneAppError::Surface(Box::new(error)))?;
+        #[cfg(all(feature = "perf-tools", target_os = "macos"))]
+        if let Some(at) = footprint::position() {
+            // AppKit may constrain the initial frame to the main display. Move the
+            // window before creating its surface so the first paint uses the target DPI.
+            window.set_outer_position(at);
+            window.set_visible(visible);
+        }
+        let surface = NativeSurface::open(context, std::sync::Arc::new(window))?;
+        #[cfg(all(feature = "perf-tools", target_os = "macos"))]
+        footprint::opened(surface.name());
         surface.window().request_redraw();
         self.native = Some(surface);
         Ok(())
