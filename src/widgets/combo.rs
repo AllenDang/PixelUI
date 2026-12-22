@@ -97,7 +97,6 @@ impl Widgets {
             // The editor keeps focus on arrow navigation, but shares the usual IME list guard.
             editor.suggestions = Some(list);
             self.bind_managed(scene, field, Widget::TextField(Box::new(editor)))?;
-            #[cfg(feature = "accessibility")]
             self.set_accessible_name(scene, field, spec.label)?;
             self.bind_managed(scene, popup, Widget::Overlay(OverlayKind::Popup))?;
             let mut view = List::from_rows(24, Vec::new())?.with_ax_click_activation();
@@ -471,7 +470,6 @@ impl Widgets {
                 self.by_node.remove(&member);
                 self.forget_icons(member);
                 self.text_roles.remove(&member);
-                #[cfg(feature = "accessibility")]
                 self.accessible_names.remove(&member);
             }
         }

@@ -248,7 +248,6 @@ fn password_masks_unicode_selection_and_preedit_before_shaping() {
     assert!(!field.apply(Edit::Undo).unwrap());
 }
 
-#[cfg(feature = "desktop-services")]
 #[test]
 fn password_never_exports_clipboard_text_but_accepts_paste() {
     use crate::text::{ClipboardAction, TextClipboard};

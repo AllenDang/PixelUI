@@ -12,7 +12,6 @@ use crate::{
     scene::{NodeId, PointPx, RectPx, Rgba, Scene},
 };
 
-#[cfg(feature = "accessibility")]
 mod a11y;
 mod bitmap;
 mod calendar;
@@ -62,7 +61,6 @@ mod paint;
 pub(crate) use paint::TextPainter;
 mod picker;
 mod pixel;
-#[cfg(feature = "text-widgets")]
 pub use picker::{
     AssetItem, AssetSpec, CivilLimits, FontValue, NumberInputSpec, SymbolItem, TreePickerMode,
     TreePickerSpec,
@@ -73,7 +71,6 @@ pub use picker::{
 };
 mod row_selection;
 mod scroll;
-#[cfg(feature = "accessibility")]
 mod virtual_ids;
 pub use scroll::{ScrollAxis, ScrollOffsetPx, ScrollPort, ScrollSizePx, ScrollThumbPx};
 mod scroll_area;
@@ -88,25 +85,16 @@ pub use table::{
 mod table_view;
 pub use table_view::{TableUpdateError, TableView};
 mod text_backend;
-#[cfg(feature = "text-widgets")]
 mod text_field;
-#[cfg(feature = "text-widgets")]
 pub use text_field::TextField;
-#[cfg(feature = "text-widgets")]
 pub(crate) use text_field::TextMotion;
-#[cfg(feature = "text-widgets")]
 mod select;
-#[cfg(feature = "text-widgets")]
 pub use select::{PaletteCommand, SelectListSpec, SelectOption, SelectSpec};
-#[cfg(feature = "text-widgets")]
 mod combo;
-#[cfg(feature = "text-widgets")]
 pub use combo::{ComboMode, ComboSpec, ComboValue};
 mod toolbar;
 pub use toolbar::{ToolbarItem, ToolbarSpec};
-#[cfg(feature = "time-zones")]
 mod time_zone;
-#[cfg(feature = "time-zones")]
 pub use time_zone::{LocalTimeResolution, resolve_local_time, time_zone_data_version};
 mod tooltip;
 
@@ -171,17 +159,11 @@ pub struct Widgets {
     canvas_drag: Option<NodeId>,
     tab_pages: Metadata<crate::controls::RadioGroup, PageDeck>,
     disclosures: Metadata<ControlId, components::disclosure::DisclosureBinding>,
-    #[cfg(feature = "text-widgets")]
     text_action_guards: Metadata<NodeId, Vec<ControlId>>,
-    #[cfg(feature = "text-widgets")]
     selects: Metadata<NodeId, select::Select>,
-    #[cfg(feature = "text-widgets")]
     select_parts: Metadata<NodeId, (NodeId, select::Part)>,
-    #[cfg(feature = "text-widgets")]
     combos: Metadata<NodeId, combo::Combo>,
-    #[cfg(feature = "text-widgets")]
     combo_lists: Metadata<NodeId, NodeId>,
-    #[cfg(feature = "text-widgets")]
     active_combo: Option<NodeId>,
     overlay: Option<NodeId>,
     overlay_layouts: Metadata<NodeId, overlay::OverlayLayout>,
@@ -202,9 +184,7 @@ pub struct Widgets {
     spinner_nodes: Vec<NodeId>,
     spinner_step: u8,
     spinner_due: Option<std::time::Instant>,
-    #[cfg(feature = "accessibility")]
     accessible_names: Metadata<NodeId, String>,
-    #[cfg(feature = "accessibility")]
     accessible_identities: a11y::AccessibleIdentities,
 }
 
@@ -242,17 +222,11 @@ impl Widgets {
             canvas_drag: None,
             tab_pages: Metadata::new(),
             disclosures: Metadata::new(),
-            #[cfg(feature = "text-widgets")]
             text_action_guards: Metadata::new(),
-            #[cfg(feature = "text-widgets")]
             selects: Metadata::new(),
-            #[cfg(feature = "text-widgets")]
             select_parts: Metadata::new(),
-            #[cfg(feature = "text-widgets")]
             combos: Metadata::new(),
-            #[cfg(feature = "text-widgets")]
             combo_lists: Metadata::new(),
-            #[cfg(feature = "text-widgets")]
             active_combo: None,
             overlay: None,
             overlay_layouts: Metadata::new(),
@@ -273,9 +247,7 @@ impl Widgets {
             spinner_nodes: Vec::new(),
             spinner_step: 0,
             spinner_due: None,
-            #[cfg(feature = "accessibility")]
             accessible_names: Metadata::new(),
-            #[cfg(feature = "accessibility")]
             accessible_identities: a11y::AccessibleIdentities::default(),
         })
     }
@@ -361,7 +333,6 @@ impl Widgets {
             | Widget::Outline(_)
             | Widget::PixelCanvas(_)
             | Widget::Overlay(_) => {}
-            #[cfg(feature = "text-widgets")]
             Widget::TextField(_) => {}
         }
         self.by_node.push(node, widget);
@@ -609,7 +580,6 @@ impl Widgets {
         if !scene.contains_node(node) || !self.toast_button_allowed(scene, node) {
             return false;
         }
-        #[cfg(feature = "text-widgets")]
         if self.suggestion_composition_active(node)
             || self.picker_plane_composing(scene, node)
             || self.asset_grid_composing(node)
@@ -620,7 +590,6 @@ impl Widgets {
         }
         match self.by_node.get(&node) {
             Some(Widget::Control { id, .. } | Widget::CommandItem { id }) => {
-                #[cfg(feature = "text-widgets")]
                 if self.text_action_deferred(scene, *id) {
                     return false;
                 }

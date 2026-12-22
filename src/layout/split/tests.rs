@@ -31,7 +31,6 @@ fn split_gestures_match_enumerated_nonempty_divider_edges() {
             }
             for &(current, x) in &edges {
                 geometry.arranged_share = current;
-                #[cfg(feature = "accessibility")]
                 {
                     let (min, max) = geometry.accessible_range().unwrap();
                     let value = geometry.accessible_share(current);

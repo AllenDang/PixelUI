@@ -1,7 +1,6 @@
 //! Replace a retained outline's forest while keeping surviving user state.
 
 use super::*;
-#[cfg(feature = "accessibility")]
 use crate::widgets::virtual_ids::VirtualIds;
 
 impl OutlineModel {
@@ -51,7 +50,6 @@ impl OutlineModel {
             selected = next.parent(key);
         }
         next.selected = selected;
-        #[cfg(feature = "accessibility")]
         {
             next.ax_ids = Some(Box::new(VirtualIds::refresh(
                 self.ax_ids.as_deref(),
@@ -64,7 +62,6 @@ impl OutlineModel {
         Ok(true)
     }
 
-    #[cfg(feature = "accessibility")]
     pub(in crate::widgets) fn ax_row_id(&self, slot: usize) -> Option<u32> {
         VirtualIds::at(self.ax_ids.as_deref(), slot)
     }

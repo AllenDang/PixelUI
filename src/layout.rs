@@ -11,7 +11,6 @@ use crate::{
 mod split;
 pub use split::SplitPosition;
 use split::SplitWatch;
-#[cfg(feature = "widgets")]
 pub(crate) use split::{SplitGeometry, SplitMetrics};
 
 mod arrange;
@@ -199,7 +198,6 @@ impl MeasuredLayout {
         })
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn split_dividers(&self) -> impl Iterator<Item = (NodeId, StripAxis, &SplitWatch)> {
         self.arena.nodes.iter().filter_map(|entry| {
             let Shape::Split {
@@ -271,7 +269,6 @@ impl MeasuredLayout {
             bottom: viewport.height,
         };
         geometry.nodes[0].arrange(&geometry, rect, scale, &mut placements)?;
-        #[cfg(feature = "widgets")]
         for (metrics, split) in geometry.split_metrics.into_inner() {
             metrics.record(split);
         }
@@ -286,9 +283,7 @@ impl MeasuredLayout {
             nodes: &self.arena.nodes,
             tracks: &self.arena.tracks,
             shares,
-            #[cfg(feature = "widgets")]
             watches: &self.splits,
-            #[cfg(feature = "widgets")]
             split_metrics: std::cell::RefCell::default(),
         }
     }
@@ -304,9 +299,7 @@ struct Geometry<'a> {
     nodes: &'a [Measured],
     tracks: &'a [u32],
     shares: &'a [u16],
-    #[cfg(feature = "widgets")]
     watches: &'a [SplitWatch],
-    #[cfg(feature = "widgets")]
     split_metrics: std::cell::RefCell<Vec<(&'a SplitMetrics, SplitGeometry)>>,
 }
 

@@ -19,11 +19,9 @@ impl Panel {
         if let Some(state) = &mut self.widgets {
             state.widgets.reconcile_input_owners(&mut self.model.scene);
         }
-        #[cfg(feature = "text-widgets")]
         self.sync_text_focus();
     }
 
-    #[cfg(feature = "accessibility")]
     pub(super) fn apply_ax_action(&mut self, request: accesskit::ActionRequest, scale: f64) {
         if let Some(state) = &mut self.widgets
             && let Some(event) = state
@@ -51,7 +49,6 @@ impl Panel {
         }
     }
 
-    #[cfg(feature = "desktop-services")]
     pub(super) fn dispatch_desktop(
         &mut self,
         callback: &mut DesktopCallback,

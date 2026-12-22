@@ -268,7 +268,6 @@ fn list_icon_follows_key_when_rows_move_and_can_be_cleared() {
     assert_eq!(first_y(render(&widgets, &mut scene, VIEW, 1.)), None);
 }
 
-#[cfg(feature = "text-widgets")]
 #[test]
 fn icon_prefix_moves_editor_caret_and_native_candidate_anchor_together() {
     let theme = Theme::default();

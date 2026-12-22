@@ -184,14 +184,12 @@ impl ScrollPort {
         self.axis_mut(axis).set_offset(position, content, viewport)
     }
 
-    #[cfg(feature = "accessibility")]
     pub(super) fn ax_vertical(&self, node: &mut accesskit::Node, size: ScrollSizePx) {
         let (content, viewport) = size.axis(ScrollAxis::Vertical);
         self.y
             .ax_axis(node, ScrollAxis::Vertical, content, viewport);
     }
 
-    #[cfg(feature = "accessibility")]
     pub(super) fn ax_both(&self, node: &mut accesskit::Node, size: ScrollSizePx) {
         self.ax_vertical(node, size);
         let (content, viewport) = size.axis(ScrollAxis::Horizontal);
@@ -199,7 +197,6 @@ impl ScrollPort {
             .ax_axis(node, ScrollAxis::Horizontal, content, viewport);
     }
 
-    #[cfg(feature = "accessibility")]
     pub(super) fn ax_scroll_vertical(
         &mut self,
         size: ScrollSizePx,
@@ -231,7 +228,6 @@ impl ScrollPort {
     }
 }
 
-#[cfg(feature = "accessibility")]
 impl ScrollView {
     pub(super) fn ax_axis(
         &self,

@@ -16,18 +16,9 @@ pub struct NodeId(u64);
 impl NodeId {
     // Retained nodes and AX aliases share the same non-recycled identity space.
     pub(crate) fn allocate_range(count: u64) -> Result<u64, SceneError> {
-        // The Linux comparison also reserves bit 62 for AX text runs.
-        let bits = if cfg!(all(
-            target_os = "linux",
-            feature = "linux-native-shell-experiment"
-        )) {
-            62
-        } else {
-            63
-        };
         NEXT_ID
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |start| {
-                start.checked_add(count).filter(|&end| end <= 1 << bits)
+                start.checked_add(count).filter(|&end| end <= 1 << 63)
             })
             .map_err(|_| SceneError::IdsExhausted)
     }
@@ -37,7 +28,6 @@ impl NodeId {
     }
 }
 
-#[cfg(feature = "accessibility")]
 impl NodeId {
     pub(crate) fn a11y_number(self) -> u64 {
         self.0
@@ -187,13 +177,10 @@ pub struct Scene {
     walk: Vec<(NodeId, RectPx)>,
     needs_rebuild: bool,
     damage: Option<RectPx>,
-    #[cfg(feature = "widgets")]
     layout_pending: bool,
     focus: Option<NodeId>,
-    #[cfg(feature = "widgets")]
     focus_version: u64,
     capture: Option<NodeId>,
-    #[cfg(feature = "widgets")]
     capture_version: u64,
     modal: Option<ModalScope>,
     deferred_input_prune: Option<bool>,
@@ -210,13 +197,10 @@ impl Scene {
             walk: Vec::new(),
             needs_rebuild: false,
             damage: viewport.nonempty(),
-            #[cfg(feature = "widgets")]
             layout_pending: false,
             focus: None,
-            #[cfg(feature = "widgets")]
             focus_version: 0,
             capture: None,
-            #[cfg(feature = "widgets")]
             capture_version: 0,
             modal: None,
             deferred_input_prune: None,
@@ -337,7 +321,6 @@ impl Scene {
         Ok(())
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn arrange_scrolled_children(
         &mut self,
         root: NodeId,
@@ -413,7 +396,6 @@ impl Scene {
         Ok(())
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn capture_version(&self) -> u64 {
         self.capture_version
     }
@@ -421,7 +403,6 @@ impl Scene {
     fn change_capture(&mut self, target: Option<NodeId>) {
         if self.capture != target {
             self.capture = target;
-            #[cfg(feature = "widgets")]
             {
                 self.capture_version = self.capture_version.wrapping_add(1);
             }
@@ -442,14 +423,12 @@ impl Scene {
         Ok(())
     }
 
-    #[cfg(feature = "accessibility")]
     pub(crate) fn accessible_node(&self, node: NodeId) -> Option<NodeSpec> {
         self.is_input_visible(node).then(|| self.nodes[&node].spec)
     }
 
     /// Borrow the rebuilt placement and immutable scene together so an AX
     /// projection uses the same order and clips as paint without a copy.
-    #[cfg(feature = "accessibility")]
     pub(crate) fn accessibility_view(
         &mut self,
     ) -> (&Self, impl Iterator<Item = (&FillRect, &NodeSpec)>) {
@@ -580,7 +559,6 @@ impl Scene {
         }
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn focus_first_in(
         &mut self,
         root: NodeId,
@@ -606,7 +584,6 @@ impl Scene {
         self.in_active_scope(id) && self.clipped(id).is_some()
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn update_modal_restore(
         &mut self,
         eligibility: impl Fn(&Self, NodeId) -> (bool, Option<NodeId>),
@@ -625,12 +602,10 @@ impl Scene {
     }
 
     // Identity is retained even while the opener is disabled.
-    #[cfg(feature = "widgets")]
     pub(crate) fn modal_opener(&self) -> Option<NodeId> {
         self.modal.and_then(|scope| scope.opener)
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn redirect_modal_return(&mut self, opener: NodeId, target: NodeId) -> bool {
         if let Some(scope) = &mut self.modal
             && scope.opener == Some(opener)
@@ -642,14 +617,12 @@ impl Scene {
         false
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn modal_return_focus(&self) -> Option<NodeId> {
         self.modal.and_then(|scope| scope.restore_focus)
     }
 
     // Unlike a redirect, this replaces an opener whose node no longer
     // represents the saved action. The caller refreshes widget eligibility.
-    #[cfg(feature = "widgets")]
     pub(crate) fn rebind_modal_return_focus(&mut self, from: NodeId, to: Option<NodeId>) {
         if let Some(scope) = &mut self.modal
             && scope.restore_focus == Some(from)
@@ -692,7 +665,6 @@ impl Scene {
         self.change_capture(self.capture.filter(|&id| self.is_input_visible(id)));
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) const fn focus_version(&self) -> u64 {
         self.focus_version
     }
@@ -702,7 +674,6 @@ impl Scene {
             self.add_damage(self.focus.and_then(|id| self.clipped(id)));
             self.add_damage(target.and_then(|id| self.clipped(id)));
             self.focus = target;
-            #[cfg(feature = "widgets")]
             {
                 self.focus_version = self.focus_version.wrapping_add(1);
             }
@@ -715,52 +686,42 @@ impl Scene {
         }
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn has_damage(&self) -> bool {
         self.damage.is_some()
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn request_layout(&mut self) {
         self.layout_pending = true;
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn frame_pending(&self) -> bool {
         self.layout_pending || self.has_damage()
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn finish_layout(&mut self) {
         self.layout_pending = false;
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn invalidate_content(&mut self, node: NodeId) {
         self.add_damage(self.clipped(node));
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn widget_clip(&self, node: NodeId) -> Option<RectPx> {
         self.clipped(node)
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn modal_root(&self) -> Option<NodeId> {
         self.modal.map(|scope| scope.root)
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn widget_bounds(&self, node: NodeId) -> Option<RectPx> {
         self.nodes.get(&node).map(|entry| entry.spec.bounds)
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn widget_spec(&self, node: NodeId) -> Option<NodeSpec> {
         self.nodes.get(&node).map(|entry| entry.spec)
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn widget_viewport(&self) -> RectPx {
         self.viewport
     }

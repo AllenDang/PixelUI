@@ -1,7 +1,6 @@
 use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout, StripAxis};
 use pixelui::scene::{NodeId, NodeSpec, RectPx, Rgba, Scene};
-#[cfg(feature = "text-widgets")]
 use pixelui::widgets::CivilLimits;
 use pixelui::widgets::{
     CivilDate, CivilMonth, CivilPeriod, CivilTime, DateSpan, PickerChange, PickerSpec, TextRole,
@@ -110,11 +109,9 @@ pub fn mount(
             },
         },
     ];
-    #[cfg(feature = "time-zones")]
     let zone = compact
         .then(|| widgets.mount_time_zone_picker(scene, root, "Time zone", Some("Europe/London")))
         .transpose()?;
-    #[cfg(feature = "time-zones")]
     let zone_status = if zone.is_some() {
         let node = scene.insert(NodeSpec {
             parent: root,
@@ -146,7 +143,6 @@ pub fn mount(
     } else {
         None
     };
-    #[cfg(feature = "text-widgets")]
     let exact = if compact {
         let dates = Some(DateSpan {
             start: CivilDate::new(date.month(), 5)?,
@@ -232,7 +228,6 @@ pub fn mount(
                 quarter: 4,
             }),
         )?;
-        #[cfg(feature = "text-widgets")]
         let exact_row = exact.unwrap()[..2]
             .iter()
             .map(|picker| picker.layout())
@@ -245,16 +240,12 @@ pub fn mount(
             span.layout(),
             week.layout(),
             quarter.layout(),
-            #[cfg(feature = "text-widgets")]
             LayoutNode::Row {
                 children: &exact_row,
                 gap: 2,
             },
-            #[cfg(feature = "text-widgets")]
             exact.unwrap()[2].layout(),
-            #[cfg(feature = "time-zones")]
             zone.unwrap().layout(),
-            #[cfg(feature = "time-zones")]
             LayoutNode::Leaf {
                 node: zone_status.unwrap(),
                 preferred: LogicalSize {
@@ -298,7 +289,6 @@ pub fn mount(
                     date = selected;
                     time = clock;
                 }
-                #[cfg(feature = "text-widgets")]
                 WidgetMessage::PickerChanged { node, change }
                     if exact.is_some_and(|pickers| {
                         pickers.iter().any(|picker| picker.node == node)
@@ -317,12 +307,10 @@ pub fn mount(
                         _ => return Ok(()),
                     }
                 }
-                #[cfg(feature = "time-zones")]
                 WidgetMessage::SelectChanged { node }
                     if zone.is_some_and(|picker| picker.node == node) => {}
                 _ => return Ok(()),
             }
-            #[cfg(feature = "time-zones")]
             if let (Some(zone), Some(status)) = (zone, zone_status)
                 && let Some(name) = widgets.time_zone_value(scene, zone.node)
             {
@@ -333,7 +321,6 @@ pub fn mount(
     ))
 }
 
-#[cfg(feature = "time-zones")]
 fn zone_readout(zone: &str, date: CivilDate, time: CivilTime) -> String {
     use pixelui::widgets::{LocalTimeResolution, resolve_local_time, time_zone_data_version};
     let state = match resolve_local_time(zone, date, time) {

@@ -7,41 +7,29 @@ use crate::{
     scene::NodeSpec,
 };
 
-#[cfg(feature = "text-widgets")]
 mod asset;
-#[cfg(feature = "text-widgets")]
 pub use asset::{AssetItem, AssetSpec, SymbolItem};
 mod color_popup;
 pub(super) use color_popup::ColorTrack;
-#[cfg(feature = "text-widgets")]
 mod civil_input;
 mod date_time;
-#[cfg(feature = "text-widgets")]
 pub use civil_input::CivilLimits;
-#[cfg(feature = "text-widgets")]
 mod font;
-#[cfg(feature = "text-widgets")]
 pub use font::FontValue;
 mod gradient;
 pub use gradient::{GradientStop, sample_gradient};
-#[cfg(feature = "text-widgets")]
 mod hex;
 mod hsv;
-#[cfg(feature = "text-widgets")]
 mod number;
-#[cfg(feature = "text-widgets")]
 pub use number::NumberInputSpec;
 mod popover;
 mod range_slider;
 pub use range_slider::RangeSliderSpec;
 mod shortcut;
-#[cfg(feature = "text-widgets")]
 pub(super) use shortcut::format_shortcut;
 mod span;
 pub use span::{CivilPeriod, DateSpan};
-#[cfg(feature = "text-widgets")]
 mod tree;
-#[cfg(feature = "text-widgets")]
 pub use tree::{TreePickerMode, TreePickerSpec};
 
 /// A picker to mount. Dates and times are civil values, not instants.
@@ -83,13 +71,11 @@ pub enum PickerSpec<'a> {
         palette: &'a [(&'a str, Rgba)],
     },
     /// An RGBA picker with a `#RRGGBB` / `#RRGGBBAA` editor for the draft.
-    #[cfg(feature = "text-widgets")]
     ColorWithHex {
         value: Rgba,
         palette: &'a [(&'a str, Rgba)],
     },
     /// An RGBA picker with Hex input, a saturation/value plane and HSV controls.
-    #[cfg(feature = "text-widgets")]
     ColorStudio {
         value: Rgba,
         palette: &'a [(&'a str, Rgba)],
@@ -148,49 +134,29 @@ pub(super) enum Part {
     MinuteList,
     Channel(ColorChannel),
     Palette(Rgba),
-    #[cfg(feature = "text-widgets")]
     Hex,
-    #[cfg(feature = "text-widgets")]
     ColorFormat,
     Hsv(hsv::Axis),
     HsvPlane,
-    #[cfg(feature = "text-widgets")]
     FontQuery,
-    #[cfg(feature = "text-widgets")]
     FontFamily,
-    #[cfg(feature = "text-widgets")]
     FontFace,
-    #[cfg(feature = "text-widgets")]
     FontMono,
-    #[cfg(feature = "text-widgets")]
     FontSize,
-    #[cfg(feature = "text-widgets")]
     FontPreview,
-    #[cfg(feature = "text-widgets")]
     AssetType,
-    #[cfg(feature = "text-widgets")]
     AssetView,
-    #[cfg(feature = "text-widgets")]
     AssetQuery,
-    #[cfg(feature = "text-widgets")]
     AssetList,
-    #[cfg(feature = "text-widgets")]
     AssetGrid,
-    #[cfg(feature = "text-widgets")]
     AssetPreview,
-    #[cfg(feature = "text-widgets")]
     TreeQuery,
-    #[cfg(feature = "text-widgets")]
     TreeResults,
-    #[cfg(feature = "text-widgets")]
     TreeBack,
     PeriodYear,
     PeriodList,
-    #[cfg(feature = "text-widgets")]
     RangeField,
-    #[cfg(feature = "text-widgets")]
     NumberField,
-    #[cfg(feature = "text-widgets")]
     NumberStep(bool),
     SliderTrack,
     SliderHandle(bool),
@@ -200,9 +166,7 @@ pub(super) enum Part {
     StopBrowse(bool),
     StopAdd,
     StopRemove,
-    #[cfg(feature = "text-widgets")]
     CivilField,
-    #[cfg(feature = "text-widgets")]
     CivilJump,
     Apply,
     Cancel,
@@ -260,7 +224,6 @@ struct Color {
     draft: ColorDraft,
     swatches: Option<[NodeId; 2]>,
     channels: Vec<(Control, ColorChannel)>,
-    #[cfg(feature = "text-widgets")]
     hex: Option<hex::Hex>,
     hsv: Option<hsv::Editor>,
     gradient: Option<Box<gradient::Gradient>>,
@@ -310,17 +273,12 @@ enum Model {
     Range(Box<span::DateRange>),
     Period(span::Period),
     Color(Color),
-    #[cfg(feature = "text-widgets")]
     Font(Box<font::Font>),
-    #[cfg(feature = "text-widgets")]
     Asset(Box<asset::Asset>),
-    #[cfg(feature = "text-widgets")]
     Tree(Box<tree::Tree>),
-    #[cfg(feature = "text-widgets")]
     Number(Box<number::Number>),
     RangeSlider(range_slider::RangeSlider),
     Recorder(shortcut::Recorder),
-    #[cfg(feature = "text-widgets")]
     Civil(Box<civil_input::Civil>),
 }
 
@@ -331,7 +289,6 @@ impl Model {
             Self::DateTime(value) => Some(&value.calendar),
             Self::CalendarRange(value) => Some(&value.calendar),
             Self::Range(value) => Some(&value.calendar),
-            #[cfg(feature = "text-widgets")]
             Self::Civil(value) => value.calendar.as_ref(),
             _ => None,
         }
@@ -374,19 +331,13 @@ impl Mounted {
             Model::Period(value) => value.sync(scene, widgets),
             Model::RangeSlider(value) => value.sync(scene, widgets),
             Model::Recorder(value) => value.sync(scene, widgets),
-            #[cfg(feature = "text-widgets")]
             Model::Civil(value) => value.sync(scene, widgets),
-            #[cfg(feature = "text-widgets")]
             Model::Number(value) => value.sync(scene, widgets),
-            #[cfg(feature = "text-widgets")]
             Model::Font(value) => value.sync(scene, widgets),
-            #[cfg(feature = "text-widgets")]
             Model::Asset(value) => value.sync(scene, widgets),
-            #[cfg(feature = "text-widgets")]
             Model::Tree(value) => value.sync(scene, widgets),
             Model::Color(color) => {
                 color.sync_visual(scene, widgets)?;
-                #[cfg(feature = "text-widgets")]
                 if let Some(hex) = color.hex {
                     hex.reset(scene, widgets, color.draft.current())?;
                 }
@@ -539,7 +490,6 @@ impl Builder<'_> {
             widget,
             Widget::Control { .. } | Widget::List(_) | Widget::VirtualGrid(_) | Widget::Outline(_)
         );
-        #[cfg(feature = "text-widgets")]
         let interactive = interactive || matches!(widget, Widget::TextField(_));
         let node = self.scene.insert(NodeSpec {
             parent: Some(self.root),
@@ -721,8 +671,8 @@ impl Builder<'_> {
         value: Rgba,
         palette: &[(&str, Rgba)],
         footer: Option<[Control; 2]>,
-        #[cfg(feature = "text-widgets")] with_hex: bool,
-        #[cfg(feature = "text-widgets")] with_hsv: bool,
+        with_hex: bool,
+        with_hsv: bool,
     ) -> Result<Mounted, WidgetError> {
         if let Some([apply, _]) = footer {
             return self.color_popup(value, palette, apply);
@@ -748,9 +698,7 @@ impl Builder<'_> {
             children: &swatches,
             gap: 0,
         }];
-        #[cfg(feature = "text-widgets")]
         let hex_entry = with_hex.then(|| self.hex_entry(value)).transpose()?;
-        #[cfg(feature = "text-widgets")]
         if let Some(entry) = &hex_entry {
             rows.push(LayoutNode::Strip {
                 axis: StripAxis::Horizontal,
@@ -761,13 +709,9 @@ impl Builder<'_> {
             rows.push(entry.hint());
         }
         // Keep the editor and its actions together even when the pane has to scroll.
-        #[cfg(feature = "text-widgets")]
         let early_actions = with_hex.then(|| self.color_actions()).transpose()?;
-        #[cfg(feature = "text-widgets")]
         let hex_action_index = rows.len();
-        #[cfg(feature = "text-widgets")]
         let studio_palette = with_hsv.then(|| self.color_palette(palette)).transpose()?;
-        #[cfg(feature = "text-widgets")]
         if let Some(entries) = &studio_palette
             && !entries.is_empty()
         {
@@ -777,7 +721,6 @@ impl Builder<'_> {
                 gap: 0,
             });
         }
-        #[cfg(feature = "text-widgets")]
         let hsv = if with_hsv {
             let (editor, leaves) = self.hsv(value)?;
             rows.extend(leaves);
@@ -802,14 +745,11 @@ impl Builder<'_> {
             channels.push((control, channel));
             rows.push(leaf);
         }
-        #[cfg(feature = "text-widgets")]
         let entries = if with_hsv {
             Vec::new()
         } else {
             self.color_palette(palette)?
         };
-        #[cfg(not(feature = "text-widgets"))]
-        let entries = self.color_palette(palette)?;
         if !entries.is_empty() {
             rows.push(LayoutNode::Grid {
                 children: &entries,
@@ -817,16 +757,11 @@ impl Builder<'_> {
                 gap: 0,
             });
         }
-        #[cfg(feature = "text-widgets")]
         let early = early_actions.is_some();
-        #[cfg(feature = "text-widgets")]
         let (apply, decisions) = match early_actions {
             Some(actions) => actions,
             None => self.color_actions()?,
         };
-        #[cfg(not(feature = "text-widgets"))]
-        let (_apply, decisions) = self.color_actions()?;
-        #[cfg(feature = "text-widgets")]
         let hex = hex_entry
             .as_ref()
             .map(|entry| self.bind_hex(entry, apply))
@@ -835,22 +770,15 @@ impl Builder<'_> {
             children: &decisions,
             gap: 0,
         };
-        #[cfg(feature = "text-widgets")]
         let action_index = if early { hex_action_index } else { rows.len() };
-        #[cfg(not(feature = "text-widgets"))]
-        let action_index = rows.len();
         rows.insert(action_index, actions);
         self.measure(
             Model::Color(Color {
                 draft: ColorDraft::new(value),
                 swatches: Some([preview, saved]),
                 channels,
-                #[cfg(feature = "text-widgets")]
                 hex,
-                #[cfg(feature = "text-widgets")]
                 hsv,
-                #[cfg(not(feature = "text-widgets"))]
-                hsv: None,
                 gradient: None,
             }),
             &LayoutNode::Column {
@@ -910,7 +838,6 @@ impl Widgets {
         }
         let palette = match spec {
             PickerSpec::Color { palette, .. } => palette,
-            #[cfg(feature = "text-widgets")]
             PickerSpec::ColorWithHex { palette, .. } | PickerSpec::ColorStudio { palette, .. } => {
                 palette
             }
@@ -983,20 +910,12 @@ impl Widgets {
                 week_start,
             } => build.date_range(value, min, max, week_start),
             PickerSpec::Period(value) => build.period(value),
-            PickerSpec::Color { value, palette } => build.color(
-                value,
-                palette,
-                footer,
-                #[cfg(feature = "text-widgets")]
-                false,
-                #[cfg(feature = "text-widgets")]
-                false,
-            ),
-            #[cfg(feature = "text-widgets")]
+            PickerSpec::Color { value, palette } => {
+                build.color(value, palette, footer, false, false)
+            }
             PickerSpec::ColorWithHex { value, palette } => {
                 build.color(value, palette, footer, true, false)
             }
-            #[cfg(feature = "text-widgets")]
             PickerSpec::ColorStudio { value, palette } => {
                 build.color(value, palette, footer, true, true)
             }
@@ -1075,9 +994,7 @@ impl Widgets {
             Model::Color(color) if color.gradient.is_some() => return None,
             Model::Color(color) => PickerValue::Color(color.draft.committed()),
             Model::RangeSlider(_) | Model::Recorder(_) => return None,
-            #[cfg(feature = "text-widgets")]
             Model::Civil(value) => value.saved,
-            #[cfg(feature = "text-widgets")]
             Model::Font(_) | Model::Asset(_) | Model::Tree(_) | Model::Number(_) => return None,
         })
     }
@@ -1102,7 +1019,6 @@ impl Widgets {
             let Model::Color(color) = &mut picker.model else {
                 return Err(WidgetError::IncompatibleProperty { node });
             };
-            #[cfg(feature = "text-widgets")]
             if color.hex.is_some_and(|hex| hex.composing(self)) {
                 return Err(WidgetError::Text(crate::text::TextError::CompositionActive));
             }
@@ -1159,19 +1075,15 @@ impl Widgets {
                         }
                     })
                 }
-                #[cfg(feature = "text-widgets")]
                 (Model::Range(range), PickerValue::DateRange(_)) if range.composing(self) => {
                     Err(WidgetError::Text(crate::text::TextError::CompositionActive))
                 }
                 (Model::Range(range), PickerValue::DateRange(value)) => range.reset(value),
                 (Model::Period(period), PickerValue::Period(value)) => period.reset(value),
-                #[cfg(feature = "text-widgets")]
                 (Model::Civil(editor), _) if editor.composing(self) => {
                     Err(WidgetError::Text(crate::text::TextError::CompositionActive))
                 }
-                #[cfg(feature = "text-widgets")]
                 (Model::Civil(editor), value) => editor.reset(value),
-                #[cfg(feature = "text-widgets")]
                 (Model::Color(color), PickerValue::Color(_))
                     if color.hex.is_some_and(|hex| hex.composing(self)) =>
                 {
@@ -1218,7 +1130,6 @@ impl Widgets {
                 Ok(None)
             };
         }
-        #[cfg(feature = "text-widgets")]
         if let Part::NumberStep(up) = part {
             return if change == ControlChange::Activated {
                 self.number_action(scene, node, if up { Key::Up } else { Key::Down })
@@ -1244,7 +1155,6 @@ impl Widgets {
         };
         let mut outcome = None;
         if picker.live(scene, node) {
-            #[cfg(feature = "text-widgets")]
             if let Model::Color(color) = &picker.model
                 && let Some(hex) = color.hex
                 && (hex.composing(self)
@@ -1296,7 +1206,6 @@ impl Widgets {
                         .filter(|&value| value != before)
                         .map(|value| PickerChange::Color(color.draft.apply(ColorEdit::Pick(value))))
                 }
-                #[cfg(feature = "text-widgets")]
                 (Model::Color(color), Part::ColorFormat, ControlChange::Activated) => {
                     if let Some(entry) = &mut color.hex {
                         entry.toggle();
@@ -1356,7 +1265,6 @@ impl Widgets {
             && match &picker.model {
                 Model::CalendarRange(range) => range.pending(),
                 Model::Color(color) => (|| {
-                    #[cfg(feature = "text-widgets")]
                     if let Some(hex) = color.hex {
                         if hex.composing(self) {
                             return false;

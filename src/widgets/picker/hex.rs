@@ -103,13 +103,10 @@ impl Hex {
                 ("Hex", "Hex ↔")
             };
             widgets.set_label(scene, button, switch.into())?;
-            #[cfg(feature = "accessibility")]
             {
                 widgets.set_accessible_name(scene, button, format!("Color format: {name}"))?;
                 widgets.set_accessible_name(scene, self.field, name.into())?;
             }
-            #[cfg(not(feature = "accessibility"))]
-            let _ = name;
         }
         if widgets
             .text_editor(self.field)

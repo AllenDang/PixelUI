@@ -1,14 +1,9 @@
 //! Drive the real independent consumer assembly and handlers without an OS window.
-#![cfg(all(
-    any(target_os = "macos", target_os = "linux"),
-    feature = "macos-native-shell-experiment",
-    feature = "desktop-services",
-    feature = "accessibility"
-))]
+#![cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
 
 #[path = "api_consumers_offscreen/harness.rs"]
 mod harness;
-#[path = "../tools/api-consumers/workspace.rs"]
+#[path = "fixtures/workspace.rs"]
 mod workspace;
 
 use accesskit::Role;
@@ -27,12 +22,14 @@ const _: fn() -> Result<(), Box<dyn std::error::Error>> = workspace::main;
 fn dispatch(host: &mut NativeDesktopHost, frame: &mut pixelui::desktop::NativeWidgetFrame) {
     #[cfg(target_os = "macos")]
     {
-        let outcome = host.dispatch_appkit(frame, None, &mut NoClipboard).unwrap();
-        assert!(outcome.window.is_none() && outcome.sheet.is_none());
+        let outcome = host
+            .dispatch_pending(frame, None, &mut NoClipboard)
+            .unwrap();
+        assert!(outcome.window.is_none() && outcome.dialog.is_none());
     }
     #[cfg(target_os = "linux")]
     assert!(
-        host.dispatch_wayland(frame, None, None, |_| panic!("unexpected chooser"))
+        host.dispatch_with_chooser(frame, None, None, |_| panic!("unexpected chooser"))
             .unwrap()
             .is_none()
     );

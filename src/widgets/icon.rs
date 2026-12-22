@@ -86,7 +86,6 @@ impl Widgets {
             return Err(WidgetError::InvalidImage);
         }
         match self.by_node.get_mut(&node) {
-            #[cfg(feature = "text-widgets")]
             Some(Widget::TextField(field)) => {
                 if field.icon() != icon {
                     field.set_icon(icon);
@@ -136,7 +135,6 @@ impl Widgets {
         if icon.is_some_and(|style| style.side == 0) {
             return Err(WidgetError::InvalidImage);
         }
-        #[cfg(feature = "text-widgets")]
         let node = self
             .selects
             .get(&node)

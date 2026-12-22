@@ -72,7 +72,6 @@ pub struct TableModel {
     selected: RowSelection,
     sort: Option<TableSort>,
     natural_columns: u32,
-    #[cfg(feature = "accessibility")]
     ax_ids: Option<Box<super::virtual_ids::VirtualIds>>,
 }
 
@@ -101,7 +100,6 @@ impl TableModel {
             selected: RowSelection::default(),
             sort: None,
             natural_columns: 0,
-            #[cfg(feature = "accessibility")]
             ax_ids: None,
         })
     }

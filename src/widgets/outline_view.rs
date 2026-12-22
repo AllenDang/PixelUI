@@ -21,12 +21,10 @@ mod updates;
 pub use updates::OutlineUpdateError;
 
 impl OutlineView {
-    #[cfg(feature = "accessibility")]
     pub(super) fn ax_scroll_state(&self, bounds: RectPx, scale: f64, node: &mut accesskit::Node) {
         self.scroll.ax_vertical(node, self.size(bounds, scale).1);
     }
 
-    #[cfg(feature = "accessibility")]
     pub(super) fn ax_scroll(
         &mut self,
         bounds: RectPx,

@@ -1,15 +1,4 @@
-#![cfg(all(
-    feature = "desktop-services",
-    feature = "accessibility",
-    any(
-        all(target_os = "macos", feature = "macos-native-shell-experiment"),
-        all(
-            target_os = "linux",
-            target_env = "gnu",
-            feature = "linux-native-shell-experiment"
-        )
-    )
-))]
+#![cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
 
 #[path = "../examples/panels/panel_support.rs"]
 pub mod panel_support;
@@ -46,9 +35,9 @@ fn deliver(
     frame: &mut NativeWidgetFrame,
 ) -> Result<(), SceneAppError> {
     #[cfg(target_os = "linux")]
-    host.dispatch_x11(frame, None, &mut NoClipboard, |_| unreachable!())?;
+    host.dispatch_with_clipboard(frame, None, &mut NoClipboard, |_| unreachable!())?;
     #[cfg(target_os = "macos")]
-    host.dispatch_appkit(frame, None, &mut NoClipboard)?;
+    host.dispatch_pending(frame, None, &mut NoClipboard)?;
     Ok(())
 }
 

@@ -22,7 +22,6 @@ pub(super) struct BasicIme {
     anchor: Option<RectPx>,
     drag: Option<(NodeId, u64)>,
     generation: Option<u64>,
-    #[cfg(feature = "desktop-services")]
     pub(super) clipboard: Option<(NodeId, crate::text::ClipboardAction)>,
 }
 
@@ -397,8 +396,6 @@ impl WidgetPanel {
         command: Shortcut,
         clipboard: bool,
     ) -> bool {
-        #[cfg(not(feature = "desktop-services"))]
-        let _ = clipboard;
         let Some(field) = self.widgets.text_field_mut(node) else {
             return false;
         };
@@ -413,7 +410,6 @@ impl WidgetPanel {
             (b'Z', false) => Edit::Undo,
             (b'Z', true) | (b'Y', _) => Edit::Redo,
             (b'C' | b'X', _) if field.is_password() => return true,
-            #[cfg(feature = "desktop-services")]
             (letter @ (b'C' | b'X' | b'V'), _) if clipboard => {
                 use crate::text::ClipboardAction;
                 let action = match letter {

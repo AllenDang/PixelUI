@@ -1,9 +1,3 @@
-#![cfg(all(
-    feature = "text-widgets",
-    feature = "desktop-services",
-    feature = "accessibility"
-))]
-
 #[path = "../examples/gallery.rs"]
 pub mod gallery;
 
@@ -17,13 +11,6 @@ fn gallery_builds_all_sections_in_one_compact_window() {
     assert!(size.width <= 880 && size.height <= 520, "{size:?}");
 }
 
-#[cfg(any(
-    all(target_os = "macos", feature = "macos-native-shell-experiment"),
-    all(
-        target_os = "linux",
-        target_env = "gnu",
-        feature = "linux-native-shell-experiment"
-    )
-))]
+#[cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
 #[path = "gallery_tabs/retained.rs"]
 mod retained;

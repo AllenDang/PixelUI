@@ -59,19 +59,15 @@ pub enum WidgetMessage {
         node: NodeId,
         change: PickerChange,
     },
-    #[cfg(feature = "text-widgets")]
     FontChanged {
         node: NodeId,
     },
-    #[cfg(feature = "text-widgets")]
     AssetChanged {
         node: NodeId,
     },
-    #[cfg(feature = "text-widgets")]
     TreePickerChanged {
         node: NodeId,
     },
-    #[cfg(feature = "text-widgets")]
     NumberChanged {
         node: NodeId,
         value: i64,
@@ -89,21 +85,17 @@ pub enum WidgetMessage {
     GradientChanged {
         node: NodeId,
     },
-    #[cfg(feature = "text-widgets")]
     SelectChanged {
         node: NodeId,
     },
-    #[cfg(feature = "text-widgets")]
     CommandInvoked {
         node: NodeId,
         id: ControlId,
     },
-    #[cfg(feature = "text-widgets")]
     ComboQuery {
         node: NodeId,
         revision: u64,
     },
-    #[cfg(feature = "text-widgets")]
     ComboChanged {
         node: NodeId,
     },
@@ -119,12 +111,10 @@ pub enum WidgetMessage {
         node: NodeId,
         outcome: DialogOutcome,
     },
-    #[cfg(feature = "text-widgets")]
     TextChanged {
         node: NodeId,
         revision: crate::text::Revision,
     },
-    #[cfg(feature = "text-widgets")]
     SearchSubmitted {
         node: NodeId,
     },

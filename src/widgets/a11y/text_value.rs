@@ -1,4 +1,4 @@
-//! Whole-value editing shared by the experimental native transports.
+//! Whole-value editing for ordinary AccessKit text fields.
 use super::*;
 use crate::text::Edit;
 

@@ -60,9 +60,7 @@ impl Builder<'_> {
         )?;
         rows.extend(tracks);
         rows.push(opacity);
-        #[cfg(feature = "text-widgets")]
         let exact = self.popup_color_entry(value)?;
-        #[cfg(feature = "text-widgets")]
         {
             rows.push(LayoutNode::Strip {
                 axis: StripAxis::Horizontal,
@@ -80,14 +78,12 @@ impl Builder<'_> {
                 gap: GAP,
             });
         }
-        #[cfg(feature = "text-widgets")]
         let hex = Some(self.bind_hex(&exact, _apply)?);
         self.measure(
             Model::Color(Color {
                 draft: ColorDraft::new(value),
                 swatches: None,
                 channels: vec![(alpha, ColorChannel::Alpha)],
-                #[cfg(feature = "text-widgets")]
                 hex,
                 hsv: Some(hsv),
                 gradient,

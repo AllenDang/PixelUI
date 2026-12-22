@@ -154,7 +154,7 @@ fn recycled_native_word_buffers_match_full_alpha_renders() {
         .unwrap();
     let mut journal = DamageJournal::default();
     let mut buffers = [[u32::MAX; PIXELS]; 3];
-    let mut bgra = [[0xdead_beef; PADDED * 8]; 3];
+    let mut direct_words = [[0xdead_beef; PADDED * 8]; 3];
     let mut last = [None; 3];
     for (frame, buffer) in [0, 1, 0, 2, 1, 1, 0, 1, 2, 2, 1, 0].into_iter().enumerate() {
         scene.set_visible(node, frame % 4 != 1).unwrap();
@@ -167,23 +167,18 @@ fn recycled_native_word_buffers_match_full_alpha_renders() {
         if let Some(area) = plan.repaint() {
             paint(&mut scene, &mut buffers[buffer], area);
             let mut canvas =
-                Canvas::new_native_region(&mut bgra[buffer], EXTENT, PADDED, area).unwrap();
+                Canvas::new_native_region(&mut direct_words[buffer], EXTENT, PADDED, area).unwrap();
             draw(&mut scene, &mut canvas, area);
-            canvas.finish_native_bgra(BACKGROUND);
+            canvas.finish_native_words(BACKGROUND);
         }
         let mut expected = [0; PIXELS];
         paint(&mut scene, &mut expected, full);
         assert_eq!(buffers[buffer], expected, "frame {frame}, age {age}");
-        for (row, expected) in bgra[buffer]
+        for (row, expected) in direct_words[buffer]
             .chunks_exact(PADDED)
             .zip(expected.chunks_exact(12))
         {
-            assert!(
-                row[..12]
-                    .iter()
-                    .zip(expected)
-                    .all(|(&word, &xrgb)| word == xrgb | 0xff00_0000)
-            );
+            assert_eq!(&row[..12], expected, "direct frame {frame}, age {age}");
             assert_eq!(&row[12..], &[0xdead_beef; PADDED - 12]);
         }
         plan.confirm();

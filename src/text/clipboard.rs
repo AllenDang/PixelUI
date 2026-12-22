@@ -33,35 +33,22 @@ impl ClipboardWrite {
         }
     }
 
-    #[cfg(all(
-        target_os = "linux",
-        feature = "desktop-services",
-        feature = "text-widgets"
-    ))]
+    #[cfg(target_os = "linux")]
     pub(crate) fn is_synchronous(&self) -> bool {
         self.0.is_none()
     }
 
-    #[cfg(all(
-        feature = "desktop-services",
-        any(target_os = "linux", all(test, feature = "text-widgets"))
-    ))]
+    #[cfg(any(target_os = "linux", test))]
     pub(crate) fn pending() -> (Self, PendingClipboardWrite) {
         let state = Arc::new(AtomicU8::new(0));
         (Self(Some(state.clone())), PendingClipboardWrite(state))
     }
 }
 
-#[cfg(all(
-    feature = "desktop-services",
-    any(target_os = "linux", all(test, feature = "text-widgets"))
-))]
+#[cfg(any(target_os = "linux", test))]
 pub(crate) struct PendingClipboardWrite(Arc<AtomicU8>);
 
-#[cfg(all(
-    feature = "desktop-services",
-    any(target_os = "linux", all(test, feature = "text-widgets"))
-))]
+#[cfg(any(target_os = "linux", test))]
 impl PendingClipboardWrite {
     pub(crate) fn resolve(&self, accepted: bool) {
         let _ = self.0.compare_exchange(
@@ -72,7 +59,7 @@ impl PendingClipboardWrite {
         );
     }
 
-    #[cfg(all(target_os = "linux", feature = "text-widgets"))]
+    #[cfg(target_os = "linux")]
     pub(crate) fn matches(&self, write: &ClipboardWrite) -> bool {
         write
             .0
@@ -81,10 +68,7 @@ impl PendingClipboardWrite {
     }
 }
 
-#[cfg(all(
-    feature = "desktop-services",
-    any(target_os = "linux", all(test, feature = "text-widgets"))
-))]
+#[cfg(any(target_os = "linux", test))]
 impl Drop for PendingClipboardWrite {
     fn drop(&mut self) {
         self.resolve(false);
@@ -112,7 +96,6 @@ impl<E: fmt::Debug> fmt::Display for ClipboardError<E> {
 impl<E: std::error::Error + 'static> std::error::Error for ClipboardError<E> {}
 
 impl TextEditor {
-    #[cfg(all(feature = "desktop-services", feature = "text-widgets"))]
     pub(crate) fn cut_text(&self) -> Result<Option<&str>, TextError> {
         self.require_idle()?;
         let range = self.selection.range();

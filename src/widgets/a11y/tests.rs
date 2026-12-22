@@ -44,7 +44,6 @@ fn call(action: Action, node: AxId, data: Option<ActionData>) -> ActionRequest {
     }
 }
 
-#[cfg(feature = "text-widgets")]
 #[test]
 fn suggestion_ax_click_cannot_steal_focus_or_cancel_a_live_query_mark() {
     let mut scene = Scene::new(VIEW).unwrap();
@@ -138,7 +137,6 @@ fn suggestion_ax_click_cannot_steal_focus_or_cancel_a_live_query_mark() {
     );
 }
 
-#[cfg(feature = "text-widgets")]
 #[test]
 fn live_field_labels_update_independently_and_reject_foreign_rebinding() {
     let mut scene = Scene::new(VIEW).unwrap();
@@ -285,111 +283,6 @@ fn virtual_children_do_not_shift_the_parent_of_later_scene_siblings() {
     );
     assert!(find(&scoped, ax(root)).is_none());
     assert!(find(&scoped, ax(outside)).is_none());
-}
-
-#[cfg(all(target_os = "linux", feature = "linux-native-shell-experiment"))]
-#[test]
-fn linux_text_runs_and_replace_share_the_committed_editor() {
-    use crate::text::{Edit, Selection, TextMode, TextOptions};
-    let mut scene = Scene::new(VIEW).unwrap();
-    let mut widgets = Widgets::new(Theme::default()).unwrap();
-    let field = add(&mut scene, None, rect(0, 35), true, true);
-    let password = add(&mut scene, None, rect(38, 72), true, true);
-    let original = "A👩‍💻\n前e\u{301}\n";
-    widgets
-        .bind(
-            &scene,
-            field,
-            Widget::TextField(Box::new(
-                TextField::new(
-                    TextOptions {
-                        mode: TextMode::MultiLine,
-                        max_document_bytes: 32,
-                        ..TextOptions::default()
-                    },
-                    original.into(),
-                )
-                .unwrap(),
-            )),
-        )
-        .unwrap();
-    widgets
-        .bind(
-            &scene,
-            password,
-            Widget::TextField(Box::new(TextField::password(32, "private".into()).unwrap())),
-        )
-        .unwrap();
-    widgets
-        .edit_text(
-            &mut scene,
-            field,
-            Edit::Select(Selection {
-                anchor: original.len() - 1,
-                caret: 1,
-            }),
-        )
-        .unwrap();
-    let id = AxId(field.a11y_number());
-    let private = AxId(password.a11y_number());
-    let tree = widgets.ax_project(&mut scene, "forms", VIEW, 1.);
-    let parent = find(&tree, id).unwrap();
-    assert!(parent.supports_action(Action::SetValue));
-    let runs = parent.children();
-    let selection = parent.text_selection().unwrap();
-    assert_eq!(
-        (selection.anchor.node, selection.anchor.character_index),
-        (runs[1], 2)
-    );
-    assert_eq!(
-        (selection.focus.node, selection.focus.character_index),
-        (runs[0], 1)
-    );
-    assert_eq!(
-        find(&tree, runs[0]).unwrap().character_lengths(),
-        [1, 11, 1]
-    );
-    assert_eq!(find(&tree, runs[1]).unwrap().character_lengths(), [3, 3, 1]);
-    assert_eq!(find(&tree, runs[2]).unwrap().value(), Some(""));
-    let secret = find(&tree, private).unwrap();
-    assert!(secret.children().is_empty() && secret.value().is_none());
-    assert!(!secret.supports_action(Action::SetValue));
-
-    let set = |id, value: &str| call(Action::SetValue, id, Some(ActionData::Value(value.into())));
-    assert!(
-        widgets
-            .ax_action(&mut scene, set(private, "leak"), 1.)
-            .is_none()
-    );
-    assert!(
-        widgets
-            .ax_action(&mut scene, set(id, &"a".repeat(33)), 1.)
-            .is_none()
-    );
-    assert_eq!(widgets.text_editor(field).unwrap().text(), original);
-    widgets
-        .text_field_mut(field)
-        .unwrap()
-        .preedit("draft", None);
-    let composing = widgets.ax_project(&mut scene, "forms", VIEW, 1.);
-    let active = find(&composing, id).unwrap();
-    assert!(active.is_read_only());
-    assert_eq!(active.value(), Some(original));
-    assert!(widgets.ax_action(&mut scene, set(id, "no"), 1.).is_none());
-    widgets.text_field_mut(field).unwrap().cancel();
-    assert!(
-        matches!(widgets.ax_action(&mut scene, set(id, "새 값😀"), 1.), Some(WidgetMessage::TextChanged { node, .. }) if node == field)
-    );
-    assert_eq!(widgets.text_editor(field).unwrap().text(), "새 값😀");
-    assert!(widgets.edit_text(&mut scene, field, Edit::Undo).unwrap());
-    assert_eq!(widgets.text_editor(field).unwrap().text(), original);
-    scene.set_visible(field, false).unwrap();
-    assert!(
-        widgets
-            .ax_action(&mut scene, set(id, "hidden"), 1.)
-            .is_none()
-    );
-    assert_eq!(widgets.text_editor(password).unwrap().text(), "private");
 }
 
 fn find(update: &TreeUpdate, id: AxId) -> Option<&Node> {
@@ -831,7 +724,6 @@ fn tab_selection_and_disclosure_use_native_roles_and_typed_actions() {
     assert_eq!(expanded.is_expanded(), Some(true));
 }
 
-#[cfg(feature = "text-widgets")]
 #[test]
 fn password_accessibility_exposes_a_role_and_name_but_not_the_value() {
     let mut scene = Scene::new(VIEW).unwrap();

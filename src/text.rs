@@ -8,14 +8,10 @@ use std::{
 
 use unicode_segmentation::UnicodeSegmentation;
 
-#[cfg(feature = "appkit-client")]
 pub mod appkit;
 mod clipboard;
 mod ranges;
-#[cfg(all(
-    feature = "desktop-services",
-    any(target_os = "linux", all(test, feature = "text-widgets"))
-))]
+#[cfg(any(target_os = "linux", test))]
 pub(crate) use clipboard::PendingClipboardWrite;
 pub use clipboard::{ClipboardAction, ClipboardError, ClipboardWrite, TextClipboard};
 pub use ranges::{ByteRange, Selection, Utf16Range, bytes_to_utf16, utf16_to_bytes};
@@ -147,7 +143,6 @@ pub struct TextEditor {
     text: String,
     selection: Selection,
     revision: Revision,
-    #[cfg(feature = "text-widgets")]
     last_document_edit: u64,
     composition: Option<Composition>,
     undo: VecDeque<Change>,
@@ -156,7 +151,6 @@ pub struct TextEditor {
 }
 
 impl TextEditor {
-    #[cfg(feature = "text-widgets")]
     pub(crate) fn forget_history(&mut self) {
         self.undo.clear();
         self.redo.clear();
@@ -177,7 +171,6 @@ impl TextEditor {
                 document,
                 generation: 0,
             },
-            #[cfg(feature = "text-widgets")]
             last_document_edit: 0,
             composition: None,
             undo: VecDeque::new(),
@@ -208,7 +201,6 @@ impl TextEditor {
 
     // Document generation for observers; changing selection still advances the
     // native context revision but is not a text change.
-    #[cfg(feature = "text-widgets")]
     pub(crate) fn last_document_edit(&self) -> u64 {
         self.last_document_edit
     }
@@ -430,7 +422,6 @@ impl TextEditor {
 
     fn record_document_revision(&mut self, revision: Revision) {
         self.revision = revision;
-        #[cfg(feature = "text-widgets")]
         {
             self.last_document_edit = revision.generation;
         }

@@ -382,7 +382,6 @@ impl Widgets {
             self.by_node.remove(&node);
             self.label_formats.remove(&node);
             self.text_roles.remove(&node);
-            #[cfg(feature = "accessibility")]
             self.accessible_names.remove(&node);
         }
         self.reconcile_input_owners(scene);
@@ -655,7 +654,6 @@ impl Widgets {
             .map(Option::flatten)
     }
 
-    #[cfg(feature = "accessibility")]
     pub(in crate::widgets) fn toast_ax_decorative(&self, node: NodeId) -> bool {
         self.toasts.entries.iter().any(|entry| {
             let nodes = &entry.nodes;
@@ -665,7 +663,6 @@ impl Widgets {
         })
     }
 
-    #[cfg(feature = "accessibility")]
     pub(in crate::widgets) fn toast_ax_status(&self, node: NodeId) -> Option<accesskit::Node> {
         let nodes = &self
             .toasts

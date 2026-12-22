@@ -8,17 +8,10 @@ use accesskit::{
     TreeId, TreeInfo, TreeUpdate,
 };
 
+mod text_value;
+
 const ROOT: AxId = AxId(0);
 const ROW_TAG: u64 = 1 << 63;
-
-#[cfg(all(target_os = "linux", feature = "linux-native-shell-experiment"))]
-mod text_runs;
-
-#[cfg(any(
-    all(target_os = "linux", feature = "linux-native-shell-experiment"),
-    all(target_os = "macos", feature = "macos-native-shell-experiment")
-))]
-mod text_value;
 
 #[derive(Default)]
 pub(super) struct AccessibleIdentities {
@@ -213,7 +206,6 @@ impl Widgets {
                         OverlayKind::Popup => (Role::Group, "Popup"),
                         OverlayKind::Menu => (Role::Menu, "Menu"),
                     };
-                    #[cfg(feature = "text-widgets")]
                     let (role, default) = if let Some(&(trigger, select::Part::Popup)) =
                         self.select_parts.get(&id)
                         && let Some(select) = self.selects.get(&trigger)
@@ -233,7 +225,6 @@ impl Widgets {
                     }
                     node
                 }
-                #[cfg(feature = "text-widgets")]
                 Some(Widget::TextField(field)) => {
                     let name = name.or_else(|| {
                         let label = field.label?;
@@ -274,6 +265,7 @@ impl Widgets {
                                 node.add_action(Action::Decrement);
                             }
                         }
+                        text_value::configure(&mut node, field);
                         if let Some(combo) = self.combos.get(&id) {
                             node.set_expanded(self.active_combo == Some(id));
                             node.set_has_popup(accesskit::HasPopup::Listbox);
@@ -297,11 +289,6 @@ impl Widgets {
                                 ));
                             }
                         }
-                        #[cfg(all(
-                            target_os = "macos",
-                            feature = "macos-native-shell-experiment"
-                        ))]
-                        text_value::configure(&mut node, field);
                         if let Some(list) = field.suggestions
                             && scene.accessible_node(list).is_some()
                         {
@@ -338,7 +325,6 @@ impl Widgets {
                         result.set_has_popup(accesskit::HasPopup::Dialog);
                         result.set_expanded(overlay == Some(entry.popup));
                     }
-                    #[cfg(feature = "text-widgets")]
                     if let Some(select) = self.selects.get(&widget_node) {
                         if select.palette.is_none() {
                             result.set_role(Role::ComboBox);
@@ -405,8 +391,6 @@ impl Widgets {
             let index = nodes.len();
             nodes.push((ax_id, widget));
             match retained {
-                #[cfg(all(target_os = "linux", feature = "linux-native-shell-experiment"))]
-                Some(Widget::TextField(field)) => text_runs::project(&mut nodes, index, field),
                 Some(Widget::Table(table)) => table.ax_children(
                     &mut nodes,
                     index,
@@ -497,7 +481,6 @@ impl Widgets {
                 scene.accessible_node(list_node)?,
                 scene.widget_clip(list_node)?,
             );
-            #[cfg(feature = "text-widgets")]
             if self.tree_result_composing(list_node) {
                 return None;
             }
@@ -530,12 +513,8 @@ impl Widgets {
                     scene.invalidate_content(list_node);
                 }
                 let _ = scene.set_focus(Some(list_node));
-                #[cfg(feature = "text-widgets")]
                 return self.tree_result_message(scene, event).ok().flatten();
-                #[cfg(not(feature = "text-widgets"))]
-                return event;
             }
-            #[cfg(feature = "text-widgets")]
             if self.asset_grid_composing(list_node) {
                 return None;
             }
@@ -552,15 +531,11 @@ impl Widgets {
                 if changed {
                     scene.invalidate_content(list_node);
                 }
-                #[cfg(feature = "text-widgets")]
                 {
                     let event = event.or_else(|| grid.asset_activation(list_node));
                     return self.asset_grid_message(scene, event, true).ok().flatten();
                 }
-                #[cfg(not(feature = "text-widgets"))]
-                return event;
             }
-            #[cfg(feature = "text-widgets")]
             if self.suggestion_composition_active(list_node) {
                 // Do not retire the query's live mark by moving focus first.
                 return None;
@@ -593,13 +568,9 @@ impl Widgets {
             if list.is_multiple() {
                 scene.invalidate_content(list_node);
                 let message = list.toggle_row(list_node, row);
-                #[cfg(feature = "text-widgets")]
                 return self.select_list_message(scene, message).ok().flatten();
-                #[cfg(not(feature = "text-widgets"))]
-                return message;
             }
             let activate = list.activate_on_ax_click;
-            #[cfg(feature = "text-widgets")]
             let activate = activate || list.search.is_some();
             if list.selected.replace(row) != Some(row) {
                 scene.invalidate_content(list_node);
@@ -615,13 +586,10 @@ impl Widgets {
                 row,
             });
             let message = self.picker_list_message(scene, message);
-            #[cfg(feature = "text-widgets")]
             {
                 let message = self.combo_list_message(scene, message).ok()?;
                 return self.select_list_message(scene, message).ok().flatten();
             }
-            #[cfg(not(feature = "text-widgets"))]
-            return message;
         }
         let node = self.resolve_accessible_id(request.target_node)?;
         let spec = scene.accessible_node(node)?;
@@ -629,7 +597,6 @@ impl Widgets {
         if !self.accepts_input_owner(scene, node) {
             return None;
         }
-        #[cfg(feature = "text-widgets")]
         if self.number_ax_spec(node).is_some()
             && matches!(request.action, Action::Increment | Action::Decrement)
         {
@@ -664,10 +631,6 @@ impl Widgets {
             return self.toast_button_message(scene, message).ok().flatten();
         }
         let widget = self.by_node.get_mut(&node);
-        #[cfg(any(
-            all(target_os = "linux", feature = "linux-native-shell-experiment"),
-            all(target_os = "macos", feature = "macos-native-shell-experiment")
-        ))]
         if let Some(Widget::TextField(field)) = widget {
             return match text_value::replace(field, scene, node, request)? {
                 WidgetMessage::TextChanged { node, revision } => {

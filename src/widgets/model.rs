@@ -80,7 +80,6 @@ pub enum Widget {
         label: String,
         color: Rgba,
     },
-    #[cfg(feature = "text-widgets")]
     TextField(Box<TextField>),
     Control {
         id: ControlId,
@@ -127,7 +126,6 @@ pub enum WidgetError {
     InvalidZoom,
     InvalidProgress,
     InvalidPicker,
-    #[cfg(feature = "text-widgets")]
     InvalidSelect,
     NotProgress {
         node: NodeId,
@@ -160,16 +158,13 @@ pub enum WidgetError {
     Scene(crate::scene::SceneError),
     Raster(RasterError),
     Control(ControlError),
-    #[cfg(feature = "text-widgets")]
     NotTextField {
         node: NodeId,
     },
-    #[cfg(feature = "text-widgets")]
     InvalidSearchSuggestions {
         field: NodeId,
         list: NodeId,
     },
-    #[cfg(feature = "text-widgets")]
     Text(crate::text::TextError),
 }
 

@@ -325,7 +325,6 @@ impl Builder<'_> {
             18,
         )?;
         self.widgets.label_field(self.scene, query, Some(caption))?;
-        #[cfg(feature = "accessibility")]
         if symbols.is_some() {
             self.widgets
                 .set_accessible_name(self.scene, grid, "Symbols".into())?;

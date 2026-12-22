@@ -91,7 +91,7 @@ impl Gallery {
             while self.frame.has_pending_desktop_event() {
                 assert!(
                     self.host
-                        .dispatch_wayland(
+                        .dispatch_with_chooser(
                             &mut self.frame,
                             None,
                             clipboard.as_mut().map(|backend| &mut **backend
@@ -107,9 +107,9 @@ impl Gallery {
         {
             let outcome = self
                 .host
-                .dispatch_appkit(&mut self.frame, None, clipboard.unwrap_or(&mut NoClipboard))
+                .dispatch_pending(&mut self.frame, None, clipboard.unwrap_or(&mut NoClipboard))
                 .unwrap();
-            assert!(outcome.window.is_none() && outcome.sheet.is_none());
+            assert!(outcome.window.is_none() && outcome.dialog.is_none());
         }
     }
 

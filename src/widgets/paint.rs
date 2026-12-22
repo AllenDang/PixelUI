@@ -5,17 +5,14 @@ use crate::{raster::Canvas, scene::FillRect};
 
 pub(crate) struct TextPainter {
     pub(super) backend: FontEngine,
-    #[cfg(feature = "text-widgets")]
     editor: text_field::EditorPainter,
 }
 
 impl TextPainter {
     pub(crate) fn new() -> Self {
         let backend = FontEngine::new();
-        #[cfg(feature = "text-widgets")]
         let mut backend = backend;
         Self {
-            #[cfg(feature = "text-widgets")]
             editor: text_field::EditorPainter::new(&mut backend),
             backend,
         }
@@ -109,7 +106,6 @@ fn shaped_label_wraps_and_leaves_no_layout_state_in_a_following_label() {
     assert!(painter.backend.label_metrics().1 > 66.);
 }
 
-#[cfg(feature = "text-widgets")]
 impl TextPainter {
     pub(crate) fn editor_anchor(
         &mut self,
@@ -125,20 +121,6 @@ impl TextPainter {
         let anchor = layout.anchor(clip);
         field.remember_scroll(layout.offset());
         anchor
-    }
-
-    #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
-    pub(crate) fn editor_first_fragment(
-        &mut self,
-        field: &TextField,
-        (bounds, clip): (RectPx, RectPx),
-        theme: Theme,
-        scale: f64,
-        range: crate::text::Utf16Range,
-    ) -> Option<(RectPx, crate::text::Utf16Range)> {
-        self.editor
-            .layout(&mut self.backend, field, bounds, theme, scale)?
-            .first_fragment(range, clip)
     }
 
     pub(crate) fn editor_hit(
@@ -183,7 +165,6 @@ impl TextPainter {
     }
 }
 
-#[cfg(feature = "text-widgets")]
 pub(crate) struct EditorWheel {
     pub offset: (i32, i32),
     pub remaining: (i32, i32),
@@ -259,7 +240,6 @@ impl Widgets {
                     }
                 }
                 area = paint_icon(canvas, area, clip, (theme.text, true), label.is_empty());
-                #[cfg(feature = "text-widgets")]
                 if let Some((size, attrs)) = self.picker_font_sample(item.node) {
                     if let Some(clip) = clip.intersect(area) {
                         text.backend.draw_shaped_label(
@@ -273,7 +253,6 @@ impl Widgets {
                     }
                     return Ok(());
                 }
-                #[cfg(feature = "text-widgets")]
                 if let Some(image) = self.asset_preview(item.node) {
                     let split = area
                         .bottom
@@ -329,7 +308,6 @@ impl Widgets {
                 };
                 fill(canvas, rule, clip, theme.track);
             }
-            #[cfg(feature = "text-widgets")]
             Widget::TextField(field) => {
                 plate(canvas, bounds, clip, theme.pressed, grid, true);
                 if let Some(icon) = field.icon()

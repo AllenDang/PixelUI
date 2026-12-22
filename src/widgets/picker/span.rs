@@ -135,7 +135,6 @@ fn choose_endpoint(anchor: &mut Option<CivilDate>, day: CivilDate) -> Option<Dat
     }
 }
 
-#[cfg(feature = "text-widgets")]
 pub(super) fn parse_date(value: &str) -> Option<CivilDate> {
     let value = value.trim();
     let (year, rest) = value.split_once('-')?;
@@ -161,7 +160,6 @@ pub(super) struct DateRange {
     anchor: Option<CivilDate>,
     status: NodeId,
     apply: ControlId,
-    #[cfg(feature = "text-widgets")]
     pub(super) inputs: [NodeId; 2],
 }
 
@@ -186,7 +184,6 @@ impl DateRange {
         self.anchor = None;
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(super) fn composing(&self, widgets: &Widgets) -> bool {
         self.inputs
             .iter()
@@ -194,7 +191,6 @@ impl DateRange {
     }
 
     fn typed(&self, _widgets: &Widgets) -> Option<DateSpan> {
-        #[cfg(feature = "text-widgets")]
         {
             let [start, end] = self.inputs;
             let span = DateSpan {
@@ -203,8 +199,6 @@ impl DateRange {
             };
             span.valid(self.min, self.max).then_some(span)
         }
-        #[cfg(not(feature = "text-widgets"))]
-        Some(self.draft)
     }
 
     pub(super) fn sync(
@@ -227,7 +221,6 @@ impl DateRange {
         for cell in &self.calendar.days {
             scene.invalidate_content(cell.node);
         }
-        #[cfg(feature = "text-widgets")]
         if _replace {
             use crate::text::Edit;
             for (node, date) in self
@@ -346,9 +339,7 @@ impl Builder<'_> {
                 }
             })
             .ok_or(WidgetError::InvalidPicker)?;
-        #[cfg(feature = "text-widgets")]
         let (inputs, date_rows) = self.range_fields(saved)?;
-        #[cfg(feature = "text-widgets")]
         rows.extend(date_rows.iter().map(|fields| LayoutNode::Strip {
             axis: StripAxis::Horizontal,
             children: fields,
@@ -366,7 +357,6 @@ impl Builder<'_> {
                 anchor: None,
                 status,
                 apply,
-                #[cfg(feature = "text-widgets")]
                 inputs,
             })),
             &LayoutNode::Column {
@@ -376,7 +366,6 @@ impl Builder<'_> {
         )
     }
 
-    #[cfg(feature = "text-widgets")]
     fn range_fields(
         &mut self,
         value: DateSpan,
@@ -470,7 +459,6 @@ impl Widgets {
                 && matches!(part, Part::Apply | Part::Cancel);
             match &mut picker.model {
                 Model::Range(range) => {
-                    #[cfg(feature = "text-widgets")]
                     if range.composing(self) {
                         return Ok((false, None));
                     }
@@ -574,7 +562,6 @@ impl Widgets {
         }
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(in crate::widgets) fn refresh_range_field(
         &mut self,
         scene: &mut Scene,
@@ -664,7 +651,6 @@ mod tests {
         assert!(!CivilPeriod::Year(0).valid());
     }
 
-    #[cfg(feature = "text-widgets")]
     #[test]
     fn exact_dates_require_a_real_gregorian_day_and_ascii_padded_segments() {
         assert_eq!(parse_date("2024-02-29").unwrap().day(), 29);

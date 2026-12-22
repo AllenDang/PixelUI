@@ -1,14 +1,7 @@
-//! Feature-gated handoff of the production widget panel to the native shell experiment.
-//! No OS handles, alternate painter, widget models, or public backend selection.
+//! Offscreen widget frames exercise the same layout, input and painting as the desktop runner.
+//! This test support does not own a native window or event loop.
 
-#[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
-mod appkit_client;
-
-#[cfg(feature = "desktop-services")]
 mod desktop_host;
-#[cfg(all(feature = "desktop-services", target_os = "linux"))]
-pub use desktop_host::NativeX11SystemClipboard;
-#[cfg(feature = "desktop-services")]
 pub use desktop_host::{NativeDesktopHost, NativeInitialFrames};
 
 use super::*;
@@ -35,9 +28,7 @@ pub struct NativeWidgetFrame {
     layout_failed: bool,
     host_focused: bool,
     last_tick_visible: bool,
-    #[cfg(feature = "desktop-services")]
     handler: Option<Box<DesktopCallback>>,
-    #[cfg(feature = "desktop-services")]
     initial_callback: bool,
 }
 
@@ -69,23 +60,13 @@ impl NativeWidgetFrame {
             layout_failed: false,
             host_focused: false,
             last_tick_visible: false,
-            #[cfg(feature = "desktop-services")]
             handler: None,
-            #[cfg(feature = "desktop-services")]
             initial_callback: false,
         }
     }
 
     pub fn options(&self) -> &WindowOptions {
         &self.model.options
-    }
-
-    #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
-    pub fn needs_redraw(&self) -> bool {
-        !self.layout_failed
-            && (self.pending_damage.is_some()
-                || self.model.scene.frame_pending()
-                || self.widgets.widgets.layout_bindings_changed())
     }
 
     /// After a failed arrangement, input and presentation are suspended until
@@ -171,7 +152,6 @@ impl NativeWidgetFrame {
         if let Some(old) = previous.filter(|&node| self.text_node() != Some(node)) {
             self.widgets.cancel_text(&mut self.model.scene, old);
         }
-        #[cfg(feature = "desktop-services")]
         if let Some((node, _)) = self.widgets.ime.clipboard
             && self.focused_text() != Some(node)
         {
@@ -180,14 +160,13 @@ impl NativeWidgetFrame {
     }
 
     /// Used by a native driver to drain one event before applying the next input.
-    #[cfg(all(target_os = "linux", feature = "desktop-services"))]
+    #[cfg(target_os = "linux")]
     pub fn has_pending_desktop_event(&self) -> bool {
         self.widgets.has_desktop_event()
     }
 
     /// Full platform-neutral snapshot for this native top-level; transports
     /// own platform object IDs, screen coordinates and diff/event delivery.
-    #[cfg(feature = "accessibility")]
     pub fn accessibility_tree(&mut self) -> Option<accesskit::TreeUpdate> {
         let viewport = self.extent?.bounds().ok()?;
         let mut tree = self.widgets.widgets.ax_project(
@@ -202,19 +181,8 @@ impl NativeWidgetFrame {
         Some(tree)
     }
 
-    #[cfg(all(target_os = "linux", feature = "accessibility"))]
-    pub fn accessibility_changed(&self) -> bool {
-        !self.layout_failed && (self.pending_damage.is_some() || self.model.scene.frame_pending())
-    }
-
-    #[cfg(all(target_os = "linux", feature = "accessibility"))]
-    pub fn accessibility_focused(&self) -> bool {
-        self.input.focused()
-    }
-
     /// Route an OS accessibility request through the same retained action
     /// dispatcher as the ordinary runner. Drain the callback after each action.
-    #[cfg(feature = "accessibility")]
     pub fn accessibility_action(&mut self, request: accesskit::ActionRequest) {
         if self.layout_failed {
             return;
@@ -277,12 +245,8 @@ impl NativeWidgetFrame {
     #[cfg(target_os = "linux")]
     pub fn local_text_command(&mut self, command: crate::input::Shortcut) -> bool {
         self.focused_text().is_some_and(|node| {
-            self.widgets.editor_command(
-                &mut self.model.scene,
-                node,
-                command,
-                cfg!(feature = "desktop-services"),
-            )
+            self.widgets
+                .editor_command(&mut self.model.scene, node, command, true)
         })
     }
 
@@ -329,7 +293,6 @@ impl NativeWidgetFrame {
         true
     }
 
-    #[cfg(target_os = "linux")]
     pub fn cancel_preedit(&mut self) -> bool {
         self.text_node()
             .is_some_and(|node| self.widgets.cancel_text(&mut self.model.scene, node))
@@ -384,6 +347,23 @@ impl NativeWidgetFrame {
         self.widgets.widgets.text_editor(self.text_node()?)
     }
 
+    /// Simulate an active composition before it exposes any marked text.
+    pub fn begin_preedit(&mut self) -> bool {
+        let Some(node) = self.text_node() else {
+            return false;
+        };
+        let started = self
+            .widgets
+            .widgets
+            .text_field_mut(node)
+            .and_then(|field| field.session())
+            .is_some();
+        if started {
+            self.model.scene.invalidate_content(node);
+        }
+        started
+    }
+
     pub fn preedit(&mut self, value: &str, cursor: Option<(usize, usize)>) {
         if let Some(node) = self.text_node() {
             self.widgets
@@ -406,30 +386,6 @@ impl NativeWidgetFrame {
             .widgets
             .text_editor(node)
             .is_some_and(|editor| editor.revision() != before)
-    }
-
-    #[cfg(target_os = "linux")]
-    pub fn ime_surrounding(&self, max_bytes: usize) -> Option<crate::text::SurroundingText<'_>> {
-        self.editor()?.surrounding_snapshot(max_bytes).ok()
-    }
-
-    /// One native delete/commit transaction against the advertised revision.
-    #[cfg(target_os = "linux")]
-    pub fn commit_surrounding(
-        &mut self,
-        node: NodeId,
-        value: &str,
-        range: crate::text::VersionedRange,
-    ) -> Result<bool, crate::text::TextError> {
-        if self.text_node() != Some(node) {
-            return Err(crate::text::TextError::StaleSession);
-        }
-        let state = &mut self.widgets;
-        let field = state.widgets.text_field_mut(node).expect("focused field");
-        let before = field.editor().last_document_edit();
-        let result = field.commit_versioned(value, range);
-        state.edited(&mut self.model.scene, node, before);
-        result
     }
 
     pub fn edit(&mut self, edit: Edit<'_>) -> Result<bool, WidgetError> {

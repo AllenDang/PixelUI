@@ -178,14 +178,9 @@ fn managed_tabs_switch_visibility_and_selection_once_and_reject_missing_pages() 
         matches!(send(&mut widgets, &mut scene, &mut input, primary(Phase::Released)), Some(WidgetMessage::Control(event)) if event.control == ControlId(2))
     );
     assert!(scene.widget_clip(b).is_some());
-    #[cfg(feature = "accessibility")]
     assert!(
         matches!(ax_click(&mut widgets, &mut scene, a_tab), Some(WidgetMessage::Control(event)) if event.control == ControlId(1))
     );
-    #[cfg(not(feature = "accessibility"))]
-    widgets
-        .perform(&mut scene, ControlId(1), ControlAction::Activate)
-        .unwrap();
     scene.remove(b).unwrap();
     assert!(
         matches!(widgets.verify_visibility_endpoints(&scene), Err(WidgetError::UnknownNode { node }) if node == b)
@@ -206,7 +201,6 @@ fn managed_tabs_switch_visibility_and_selection_once_and_reject_missing_pages() 
             None
         );
     }
-    #[cfg(feature = "accessibility")]
     assert_eq!(ax_click(&mut widgets, &mut scene, b_tab), None);
     assert!(
         widgets
@@ -269,14 +263,9 @@ fn managed_disclosure_changes_content_with_the_same_action() {
         matches!(send(&mut widgets, &mut scene, &mut input, primary(Phase::Released)), Some(WidgetMessage::Control(event)) if event.control == id && event.change == ControlChange::Expanded(true))
     );
     assert!(scene.widget_clip(body).is_some());
-    #[cfg(feature = "accessibility")]
     assert!(
         matches!(ax_click(&mut widgets, &mut scene, trigger), Some(WidgetMessage::Control(event)) if event.control == id && event.change == ControlChange::Expanded(false))
     );
-    #[cfg(not(feature = "accessibility"))]
-    widgets
-        .perform(&mut scene, id, ControlAction::Activate)
-        .unwrap();
     assert!(scene.widget_clip(body).is_none());
     assert_eq!(
         widgets
@@ -320,7 +309,6 @@ fn managed_disclosure_changes_content_with_the_same_action() {
         ),
         None
     );
-    #[cfg(feature = "accessibility")]
     assert_eq!(ax_click(&mut widgets, &mut scene, trigger), None);
     assert!(
         widgets
@@ -359,7 +347,6 @@ fn send(
         .unwrap()
 }
 
-#[cfg(feature = "accessibility")]
 fn ax_click(widgets: &mut Widgets, scene: &mut Scene, node: NodeId) -> Option<WidgetMessage> {
     use accesskit::{Action, ActionRequest, NodeId as AxId, TreeId};
     widgets.ax_action(

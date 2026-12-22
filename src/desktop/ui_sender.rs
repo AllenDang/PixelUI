@@ -54,7 +54,6 @@ impl<T: Send + 'static> UiSender<T> {
                 .send_event(NativeEvent::UiMessage(event))
                 .map_err(|error| match error.0 {
                     NativeEvent::UiMessage(event) => event,
-                    #[cfg(any(feature = "accessibility", feature = "desktop-services"))]
                     _ => unreachable!("sent a UI event"),
                 })
         })

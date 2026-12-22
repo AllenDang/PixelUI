@@ -311,7 +311,6 @@ fn pagination_recycled_slots_cancel_pointer_and_key_presses_and_keep_geometry() 
     }
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn pagination_recycled_slots_reject_queued_accessibility_clicks() {
     use accesskit::{Action, ActionRequest, TreeId};
@@ -617,7 +616,6 @@ fn steps_are_passive_and_change_status_without_replacing_nodes() {
                 ..
             })
         ));
-        #[cfg(feature = "accessibility")]
         {
             let viewport = t.scene.widget_viewport();
             let tree = t.widgets.ax_project(&mut t.scene, "Test", viewport, 1.);

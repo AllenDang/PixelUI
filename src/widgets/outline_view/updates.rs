@@ -29,7 +29,6 @@ impl Widgets {
         }
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(in crate::widgets) fn replace_picker_outline(
         &mut self,
         scene: &mut Scene,

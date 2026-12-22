@@ -280,7 +280,6 @@ fn invalid_accordion_does_not_bind_or_change_earlier_sections() {
     assert_eq!(widgets.state(ControlId(1)), None);
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn accessibility_click_switches_single_accordion_and_projects_both_states() {
     use accesskit::{Action, ActionRequest, NodeId as AxId, Role, TreeId};

@@ -365,7 +365,6 @@ fn rich_text_aligns_and_clips_partial_repaint_without_repositioning() {
     }
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn rich_text_exposes_full_plain_text_and_invalidates_retained_edits() {
     use accesskit::{Action, NodeId as AxId, Role};

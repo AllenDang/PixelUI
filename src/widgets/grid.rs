@@ -13,18 +13,15 @@ use crate::{
     scene::{NodeId, PointPx, RectPx, Rgba},
 };
 
-#[cfg(feature = "text-widgets")]
 use {
     super::Image,
     std::{collections::BTreeMap, sync::Arc},
 };
 
-#[cfg(feature = "text-widgets")]
 struct AssetMarks {
     thumbnails: BTreeMap<RowKey, Arc<Image>>,
     glyphs: BTreeMap<RowKey, Arc<str>>,
     marks: Vec<RowKey>,
-    #[cfg(feature = "accessibility")]
     multiple: bool,
 }
 
@@ -43,9 +40,7 @@ pub struct VirtualGrid {
     gap: u16,
     scroll: ScrollPort,
     selected: Option<usize>,
-    #[cfg(feature = "text-widgets")]
     asset: Option<AssetMarks>,
-    #[cfg(feature = "accessibility")]
     ax_ids: Option<Box<super::virtual_ids::VirtualIds>>,
 }
 
@@ -64,9 +59,7 @@ impl VirtualGrid {
             gap,
             scroll: ScrollPort::default(),
             selected: None,
-            #[cfg(feature = "text-widgets")]
             asset: None,
-            #[cfg(feature = "accessibility")]
             ax_ids: None,
         })
     }
@@ -79,25 +72,20 @@ impl VirtualGrid {
         self.selected.map(|index| self.items[index].key)
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(super) fn set_asset_marks(
         &mut self,
         thumbnails: BTreeMap<RowKey, Arc<Image>>,
         marks: Vec<RowKey>,
         multiple: bool,
     ) {
-        #[cfg(not(feature = "accessibility"))]
-        let _ = multiple;
         self.asset = Some(AssetMarks {
             thumbnails,
             glyphs: BTreeMap::new(),
             marks,
-            #[cfg(feature = "accessibility")]
             multiple,
         });
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(super) fn set_symbol_glyphs(&mut self, glyphs: BTreeMap<RowKey, Arc<str>>) {
         if let Some(asset) = &mut self.asset {
             asset.glyphs = glyphs;
@@ -105,14 +93,12 @@ impl VirtualGrid {
     }
 
     pub(super) fn is_chosen(&self, key: RowKey) -> bool {
-        #[cfg(feature = "text-widgets")]
         if let Some(asset) = &self.asset {
             return asset.marks.binary_search(&key).is_ok();
         }
         self.selected() == Some(key)
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(super) fn asset_activation(&self, node: NodeId) -> Option<WidgetMessage> {
         self.asset.as_ref()?;
         Some(WidgetMessage::GridSelected {
@@ -121,18 +107,15 @@ impl VirtualGrid {
         })
     }
 
-    #[cfg(feature = "accessibility")]
     pub(super) fn ax_state(&self, node: &mut accesskit::Node, geometry: GridGeometry) {
         node.set_row_count(geometry.rows);
         node.set_column_count(geometry.columns);
-        #[cfg(feature = "text-widgets")]
         if self.asset.as_ref().is_some_and(|asset| asset.multiple) {
             node.set_multiselectable();
         }
         self.scroll.ax_vertical(node, geometry.size);
     }
 
-    #[cfg(feature = "accessibility")]
     pub(super) fn ax_scroll(
         &mut self,
         bounds: RectPx,
@@ -208,7 +191,6 @@ impl VirtualGrid {
                 key,
                 phase: Phase::Pressed,
             } => match key {
-                #[cfg(feature = "text-widgets")]
                 Key::Enter | Key::Space if self.asset.is_some() && !self.items.is_empty() => {
                     Some(self.selected.unwrap_or(0))
                 }
@@ -229,7 +211,6 @@ impl VirtualGrid {
         };
         let (changed, message) =
             index.map_or((false, None), |index| self.select(node, geometry, index));
-        #[cfg(feature = "text-widgets")]
         if index.is_some()
             && matches!(
                 input,
@@ -340,7 +321,6 @@ impl VirtualGrid {
                 grid,
                 selected,
             );
-            #[cfg(feature = "text-widgets")]
             if self.asset.is_some() && self.selected == Some(_index) {
                 pixel::focus(canvas, cell, clip, scale, theme.text);
             }
@@ -354,7 +334,6 @@ impl VirtualGrid {
                 pixel::fill(canvas, thumbnail, clip, color);
                 contents.top = bottom;
             }
-            #[cfg(feature = "text-widgets")]
             if let Some(image) = self
                 .asset
                 .as_ref()
@@ -367,7 +346,6 @@ impl VirtualGrid {
                 draw_image_fit(canvas, image, RectPx { bottom, ..contents }, clip);
                 contents.top = bottom;
             }
-            #[cfg(feature = "text-widgets")]
             if let Some(glyph) = self
                 .asset
                 .as_ref()
@@ -407,7 +385,6 @@ impl VirtualGrid {
     }
 }
 
-#[cfg(feature = "text-widgets")]
 pub(super) fn draw_image_fit(canvas: &mut Canvas<'_>, image: &Image, rect: RectPx, clip: RectPx) {
     let w = rect.right.abs_diff(rect.left);
     let h = rect.bottom.abs_diff(rect.top);

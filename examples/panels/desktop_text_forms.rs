@@ -96,7 +96,6 @@ pub fn mount(
                 },
             ],
         )?;
-        #[cfg(feature = "accessibility")]
         widgets.set_accessible_name(scene, picker.node, "Command palette".into())?;
         widgets.set_text_role(scene, picker.node, TextRole::Hint)?;
         Some(picker)

@@ -190,7 +190,6 @@ fn dismissing_a_modal_does_not_restore_a_disabled_opener() {
         .unwrap();
     t.key(Key::Escape);
     assert_eq!(t.scene.focus(), None);
-    #[cfg(feature = "accessibility")]
     assert_eq!(
         t.widgets
             .ax_project(&mut t.scene, "Dialog test", VIEW, 1.)
@@ -250,7 +249,6 @@ fn closing_a_dialog_cannot_restore_a_retired_alias_even_after_reenable() {
             t.key(Key::Escape);
         }
         assert_eq!(t.scene.focus(), None, "implicit exit: {hide}");
-        #[cfg(feature = "accessibility")]
         assert_eq!(
             t.widgets.ax_project(&mut t.scene, "dialog", VIEW, 1.).focus,
             accesskit::NodeId(0)
@@ -292,7 +290,6 @@ fn alert_cancel_is_default_and_escape_never_accepts() {
         })
     );
     t.widgets.open_overlay(&mut t.scene, alert).unwrap();
-    #[cfg(feature = "accessibility")]
     {
         use accesskit::{Action, ActionRequest, NodeId as AxId, Role, TreeId};
         let update = t.widgets.ax_project(&mut t.scene, "Alert test", VIEW, 1.);
@@ -621,11 +618,7 @@ fn an_overflow_alias_resolves_the_source_dialog_action() {
     }
 }
 
-#[cfg(all(
-    target_os = "macos",
-    feature = "macos-native-shell-experiment",
-    feature = "accessibility"
-))]
+#[cfg(target_os = "macos")]
 #[test]
 fn resize_repositions_the_dialog_and_its_open_more_before_pruning() {
     use crate::{
@@ -915,7 +908,6 @@ fn managed_preflight_detects_real_overlay_and_toolbar_geometry_writers() {
         .unwrap();
 }
 
-#[cfg(feature = "text-widgets")]
 #[test]
 fn submit_and_menu_bindings_reject_the_second_role_without_changing_the_first() {
     for submit_first in [true, false] {

@@ -157,7 +157,6 @@ impl Widgets {
         if let Some(&(node, part)) = self.picker_parts.get(&event.node) {
             return self.picker_event(scene, node, part, event.change);
         }
-        #[cfg(feature = "text-widgets")]
         if let Some(&(node, part)) = self.select_parts.get(&event.node) {
             return self.select_control(scene, node, part, event.change);
         }
@@ -363,10 +362,8 @@ impl Widgets {
     ) -> Result<(), WidgetError> {
         self.dropdown_scale = scale;
         self.retire_picker_popups(scene)?;
-        #[cfg(feature = "text-widgets")]
         self.retire_selects(scene)?;
         self.reflow_scope(scene, None, scale)?;
-        #[cfg(feature = "text-widgets")]
         self.reflow_combos(scene, scale)?;
         let mut index = 0;
         while let Some(parent) = self.menu_parents.get(index) {

@@ -13,7 +13,6 @@ impl Widgets {
         scale: f64,
     ) -> Result<Option<WidgetMessage>, WidgetError> {
         self.reconcile_overlay(scene);
-        #[cfg(feature = "text-widgets")]
         self.combo_check_focus(scene, event, route.target)?;
         self.custom
             .before_input(scene, event, route, pointer, scale);
@@ -161,7 +160,6 @@ impl Widgets {
         {
             return Ok(None);
         }
-        #[cfg(feature = "text-widgets")]
         if let Input::Key {
             key,
             phase: Phase::Pressed,
@@ -174,7 +172,6 @@ impl Widgets {
         {
             return Ok(message);
         }
-        #[cfg(feature = "text-widgets")]
         if let (
             Input::Key {
                 key,
@@ -186,7 +183,6 @@ impl Widgets {
         {
             return Ok(None);
         }
-        #[cfg(feature = "text-widgets")]
         if let (
             Input::Key {
                 key: Key::Enter,
@@ -202,7 +198,6 @@ impl Widgets {
                 .transpose()
                 .map(Option::flatten);
         }
-        #[cfg(feature = "text-widgets")]
         if route.target.is_some_and(|node| {
             self.suggestion_composition_active(node)
                 || self.asset_grid_composing(node)
@@ -267,13 +262,10 @@ impl Widgets {
                         list.input(scene, context, &mut self.key_press, &mut self.list_press)
                     {
                         let message = self.picker_list_message(scene, message);
-                        #[cfg(feature = "text-widgets")]
                         {
                             let message = self.combo_list_message(scene, message)?;
                             return self.select_list_message(scene, message);
                         }
-                        #[cfg(not(feature = "text-widgets"))]
-                        return Ok(message);
                     }
                 }
                 Some(Widget::VirtualGrid(grid)) => {
@@ -281,7 +273,6 @@ impl Widgets {
                     if changed {
                         scene.invalidate_content(node);
                     }
-                    #[cfg(feature = "text-widgets")]
                     let message = self.asset_grid_message(
                         scene,
                         message,
@@ -326,7 +317,6 @@ impl Widgets {
                     if changed {
                         scene.invalidate_content(node);
                     }
-                    #[cfg(feature = "text-widgets")]
                     let message = self.tree_result_message(scene, message)?;
                     return Ok(message);
                 }

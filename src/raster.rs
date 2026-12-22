@@ -6,7 +6,6 @@ use bytemuck::{Pod, TransparentWrapper, Zeroable, cast_slice, cast_slice_mut};
 
 use crate::scene::{RectPx, Rgba};
 
-#[cfg(feature = "widgets")]
 pub(crate) mod glyphs;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -268,6 +267,11 @@ impl<'a> Canvas<'a> {
         Ok(canvas)
     }
 
+    #[cfg(any(
+        test,
+        target_os = "macos",
+        all(target_os = "linux", target_env = "gnu")
+    ))]
     pub(crate) fn new_native_region(
         words: &'a mut [u32],
         extent: ExtentPx,
@@ -330,19 +334,10 @@ impl<'a> Canvas<'a> {
     }
 
     pub(crate) fn finish_native_words(self, background: Rgb) {
-        self.finish_display_words(background, 0);
-    }
-
-    /// Flatten to BGRA8 with opaque alpha for an IOSurface layer.
-    pub(crate) fn finish_native_bgra(self, background: Rgb) {
-        self.finish_display_words(background, 0xff00_0000);
-    }
-
-    fn finish_display_words(self, background: Rgb, alpha: u32) {
         let area = self.layout.bounds;
         for y in area.top..area.bottom {
             for pixel in &mut self.pixels[self.layout.span(y, area)] {
-                pixel.0.bits = pixel.opaque_word(background) | alpha;
+                pixel.0.bits = pixel.opaque_word(background);
             }
         }
     }
@@ -411,7 +406,6 @@ impl<'a> Canvas<'a> {
     /// Composite an integer-zoom image over an opaque window-aligned 8px checkerboard.
     /// Each texel is composed once per checker color and the prepared row is reused across
     /// the source row's destination pixels. The stack tiles bound scratch storage on wide views.
-    #[cfg(feature = "widgets")]
     pub(crate) fn blit_integer_over_checker(
         &mut self,
         source: &Pixmap<'_>,

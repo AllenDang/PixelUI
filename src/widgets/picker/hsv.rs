@@ -72,9 +72,7 @@ pub(super) fn hue_at(unit: f64) -> Rgba {
 #[derive(Clone, Copy)]
 pub(in crate::widgets) enum Axis {
     Hue,
-    #[cfg(feature = "text-widgets")]
     Saturation,
-    #[cfg(feature = "text-widgets")]
     Value,
 }
 
@@ -82,9 +80,7 @@ impl Axis {
     fn read(self, hsv: Hsv) -> i32 {
         match self {
             Self::Hue => (hsv.hue.round() as i32).rem_euclid(360),
-            #[cfg(feature = "text-widgets")]
             Self::Saturation => (hsv.saturation * 100.).round() as i32,
-            #[cfg(feature = "text-widgets")]
             Self::Value => (hsv.value * 100.).round() as i32,
         }
     }
@@ -92,9 +88,7 @@ impl Axis {
     fn set(self, hsv: &mut Hsv, value: i32) {
         match self {
             Self::Hue => hsv.hue = f64::from(value.clamp(0, 359)),
-            #[cfg(feature = "text-widgets")]
             Self::Saturation => hsv.saturation = f64::from(value.clamp(0, 100)) / 100.,
-            #[cfg(feature = "text-widgets")]
             Self::Value => hsv.value = f64::from(value.clamp(0, 100)) / 100.,
         }
     }
@@ -334,7 +328,6 @@ impl CustomWidget for Plane {
 }
 
 impl Builder<'_> {
-    #[cfg(feature = "text-widgets")]
     pub(super) fn hsv(
         &mut self,
         initial: Rgba,
@@ -439,7 +432,6 @@ impl Widgets {
         Ok(message)
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(in crate::widgets) fn picker_plane_composing(&self, scene: &Scene, node: NodeId) -> bool {
         let Some(&(owner, Part::HsvPlane)) = self.picker_parts.get(&node) else {
             return false;
@@ -497,7 +489,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "text-widgets")]
     fn studio_captures_plane_drag_without_saving_and_escape_restores_hue_and_hex() {
         use crate::input::InputState;
         let bounds = RectPx {

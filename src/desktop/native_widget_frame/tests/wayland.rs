@@ -67,7 +67,7 @@ fn ordinary_local_editor_keeps_undo_and_redo() {
     assert_eq!(frame.editor().unwrap().text(), "前é");
 }
 
-#[cfg(all(target_os = "linux", feature = "desktop-services"))]
+#[cfg(target_os = "linux")]
 #[test]
 fn password_shortcuts_allow_paste_without_exporting_selected_text() {
     use crate::text::TextClipboard;
@@ -90,7 +90,7 @@ fn password_shortcuts_allow_paste_without_exporting_selected_text() {
     for (letter, expected) in [('c', "private"), ('x', "private"), ('v', "é前")] {
         assert!(frame.local_text_command(crate::input::Shortcut::new(letter, false).unwrap()));
         assert!(
-            host.dispatch_x11(&mut frame, None, &mut Clipboard, |_| unreachable!())
+            host.dispatch_with_clipboard(&mut frame, None, &mut Clipboard, |_| unreachable!())
                 .unwrap()
                 .is_none()
         );
@@ -100,72 +100,6 @@ fn password_shortcuts_allow_paste_without_exporting_selected_text() {
         );
         assert_eq!(frame.text_node(), None);
     }
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn wayland_surrounding_uses_the_retained_document_and_one_versioned_undo() {
-    use crate::text::{ByteRange, Selection, TextError, VersionedRange};
-    let (mut frame, [first, second]) = fixture_with_password(true);
-    tab(&mut frame);
-    assert!(frame.commit("Aé前"));
-    let surrounding = frame.ime_surrounding(5).unwrap();
-    assert_eq!((surrounding.base, surrounding.text), (1, "é前"));
-    let prior = VersionedRange {
-        revision: surrounding.revision,
-        range: ByteRange { start: 3, end: 6 },
-    };
-    // Querying surrounding content must not open a composition and block input.
-    assert!(frame.local_text_navigation(Key::Left, true, false));
-    assert_eq!(
-        frame.editor().unwrap().selection(),
-        Selection {
-            anchor: 6,
-            caret: 3
-        }
-    );
-    assert!(matches!(
-        frame.commit_surrounding(first, "界", prior),
-        Err(TextError::StaleRevision)
-    ));
-    assert_eq!(frame.editor().unwrap().text(), "Aé前");
-    let live = VersionedRange {
-        revision: frame.ime_surrounding(5).unwrap().revision,
-        ..prior
-    };
-    frame.preedit("ni", Some((2, 2)));
-    assert_eq!(frame.ime_surrounding(5).unwrap().text, "é前");
-    let split = VersionedRange {
-        range: ByteRange { start: 2, end: 6 },
-        ..live
-    };
-    assert!(matches!(
-        frame.commit_surrounding(first, "界", split),
-        Err(TextError::InvalidByteRange { .. })
-    ));
-    assert_eq!(frame.editor().unwrap().display().marked, "ni");
-    assert_eq!(frame.editor().unwrap().text(), "Aé前");
-    assert!(frame.commit_surrounding(first, "界", live).unwrap());
-    assert_eq!(frame.editor().unwrap().text(), "Aé界");
-    assert!(frame.editor().unwrap().display().marked.is_empty());
-    assert!(frame.edit(Edit::Undo).unwrap());
-    assert_eq!(frame.editor().unwrap().text(), "Aé前");
-    tab(&mut frame);
-    assert!(frame.ime_surrounding(4000).is_none());
-    assert!(matches!(
-        frame.commit_surrounding(second, "x", live),
-        Err(TextError::StaleSession)
-    ));
-    assert_eq!(
-        frame.widgets.widgets.text_editor(second).unwrap().text(),
-        "private"
-    );
-    assert!(frame.local_text_navigation(Key::Backspace, false, false));
-    assert!(frame.ime_surrounding(4000).is_none());
-    assert_eq!(
-        frame.widgets.widgets.text_editor(second).unwrap().text(),
-        "privat"
-    );
 }
 
 #[cfg(target_os = "linux")]
@@ -196,7 +130,7 @@ fn wayland_line_edges_keep_selection_direction_and_preserve_preedit() {
     assert_eq!(editor.display().marked, "ni");
 }
 
-#[cfg(all(target_os = "linux", feature = "desktop-services"))]
+#[cfg(target_os = "linux")]
 #[test]
 fn linux_scoped_chooser_is_one_shot_and_preserves_its_frame_and_capabilities() {
     use crate::text::TextClipboard;
@@ -257,18 +191,18 @@ fn linux_scoped_chooser_is_one_shot_and_preserves_its_frame_and_capabilities() {
         let file = Some(FileEvent::Dropped(PathBuf::from("/tmp/서울.txt")));
         let mut clip = Clip;
         let child = if x11 {
-            host.dispatch_x11(&mut frame, file, &mut clip, choose)
+            host.dispatch_with_clipboard(&mut frame, file, &mut clip, choose)
         } else {
             let selection =
                 with_clipboard.then_some(&mut clip as &mut dyn TextClipboard<Error = DesktopError>);
-            host.dispatch_wayland(&mut frame, file, selection, choose)
+            host.dispatch_with_chooser(&mut frame, file, selection, choose)
         };
         assert!(child.unwrap().is_none());
         assert_eq!(calls.get(), 2);
         assert_eq!(frame.input.focused(), restores_focus);
         assert!(frame.handler.is_some());
         assert!(
-            host.dispatch_wayland(&mut frame, None, None, |_| panic!(
+            host.dispatch_with_chooser(&mut frame, None, None, |_| panic!(
                 "chooser requested again"
             ))
             .unwrap()

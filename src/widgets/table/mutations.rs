@@ -20,7 +20,6 @@ pub(super) fn check_rows(rows: &[TableRow], columns: usize) -> Result<NumericInd
     Ok(by_key)
 }
 
-#[cfg(feature = "accessibility")]
 use crate::widgets::virtual_ids::VirtualIds;
 
 impl TableModel {
@@ -48,7 +47,6 @@ impl TableModel {
             return Ok(false);
         }
         let by_key = check_rows(&rows, self.columns.len())?;
-        #[cfg(feature = "accessibility")]
         let ax_ids = VirtualIds::refresh(
             self.ax_ids.as_deref(),
             self.rows.len(),
@@ -67,7 +65,6 @@ impl TableModel {
         self.order.clear();
         self.order.extend(0..self.rows.len());
         self.display_indices.resize(self.rows.len(), 0);
-        #[cfg(feature = "accessibility")]
         {
             self.ax_ids = Some(Box::new(ax_ids));
         }
@@ -100,7 +97,6 @@ impl TableModel {
         Ok(true)
     }
 
-    #[cfg(feature = "accessibility")]
     pub(in crate::widgets) fn ax_row_id(&self, slot: usize) -> Option<u32> {
         VirtualIds::at(self.ax_ids.as_deref(), slot)
     }

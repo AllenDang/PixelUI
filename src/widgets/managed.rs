@@ -308,18 +308,17 @@ impl Widgets {
 }
 
 fn interactive(widget: &Widget) -> bool {
-    match widget {
+    matches!(
+        widget,
         Widget::Control { .. }
-        | Widget::CommandItem { .. }
-        | Widget::List(_)
-        | Widget::Table(_)
-        | Widget::Outline(_)
-        | Widget::VirtualGrid(_)
-        | Widget::PixelCanvas(_)
-        | Widget::Splitter(_)
-        | Widget::ScrollArea(_) => true,
-        #[cfg(feature = "text-widgets")]
-        Widget::TextField(_) => true,
-        _ => false,
-    }
+            | Widget::CommandItem { .. }
+            | Widget::List(_)
+            | Widget::Table(_)
+            | Widget::Outline(_)
+            | Widget::VirtualGrid(_)
+            | Widget::PixelCanvas(_)
+            | Widget::Splitter(_)
+            | Widget::ScrollArea(_)
+            | Widget::TextField(_)
+    )
 }

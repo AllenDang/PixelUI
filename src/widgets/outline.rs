@@ -64,7 +64,6 @@ pub struct OutlineModel {
     visible: Vec<(usize, u32)>,
     visible_index: Vec<Option<usize>>,
     selected: Option<RowKey>,
-    #[cfg(feature = "accessibility")]
     ax_ids: Option<Box<super::virtual_ids::VirtualIds>>,
 }
 
@@ -91,7 +90,6 @@ impl OutlineModel {
             by_key,
             items,
             forest,
-            #[cfg(feature = "accessibility")]
             ax_ids: None,
         };
         model.refresh();
@@ -118,17 +116,14 @@ impl OutlineModel {
         self.by_key.get(&key.0).copied()
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(super) fn picker_item(&self, key: RowKey) -> Option<&OutlineItem> {
         self.items.get(self.source_index(key)?)
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(super) fn picker_items(&self) -> &[OutlineItem] {
         &self.items
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(super) fn picker_branch(&self, key: RowKey) -> bool {
         self.source_index(key)
             .is_some_and(|i| self.forest.has_children(i))

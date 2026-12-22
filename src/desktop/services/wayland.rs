@@ -40,14 +40,10 @@ use winit::{
 use {wl_keyboard::WlKeyboard, wl_pointer::WlPointer};
 
 use super::{CLIPBOARD_MAX_BYTES, DesktopError, check_text, transfer};
-#[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
-use crate::text::TextClipboard;
 use crate::text::{ClipboardWrite, PendingClipboardWrite};
 mod order;
 use order::{Order, Scope, Stamp, Trigger};
 
-#[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
-pub mod shared_queue;
 const URI_LIST: &str = "text/uri-list";
 const TEXT: [&str; 3] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
 
@@ -178,7 +174,6 @@ impl WaylandServices {
         self.transfer.write(key, self.stamp(key)?, text, &queue)
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(in crate::desktop) fn allows_cut(&self, window: WindowId, write: &ClipboardWrite) -> bool {
         self.windows
             .get(&window)
@@ -257,22 +252,6 @@ impl NativeWaylandTransfer {
         Self::from_globals(connection, &globals, queue, true)
     }
 
-    /// Bind data-device events on the private runner's own ordered queue.
-    #[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
-    pub fn bind_with_globals<D>(
-        connection: &Connection,
-        globals: &GlobalList,
-        queue: &QueueHandle<D>,
-    ) -> Option<Self>
-    where
-        D: Dispatch<WlDataDeviceManager, GlobalData>
-            + Dispatch<WlSeat, u32>
-            + Dispatch<WlDataDevice, u32>
-            + 'static,
-    {
-        Self::bind_on_queue(connection.clone(), globals, queue, false)
-    }
-
     fn from_globals(
         connection: Connection,
         globals: &GlobalList,
@@ -323,29 +302,6 @@ impl NativeWaylandTransfer {
         })
     }
 
-    #[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
-    pub fn registry_event<D>(
-        &mut self,
-        registry: &WlRegistry,
-        event: wl_registry::Event,
-        queue: &QueueHandle<D>,
-    ) where
-        D: Dispatch<WlSeat, u32> + Dispatch<WlDataDevice, u32> + 'static,
-    {
-        if registry.backend().upgrade().as_ref() != Some(&self.connection.backend()) {
-            return;
-        }
-        self.state.registry_event(registry, event, queue);
-    }
-
-    #[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
-    pub fn register(&mut self, surface: &WlSurface) -> Option<NativeWaylandSurface> {
-        if surface.backend().upgrade().as_ref() != Some(&self.connection.backend()) {
-            return None;
-        }
-        self.register_raw(surface_id(surface))
-    }
-
     fn register_raw(&mut self, raw: usize) -> Option<NativeWaylandSurface> {
         self.state.surfaces.register(raw)
     }
@@ -368,36 +324,6 @@ impl NativeWaylandTransfer {
         }
     }
 
-    /// Private runner: input and its serial arrive on the window event queue.
-    /// Mirroring those events on a second queue would allow future input to overtake a callback.
-    #[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
-    pub fn record_input(
-        &mut self,
-        seat: u32,
-        surface: Option<NativeWaylandSurface>,
-        serial: Option<u32>,
-        keyboard: bool,
-    ) {
-        if self.state.mirror_input {
-            return;
-        }
-        let raw = surface
-            .filter(|&key| self.state.surfaces.get(key.raw) == Some(key))
-            .map(|key| key.raw);
-        if let Some(seat) = self.state.seat_mut(seat) {
-            if keyboard && (seat.key_focus != raw || serial.is_none()) {
-                seat.focus_epoch = seat.focus_epoch.wrapping_add(1);
-            }
-            let (focus, last) = if keyboard {
-                (&mut seat.key_focus, &mut seat.key_serial)
-            } else {
-                (&mut seat.pointer_focus, &mut seat.pointer_serial)
-            };
-            *focus = raw;
-            *last = raw.and(serial).map(|serial| (Instant::now(), serial));
-        }
-    }
-
     pub fn pump(&mut self) -> Result<(), DesktopError> {
         if let Some(queue) = &mut self.queue {
             queue
@@ -413,18 +339,6 @@ impl NativeWaylandTransfer {
 
     pub fn supports(&self, key: NativeWaylandSurface) -> bool {
         !self.state.seats.is_empty() && self.state.surfaces.get(key.raw) == Some(key)
-    }
-
-    #[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
-    pub fn clipboard<'a, D>(
-        &'a mut self,
-        key: NativeWaylandSurface,
-        queue: &'a QueueHandle<D>,
-    ) -> impl TextClipboard<Error = DesktopError> + 'a
-    where
-        D: Dispatch<WlDataSource, DataSourceData> + Dispatch<WlCallback, ObjectId> + 'static,
-    {
-        SurfaceClipboard(self, key, queue)
     }
 
     fn read(
@@ -514,7 +428,6 @@ impl NativeWaylandTransfer {
             window,
             focus_epoch,
             receipt: publication,
-            #[cfg(feature = "text-widgets")]
             echoed_selection: None,
         });
         Ok(receipt)
@@ -594,29 +507,6 @@ fn host_handoff_retries_a_blocked_shared_display_without_waiting_on_success() {
     ));
 }
 
-#[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
-struct SurfaceClipboard<'a, D>(
-    &'a mut NativeWaylandTransfer,
-    NativeWaylandSurface,
-    &'a QueueHandle<D>,
-);
-#[cfg(all(feature = "linux-native-shell-experiment", target_env = "gnu"))]
-impl<D> TextClipboard for SurfaceClipboard<'_, D>
-where
-    D: Dispatch<WlDataSource, DataSourceData> + Dispatch<WlCallback, ObjectId> + 'static,
-{
-    type Error = DesktopError;
-    fn read_text(&mut self) -> Result<Option<String>, DesktopError> {
-        self.0.read(self.1, None)
-    }
-    fn write_text(&mut self, text: &str) -> Result<(), DesktopError> {
-        self.publish_text(text).map(|_| ())
-    }
-    fn publish_text(&mut self, text: &str) -> Result<ClipboardWrite, DesktopError> {
-        self.0.write(self.1, None, text, self.2)
-    }
-}
-
 fn raw_surface(window: &Window) -> Option<usize> {
     if let RawWindowHandle::Wayland(raw) = window.window_handle().ok()?.as_raw() {
         Some(raw.surface.as_ptr() as usize)
@@ -666,7 +556,6 @@ struct Owner {
     window: NativeWaylandSurface,
     focus_epoch: u64,
     receipt: PendingClipboardWrite,
-    #[cfg(feature = "text-widgets")]
     echoed_selection: Option<u64>,
 }
 
@@ -729,7 +618,6 @@ impl Drop for Seat {
 impl State {
     // A fence acknowledges publication, not permission to edit the document.
     // Use the live state of the particular seat/source after all queued input.
-    #[cfg(feature = "text-widgets")]
     fn allows_cut(&self, window: NativeWaylandSurface, write: &ClipboardWrite) -> bool {
         self.surfaces.get(window.raw) == Some(window)
             && self.seats.iter().any(|seat| {
@@ -1267,7 +1155,6 @@ impl State {
             // Even a cut no longer safe to apply can have taken selection
             // ownership. Keep serving its bytes until a real successor wins.
             if echoed {
-                #[cfg(feature = "text-widgets")]
                 let posted = Owner {
                     echoed_selection: Some(seat.selection_epoch),
                     ..posted

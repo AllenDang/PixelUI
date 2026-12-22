@@ -279,7 +279,6 @@ fn dispatch_until(transfer: &mut NativeWaylandTransfer, receipts: &[&ClipboardWr
     }
 }
 
-#[cfg(feature = "text-widgets")]
 #[test]
 fn confirmed_cut_rechecks_the_initiating_seat_and_source_before_deleting() {
     use crate::{
@@ -458,7 +457,6 @@ fn confirmed_cut_rechecks_the_initiating_seat_and_source_before_deleting() {
     }
 }
 
-#[cfg(feature = "text-widgets")]
 #[derive(Clone, Copy, Debug)]
 enum AfterAck {
     None,
@@ -469,7 +467,6 @@ enum AfterAck {
     Reregister,
 }
 
-#[cfg(feature = "text-widgets")]
 fn acknowledge_then(mut peer: Peer, change: AfterAck) {
     let registry = peer.globals_with_seats(true);
     let compositor = peer.bind(registry);

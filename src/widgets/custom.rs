@@ -478,7 +478,6 @@ impl Widgets {
     }
 }
 
-#[cfg(feature = "accessibility")]
 #[path = "custom/ax.rs"]
 mod ax;
 

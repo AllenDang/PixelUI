@@ -285,7 +285,6 @@ fn pointer_keyboard_and_accessible_canvas_picks_share_one_callback() {
             panel.widgets.as_mut(),
             event,
             1.25,
-            #[cfg(feature = "text-widgets")]
             false,
         )
         .unwrap()
@@ -356,7 +355,6 @@ fn pointer_keyboard_and_accessible_canvas_picks_share_one_callback() {
         },
     );
     assert!(!panel.dispatch_widget(&mut callback).unwrap());
-    #[cfg(feature = "accessibility")]
     {
         use accesskit::{Action, ActionRequest, NodeId as AxId, TreeId};
         let state = panel.widgets.as_mut().unwrap();
@@ -377,10 +375,7 @@ fn pointer_keyboard_and_accessible_canvas_picks_share_one_callback() {
         );
         assert!(panel.dispatch_widget(&mut callback).unwrap());
     }
-    assert_eq!(
-        *seen.borrow(),
-        vec![expected; 2 + usize::from(cfg!(feature = "accessibility"))]
-    );
+    assert_eq!(*seen.borrow(), vec![expected; 3]);
     let mut view_changed = move |event, scene: &mut Scene, widgets: &mut Widgets| {
         assert_eq!(event, WidgetMessage::CanvasViewChanged { node });
         let Some(Widget::PixelCanvas(canvas)) = widgets.widget(scene, node) else {
@@ -407,7 +402,6 @@ fn pointer_keyboard_and_accessible_canvas_picks_share_one_callback() {
     assert!(!panel.dispatch_widget(&mut view_changed).unwrap());
 }
 
-#[cfg(feature = "desktop-services")]
 #[test]
 fn ordinary_chooser_returns_same_window_and_id_without_document_io_on_cancel() {
     use std::path::PathBuf;
@@ -551,7 +545,6 @@ fn ordinary_chooser_returns_same_window_and_id_without_document_io_on_cancel() {
     assert_eq!(*io_requests.borrow(), [(save, unicode)]);
 }
 
-#[cfg(feature = "desktop-services")]
 #[test]
 fn a_late_drop_cannot_follow_a_closed_windows_slot_to_its_live_neighbor() {
     use crate::desktop::event_loop::live_window_index;
@@ -617,7 +610,6 @@ fn a_late_drop_cannot_follow_a_closed_windows_slot_to_its_live_neighbor() {
     );
 }
 
-#[cfg(feature = "desktop-services")]
 #[test]
 fn a_pending_picker_does_not_gate_another_windows_events() {
     use std::{cell::Cell, task::Poll};

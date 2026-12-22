@@ -49,7 +49,6 @@ fn two_axes_share_content_offsets_and_exclude_wholly_invisible_tracks() {
     assert_eq!(port.offset(SIZE), ScrollOffsetPx { x: 410, y: 0 });
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn accessible_axis_ranges_and_actions_follow_the_same_clamped_offsets() {
     use accesskit::{Action, Node, Role};

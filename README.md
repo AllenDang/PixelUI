@@ -2,10 +2,10 @@
 
 A retained-mode Rust UI toolkit for pixel art tools and other pixel-oriented desktop apps. It paints its own widgets in native windows on Windows, macOS, and Linux (X11 and Wayland), with no GPU renderer required.
 
-**Built for AI coding agents.** The design goal is simple: give an agent your UI requirements and [one GBNF file](docs/api/pixelui.gbnf), and it can build a working interface in plain Rust. The file includes API signatures, feature flags, and wiring recipes. Give the agent the full file as text, including comments; using it as a generation constraint is optional. It is not a runtime dependency.
+**Built for AI coding agents.** The design goal is simple: give an agent your UI requirements and [one GBNF file](docs/api/pixelui.gbnf), and it can build a working interface in plain Rust. The file includes API signatures, platform notes, and wiring recipes. Give the agent the full file as text, including comments; using it as a generation constraint is optional. It is not a runtime dependency.
 
 - **Crisp pixels.** The CPU renderer redraws on demand, tracks dirty regions, and keeps canvas pixels sharp with nearest-neighbor sampling and integer zoom in physical pixels.
-- **Desktop widgets in a pixel theme.** Compose layouts, menus, tables, trees, and canvases. Opt into Unicode text editing with native IME integration, clipboard and file dialogs, or AccessKit accessibility.
+- **Desktop widgets in a pixel theme.** Compose layouts, menus, tables, trees, and canvases. Use Unicode text editing with native IME integration, clipboard and file dialogs, and AccessKit accessibility on supported platforms.
 
 ## Quick start
 
@@ -24,7 +24,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-This opens a native window without extra features. For widgets, enable `widgets`; for editable text and IME, use `pixelui = { version = "0.3", features = ["text-widgets"] }` instead. [Quick Notes](examples/quick_notes.rs) shows a complete app with editable text.
+This opens a native window. Widgets and editable text with IME need no Cargo feature flags. [Quick Notes](examples/quick_notes.rs) shows a complete app with editable text.
+
+If you are updating an existing checkout or path dependency, remove the old PixelUI feature names from your manifest. `perf-tools` is the only remaining Cargo feature, and is only for diagnostics.
 
 ## Find the grammar in a Cargo project
 
@@ -40,13 +42,13 @@ From this checkout, with Rust installed via `rustup`:
 
 ```sh
 # A small editable notes app
-cargo run --locked --features text-widgets --example quick_notes
+cargo run --locked --example quick_notes
 
 # The interactive widget gallery
-cargo run --locked --release --features text-widgets,desktop-services,accessibility --example gallery
+cargo run --locked --release --example gallery
 
 # Retained composites: pagination, disclosure, rich text, floating panels, and toasts
-cargo run --locked --features widgets --example components
+cargo run --locked --example components
 ```
 
 The Gallery groups demos under **Inputs**, **Data**, **Interface**, **Canvas**, and **Desktop**. Find date and time pickers under **Inputs → Controls**, and search and editing demos under **Inputs → Text & Forms**.
@@ -57,8 +59,8 @@ The Gallery shows [built-in and custom monochrome icons](docs/WIDGET_RUNTIME_API
 
 See the [CPUI comparison](docs/COMPONENT_CATALOG.md#cpui-comparison) for equivalent controls and the new retained composites.
 
-See the [build guide](docs/BUILD.md) for feature flags and platform notes.
+See the [build guide](docs/BUILD.md) for runner choices and platform notes.
 
 Pixelui is in development; native IME and desktop integration are not yet fully verified across all target configurations.
 
-PixelUI is [MIT licensed](LICENSE). The optional Simplified Chinese font is separately licensed under SIL OFL 1.1.
+PixelUI is [MIT licensed](LICENSE). The bundled Latin bitmap strikes have [separate font notices](src/widgets/fonts/README.md).

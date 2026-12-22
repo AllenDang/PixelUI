@@ -92,7 +92,6 @@ impl Splitter {
         (share != requested).then_some(share)
     }
 
-    #[cfg(feature = "accessibility")]
     pub(super) fn ax_state(&self, node: &mut accesskit::Node) {
         use accesskit::Action;
         let requested = self.basis_points();
@@ -129,7 +128,6 @@ impl Splitter {
         }
     }
 
-    #[cfg(feature = "accessibility")]
     pub(super) fn ax_set_share(&self, desired: u16) -> Option<u16> {
         if let Some(metrics) = &self.metrics {
             metrics

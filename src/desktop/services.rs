@@ -10,7 +10,6 @@ use crate::{
     widgets::{WidgetError, WidgetMessage},
 };
 
-#[cfg(feature = "text-widgets")]
 pub(super) mod clipboard_cut;
 
 #[cfg(target_os = "linux")]
@@ -22,31 +21,6 @@ const CLIPBOARD_MAX_BYTES: usize = 1_048_576;
 
 pub(super) mod screen_color;
 pub use screen_color::ScreenColorChoice;
-
-#[cfg(all(
-    feature = "linux-native-shell-experiment",
-    target_os = "linux",
-    target_env = "gnu"
-))]
-pub fn native_x11_drop_paths(payload: &[u8]) -> Vec<PathBuf> {
-    if payload.len() <= CLIPBOARD_MAX_BYTES {
-        transfer::file_paths(payload).collect()
-    } else {
-        Vec::new()
-    }
-}
-
-/// Decode one local portal URI without treating it as a drop list or losing
-/// bytes that are not UTF-8. The experimental transport owns its reply buffer.
-#[cfg(all(
-    feature = "linux-native-shell-experiment",
-    target_os = "linux",
-    target_env = "gnu"
-))]
-pub fn native_portal_file_uri(uri: &[u8]) -> Option<PathBuf> {
-    (uri.len() <= CLIPBOARD_MAX_BYTES).then_some(())?;
-    transfer::local_file_uri(uri)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DialogId(pub u32);
@@ -369,7 +343,6 @@ fn check_text(text: &str) -> Result<(), DesktopError> {
 
 impl super::WidgetPanel {
     pub(super) fn has_desktop_event(&self) -> bool {
-        #[cfg(feature = "text-widgets")]
         if self.ime.clipboard.is_some() || self.ready_clipboard_cut() {
             return true;
         }
@@ -386,7 +359,6 @@ impl super::WidgetPanel {
         let event = file
             .map(DesktopEvent::File)
             .or_else(|| self.pending.take().map(DesktopEvent::Widget));
-        #[cfg(feature = "text-widgets")]
         if self.pending.is_none() {
             if let Some((node, action)) = self.ime.clipboard.take() {
                 // Superseding user clipboard commands cannot complete an older cut.
@@ -406,8 +378,6 @@ impl super::WidgetPanel {
             }
             return event.or_else(|| self.pending.take().map(DesktopEvent::Widget));
         }
-        #[cfg(not(feature = "text-widgets"))]
-        let _ = (scene, access, settle_deferred_cut);
         event
     }
 }

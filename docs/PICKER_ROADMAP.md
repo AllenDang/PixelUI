@@ -6,10 +6,10 @@ The table records the baseline before the desktop picker work. Its status column
 
 - Grouped fixed/searchable selection, editable ComboBox, native batch/folder choosers, system font and supplied asset catalogs.
 - TreeSelect/Cascader, date ranges and periods, exact decimal entry, two-handle ranges, and a window-local command palette.
-- An app-supplied symbol grid and shortcut recorder, opt-in IANA zone data, gradient stops, and civil date/time entry with bounds, disabled dates, and a month/year jump.
-- Opt-in screen color sampling in the normal **macOS** runner. Linux, Windows, and experimental hosts report unavailable; the existing canvas texel sampler remains separate. Native sample/cancel should be spot-checked in an interactive macOS session.
+- An app-supplied symbol grid and shortcut recorder, bundled IANA zone data, gradient stops, and civil date/time entry with bounds, disabled dates, and a month/year jump.
+- Native screen color sampling in the **macOS** runner. Linux and Windows report unavailable; the existing canvas texel sampler remains separate. Native sample/cancel should be spot-checked in an interactive macOS session.
 
-The optional zone database does not change civil picker semantics. Its resolver reports gaps and folds rather than choosing an instant on the app's behalf.
+The zone database does not change civil picker semantics. Its resolver reports gaps and folds rather than choosing an instant on the app's behalf.
 
 ## Inventory
 

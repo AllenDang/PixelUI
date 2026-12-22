@@ -96,7 +96,6 @@ impl Widgets {
             return theme;
         };
         let pixel_labels = theme.pixel_text;
-        #[cfg(feature = "text-widgets")]
         let pixel_labels =
             pixel_labels && !matches!(self.by_node.get(&node), Some(Widget::TextField(_)));
         match role {

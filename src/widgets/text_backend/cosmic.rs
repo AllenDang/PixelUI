@@ -354,10 +354,8 @@ fn from_color(color: Color) -> Rgba {
     }
 }
 
-#[cfg(feature = "text-widgets")]
 #[path = "cosmic/editing.rs"]
 mod editing;
-#[cfg(feature = "text-widgets")]
 pub(in crate::widgets) use editing::EditorText;
 
 #[cfg(test)]

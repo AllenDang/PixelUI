@@ -3,7 +3,6 @@
 use super::*;
 
 impl Panel {
-    #[cfg(feature = "widgets")]
     pub(super) fn frame_pending(&self) -> bool {
         self.model.scene.frame_pending()
             || self
@@ -33,7 +32,6 @@ impl Panel {
                 .scene
                 .set_viewport(viewport)
                 .map_err(SceneAppError::Scene)?;
-            #[cfg(feature = "widgets")]
             if let Some(state) = &mut self.widgets {
                 state.widgets.reconcile_overlay(&mut self.model.scene);
                 state.widgets.reconcile_input_owners(&mut self.model.scene);
@@ -44,13 +42,11 @@ impl Panel {
         arrange_frame(
             &mut self.model,
             &mut self.arrangement,
-            #[cfg(feature = "widgets")]
             self.widgets.as_mut(),
             extent,
             viewport,
             scale,
         )?;
-        #[cfg(feature = "widgets")]
         if let Some(state) = &mut self.widgets {
             // A resize or modal change may reach paint before about_to_wait.
             state.widgets.toast_tick(
@@ -63,7 +59,6 @@ impl Panel {
             );
             state.widgets.reconcile_input_owners(&mut self.model.scene);
         }
-        #[cfg(feature = "text-widgets")]
         self.sync_text_focus();
         #[cfg(feature = "perf-tools")]
         let diag_frame = pan_v1::before_frame(self, extent)?;
@@ -78,7 +73,6 @@ impl Panel {
             self.extent = Some(extent);
         }
         surface.window().pre_present_notify();
-        #[cfg(feature = "accessibility")]
         if (self.ax_dirty || self.model.scene.has_damage())
             && let Some(adapter) = &mut self.ax
             && let Some(state) = &self.widgets
@@ -93,16 +87,13 @@ impl Panel {
                 )
             });
         }
-        let Some(mut buffer) = surface.acquire()? else {
-            return Ok(()); // Hidden or busy: the scene's damage is still pending.
-        };
-        let stride = buffer.stride();
-        let bgra = buffer.uses_bgra();
+        let mut buffer = surface.acquire()?;
+        let stride = buffer.width().get() as usize;
         let age = buffer.age();
         // AppKit's current presenter always acquires a fresh, exclusively borrowed buffer.
         // Paint it directly to avoid a second large resident frame. On platforms with aged
         // buffers keep the incremental CPU frame and repair only the required native area.
-        let direct = cfg!(target_os = "macos") && age == 0 && !bgra;
+        let direct = cfg!(target_os = "macos") && age == 0;
         let scene_damage = self.model.scene.take_damage();
         let change = if self.painted_scale == Some(scale) {
             scene_damage
@@ -117,30 +108,10 @@ impl Panel {
         let started = self.benchmark.as_ref().map(|_| std::time::Instant::now());
         #[cfg(feature = "perf-tools")]
         let painted;
-        if bgra {
-            // These are the compositor's pixels, not a second CPU backing frame. Outside
-            // the repair area they are already flattened; don't blend into them again.
-            if let Some(area) = plan.repaint() {
-                let mut canvas =
-                    Canvas::new_native_region(buffer.words_mut(), extent, stride, area)
-                        .map_err(SceneAppError::Raster)?;
-                paint_canvas(
-                    &mut self.model.scene,
-                    &mut canvas,
-                    area,
-                    #[cfg(feature = "widgets")]
-                    self.widgets.as_mut().map(|widgets| (widgets, scale)),
-                )?;
-                canvas.finish_native_bgra(self.model.background);
-            }
-            #[cfg(feature = "perf-tools")]
-            {
-                painted = started.map(|_| std::time::Instant::now());
-            }
-        } else if direct {
+        if direct {
             self.pixels = Vec::new();
             self.painted_scale = None;
-            let mut canvas = Canvas::new_native_words(buffer.words_mut(), extent, stride)
+            let mut canvas = Canvas::new_native_words(&mut buffer, extent, stride)
                 .map_err(SceneAppError::Raster)?;
             let restored = self
                 .direct_cache
@@ -154,7 +125,6 @@ impl Panel {
                         &mut self.model.scene,
                         &mut canvas,
                         area,
-                        #[cfg(feature = "widgets")]
                         self.widgets.as_mut().map(|widgets| (widgets, scale)),
                     )?;
                 }
@@ -177,7 +147,6 @@ impl Panel {
                     &mut self.pixels,
                     extent,
                     area,
-                    #[cfg(feature = "widgets")]
                     self.widgets.as_mut().map(|widgets| (widgets, scale)),
                 )?;
                 self.painted_scale = Some(scale);
@@ -189,13 +158,13 @@ impl Panel {
             if let Some(area) = plan.repaint() {
                 Canvas::new(&mut self.pixels, extent, stride)
                     .map_err(SceneAppError::Raster)?
-                    .write_xrgb(area, self.model.background, buffer.words_mut(), stride)
+                    .write_xrgb(area, self.model.background, &mut buffer, stride)
                     .map_err(SceneAppError::Raster)?;
             }
         }
         #[cfg(feature = "perf-tools")]
         if let Some(benchmark) = &mut self.benchmark {
-            benchmark.compare_presented(diag_frame, buffer.words(), stride, bgra)?;
+            benchmark.compare_presented(diag_frame, &buffer, stride)?;
         }
         #[cfg(feature = "perf-tools")]
         let submit = started.map(|_| std::time::Instant::now());
@@ -208,7 +177,7 @@ impl Panel {
             target_os = "windows"
         ))
         .then_some(viewport);
-        buffer.submit(plan.repaint().or(full_submit), scale)?;
+        native_surface::submit(buffer, plan.repaint().or(full_submit))?;
         #[cfg(all(feature = "perf-tools", target_os = "macos"))]
         footprint::submitted(extent, scale);
         #[cfg(feature = "perf-tools")]
@@ -224,12 +193,9 @@ impl Panel {
             );
         }
         plan.confirm();
-        if bgra {
-            self.painted_scale = Some(scale);
-        }
         #[cfg(target_os = "macos")]
         {
-            self.raster_idle_at = (bgra || length >= BIG_RASTER_PIXELS)
+            self.raster_idle_at = (length >= BIG_RASTER_PIXELS)
                 .then(|| std::time::Instant::now() + RASTER_IDLE_DELAY);
         }
         Ok(())
@@ -242,7 +208,6 @@ impl Panel {
         #[cfg(target_os = "macos")]
         {
             self.raster_idle_at = None;
-            #[cfg(feature = "widgets")]
             if let Some(text) = self.widgets.as_mut().and_then(|state| state.text.as_mut()) {
                 text.trim_raster_cache();
             }
@@ -258,11 +223,7 @@ impl Panel {
         if now < deadline {
             return Some(deadline);
         }
-        // The displayed frame stays on the layer. Release unused presentation surfaces
-        // and local scratch without submitting another frame.
-        if let Some(surface) = &mut self.native {
-            surface.release_spares();
-        }
+        // Release only local scratch; the displayed frame stays on the layer.
         #[cfg(feature = "perf-tools")]
         if self.benchmark.is_some() {
             println!(
@@ -283,12 +244,11 @@ pub(super) const RASTER_IDLE_DELAY: std::time::Duration = std::time::Duration::f
 pub(super) fn arrange_frame(
     model: &mut SceneWindow,
     arrangement: &mut Option<(ExtentPx, Scale)>,
-    #[cfg(feature = "widgets")] mut widgets: Option<&mut WidgetPanel>,
+    mut widgets: Option<&mut WidgetPanel>,
     extent: ExtentPx,
     viewport: RectPx,
     factor: f64,
 ) -> Result<(), SceneAppError> {
-    #[cfg(feature = "widgets")]
     if let Some(state) = widgets.as_deref_mut() {
         state
             .widgets
@@ -316,7 +276,6 @@ pub(super) fn arrange_frame(
         } else {
             scene.set_viewport(viewport).map_err(SceneAppError::Scene)?;
         }
-        #[cfg(feature = "widgets")]
         if let Some(state) = widgets.as_deref_mut() {
             state
                 .widgets
@@ -325,7 +284,6 @@ pub(super) fn arrange_frame(
         }
         Ok(())
     })?;
-    #[cfg(feature = "widgets")]
     if let Some(state) = widgets {
         model.scene.finish_layout();
         state.widgets.reconcile_overlay(&mut model.scene);
@@ -356,25 +314,19 @@ pub(super) fn repaint_pixels(
     pixels: &mut [Pixel],
     extent: ExtentPx,
     area: RectPx,
-    #[cfg(feature = "widgets")] widgets: Option<(&mut WidgetPanel, f64)>,
+    widgets: Option<(&mut WidgetPanel, f64)>,
 ) -> Result<(), SceneAppError> {
     let mut canvas =
         Canvas::new(&mut *pixels, extent, extent.width as usize).map_err(SceneAppError::Raster)?;
     canvas.clear(area);
-    paint_canvas(
-        scene,
-        &mut canvas,
-        area,
-        #[cfg(feature = "widgets")]
-        widgets,
-    )
+    paint_canvas(scene, &mut canvas, area, widgets)
 }
 
 pub(super) fn paint_canvas(
     scene: &mut Scene,
     canvas: &mut Canvas<'_>,
     area: RectPx,
-    #[cfg(feature = "widgets")] mut widgets: Option<(&mut WidgetPanel, f64)>,
+    mut widgets: Option<(&mut WidgetPanel, f64)>,
 ) -> Result<(), SceneAppError> {
     let focused = scene.focus();
     for item in scene.paint_commands() {
@@ -383,7 +335,6 @@ pub(super) fn paint_canvas(
         };
         canvas.fill(clip, item.color);
         let is_focused = focused == Some(item.node);
-        #[cfg(feature = "widgets")]
         if let Some((state, scale)) = &mut widgets {
             state
                 .widgets

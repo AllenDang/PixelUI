@@ -1,12 +1,7 @@
 //! Drive the real two-window file consumer without launching a picker.
-#![cfg(all(
-    target_os = "macos",
-    feature = "macos-native-shell-experiment",
-    feature = "desktop-services",
-    feature = "accessibility"
-))]
+#![cfg(target_os = "macos")]
 
-#[path = "../tools/api-consumers/files.rs"]
+#[path = "fixtures/files.rs"]
 mod files;
 #[path = "api_consumers_offscreen/harness.rs"]
 mod harness;
@@ -72,35 +67,39 @@ fn real_two_window_callback_defers_save_before_focus_loss_then_cancels_each_requ
         click(&mut frame, draft);
         assert_eq!(frame.text_node(), Some(field));
         assert!(frame.commit("草稿"));
-        host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+        host.dispatch_pending(&mut frame, None, &mut NoClipboard)
             .unwrap();
         for mark in ["候選", ""] {
-            frame.appkit_mark(mark, None, None).unwrap();
+            if mark.is_empty() {
+                assert!(frame.begin_preedit());
+            } else {
+                frame.preedit(mark, None);
+            }
             click(&mut frame, save);
             let reply = host
-                .dispatch_appkit(&mut frame, None, &mut NoClipboard)
+                .dispatch_pending(&mut frame, None, &mut NoClipboard)
                 .unwrap();
             assert!(
-                reply.sheet.is_none(),
+                reply.dialog.is_none(),
                 "Save must not request a picker while the draft is composing"
             );
             let editor = frame.editor().unwrap();
             assert_eq!(editor.text(), "草稿");
             assert!(editor.is_composing());
             assert_eq!(editor.display().marked, mark);
-            assert!(frame.appkit_cancel());
+            assert!(frame.cancel_preedit());
         }
         click(&mut frame, save);
         let (id, request) = host
-            .dispatch_appkit(&mut frame, None, &mut NoClipboard)
+            .dispatch_pending(&mut frame, None, &mut NoClipboard)
             .unwrap()
-            .sheet
+            .dialog
             .unwrap();
         assert_eq!(id, DialogId(1));
         assert!(
             matches!(request, FileDialog::Save { suggested_name, .. } if suggested_name == filename)
         );
-        host.complete_appkit(&mut frame, id, FileChoice::NoSelection, &mut NoClipboard)
+        host.complete_dialog(&mut frame, id, FileChoice::NoSelection, &mut NoClipboard)
             .unwrap();
         click(&mut frame, draft);
         assert_eq!(frame.editor().unwrap().text(), "草稿");
@@ -136,21 +135,23 @@ fn first_event_unicode_drop_changes_only_the_target_status_not_either_draft() {
         let point = center(find(frame, |n| n.role() == Role::MultilineTextInput).unwrap());
         click(frame, point);
         assert!(frame.commit(draft));
-        let result = host.dispatch_appkit(frame, None, &mut NoClipboard).unwrap();
-        assert!(result.sheet.is_none() && result.window.is_none());
+        let result = host
+            .dispatch_pending(frame, None, &mut NoClipboard)
+            .unwrap();
+        assert!(result.dialog.is_none() && result.window.is_none());
     }
     let revisions = frames
         .each_ref()
         .map(|frame| frame.editor().unwrap().revision());
     let path = std::path::PathBuf::from("筆記/未開封-é.txt");
     let result = host
-        .dispatch_appkit(
+        .dispatch_pending(
             &mut frames[1],
             Some(FileEvent::Dropped(path.clone())),
             &mut NoClipboard,
         )
         .unwrap();
-    assert!(result.sheet.is_none() && result.window.is_none());
+    assert!(result.dialog.is_none() && result.window.is_none());
     assert_eq!(*deliveries.borrow(), [(second_field, path)]);
     for (index, frame) in frames.iter_mut().enumerate() {
         let editor = frame.editor().unwrap();
@@ -215,7 +216,8 @@ fn selected_unicode_open_loads_only_the_requesting_document() {
         click(frame, draft);
         assert_eq!(frame.text_node(), Some(field));
         assert!(frame.commit(text));
-        host.dispatch_appkit(frame, None, &mut NoClipboard).unwrap();
+        host.dispatch_pending(frame, None, &mut NoClipboard)
+            .unwrap();
         let revision = frame.editor().unwrap().revision();
         let open = center(
             find(frame, |n| {
@@ -224,10 +226,12 @@ fn selected_unicode_open_loads_only_the_requesting_document() {
             .unwrap(),
         );
         click(frame, open);
-        let result = host.dispatch_appkit(frame, None, &mut NoClipboard).unwrap();
+        let result = host
+            .dispatch_pending(frame, None, &mut NoClipboard)
+            .unwrap();
         assert!(result.window.is_none());
         assert!(
-            matches!(result.sheet, Some((DialogId(1), FileDialog::Open { title })) if title == "打开笔记")
+            matches!(result.dialog, Some((DialogId(1), FileDialog::Open { title })) if title == "打开笔记")
         );
         click(frame, draft);
         assert_eq!(
@@ -256,7 +260,7 @@ fn selected_unicode_open_loads_only_the_requesting_document() {
     }
 
     assert!(
-        host.complete_appkit(
+        host.complete_dialog(
             &mut b,
             DialogId(1),
             FileChoice::Selected(path.clone()),
@@ -274,7 +278,7 @@ fn selected_unicode_open_loads_only_the_requesting_document() {
     assert!(status_is(&mut a, "Choosing path…"));
 
     assert!(
-        host.complete_appkit(
+        host.complete_dialog(
             &mut a,
             DialogId(1),
             FileChoice::NoSelection,

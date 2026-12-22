@@ -427,7 +427,6 @@ fn disabled_controls_never_own_default_widget_input_focus_or_capture() {
     );
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn tracked_split_uses_the_measured_region_and_one_relative_action_policy() {
     use crate::{
@@ -745,7 +744,6 @@ fn a_split_smaller_than_a_relative_step_moves_to_the_next_reachable_edge() {
         arrange_split(&mut panel, &mut arrangement, 16, 1.);
         assert_eq!(edge(&panel), next);
     }
-    #[cfg(feature = "accessibility")]
     {
         use accesskit::{Action, ActionRequest, NodeId as AxId, TreeId};
         let step = |panel: &mut Panel| {
@@ -769,7 +767,6 @@ fn a_split_smaller_than_a_relative_step_moves_to_the_next_reachable_edge() {
     }
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn tracked_split_accessibility_projects_the_arranged_grip_not_a_pending_share() {
     use accesskit::{Action, ActionData, ActionRequest, NodeId as AxId, TreeId};
@@ -868,7 +865,6 @@ fn subpixel_split_grip_stays_interactive_at_the_next_reachable_edge() {
     }
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn an_accessibility_step_keeps_a_subpixel_split_grip_projection() {
     use accesskit::{Action, ActionRequest, NodeId as AxId, TreeId};
@@ -912,7 +908,6 @@ fn an_accessibility_step_keeps_a_subpixel_split_grip_projection() {
     assert!(grip.supports_action(Action::Decrement));
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn reading_then_setting_the_split_accessibility_minimum_does_not_move_a_large_pane() {
     use accesskit::{Action, ActionData, ActionRequest, NodeId as AxId, TreeId};
@@ -943,7 +938,6 @@ fn reading_then_setting_the_split_accessibility_minimum_does_not_move_a_large_pa
     assert_eq!(panel.model.scene.widget_bounds(grip).unwrap().left, 5000);
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn pointer_and_accessibility_replace_a_queued_invisible_grip_at_the_same_edge() {
     use accesskit::{Action, ActionData, ActionRequest, NodeId as AxId, TreeId};
@@ -997,7 +991,6 @@ fn pointer_and_accessibility_replace_a_queued_invisible_grip_at_the_same_edge() 
     }
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn single_reachable_grip_advertises_absolute_recovery_without_relative_actions() {
     use accesskit::{Action, ActionData, ActionRequest, NodeId as AxId, TreeId};

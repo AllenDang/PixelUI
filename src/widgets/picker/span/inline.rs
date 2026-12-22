@@ -96,7 +96,6 @@ impl InlineRange {
 
     fn show_month(&mut self, _widgets: &mut Widgets, month: CivilMonth) -> Result<(), WidgetError> {
         if self.calendar.shown != month {
-            #[cfg(feature = "accessibility")]
             _widgets
                 .renew_accessible_identities(self.calendar.days.iter().map(|cell| cell.node))?;
             self.calendar.shown = month;
@@ -220,7 +219,6 @@ impl Builder<'_> {
 }
 
 impl Widgets {
-    #[cfg(feature = "accessibility")]
     pub(in crate::widgets) fn calendar_range_accessible_value(
         &self,
         node: NodeId,

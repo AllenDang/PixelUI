@@ -224,7 +224,6 @@ fn primary_release_ends_text_drag_even_when_secondary_still_holds_capture() {
     assert!(panel.widgets.as_ref().unwrap().ime.drag.is_none());
 }
 
-#[cfg(feature = "desktop-services")]
 #[test]
 fn cut_requires_acceptance_and_the_original_editor_selection() {
     use crate::{
@@ -361,7 +360,6 @@ fn cut_requires_acceptance_and_the_original_editor_selection() {
     }
 }
 
-#[cfg(feature = "desktop-services")]
 #[test]
 fn ordinary_clipboard_denial_and_empty_paste_preserve_the_document_and_history() {
     use crate::{
@@ -502,7 +500,6 @@ fn basic_window_callbacks_cancel_old_mark_and_drop_while_draining() {
     assert_eq!(text(&panel, b), "B");
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn ordinary_ax_focus_round_trip_drains_the_old_ime_before_redraw() {
     use accesskit::{Action, ActionRequest, NodeId as AxId, TreeId};
@@ -666,7 +663,6 @@ fn ordinary_keyboard_routes_save_with_idle_text_focus_but_never_during_a_mark() 
             .unwrap()
             .composing()
     );
-    #[cfg(feature = "accessibility")]
     {
         use accesskit::{Action, NodeId as AxId};
         let scene = &mut panel.model.scene;
@@ -728,7 +724,6 @@ fn ordinary_keyboard_routes_save_with_idle_text_focus_but_never_during_a_mark() 
     );
 }
 
-#[cfg(feature = "desktop-services")]
 #[test]
 fn clipboard_key_reservation_follows_the_runner_not_the_cargo_feature() {
     let (mut panel, field, _) = fixture();

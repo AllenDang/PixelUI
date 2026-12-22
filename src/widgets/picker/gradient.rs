@@ -278,7 +278,6 @@ impl Widgets {
             let Model::Color(color) = &mut picker.model else {
                 return Ok(None);
             };
-            #[cfg(feature = "text-widgets")]
             if let Some(hex) = color.hex
                 && (hex.composing(self)
                     || (matches!(part, Part::Apply) && hex.read(self).is_none()))

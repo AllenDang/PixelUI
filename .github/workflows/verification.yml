@@ -1,4 +1,4 @@
-name: Native seed and Gallery
+name: Native and Gallery
 
 on: [push, pull_request, workflow_dispatch]
 
@@ -15,90 +15,25 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.11'
-      - name: Install Linux window smoke dependencies
+      - name: Require exactly one tracked GBNF file
+        if: runner.os == 'Linux'
+        run: test "$(git ls-files -- '*.gbnf')" = docs/api/pixelui.gbnf
+      - name: Install Linux desktop libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            xvfb xauth x11-utils xdotool weston libxkbcommon0 libxkbcommon-x11-0 \
+            libxkbcommon0 libxkbcommon-x11-0 \
             libwayland-client0 libx11-6 libx11-xcb1 libxcb-shm0 libxcb-render0 \
             libxcursor1 libxi6 libxrandr2 libxfixes3
-      - name: Verify native build and tests
+      - name: Verify default build and tests
         run: |
           rustc -Vv
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --workspace --locked
-          cargo build --release --locked
-      - name: Test and build the ordinary Gallery configuration
+          cargo test --workspace --all-targets --locked
+          cargo build --release --locked --bins --example gallery
+      - name: Verify with perf-tools enabled
         run: |
-          cargo clippy --workspace --all-targets --locked --features text-widgets,desktop-services,accessibility -- -D warnings
-          cargo test --workspace --all-targets --locked --features text-widgets,desktop-services,accessibility
-          cargo build --release --locked --features text-widgets,desktop-services,accessibility --example gallery
-      - name: Lint all feature paths
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-      - name: Check GBNF public signatures and feature gates against rustdoc
-        run: python3 tools/gbnf_public_api.py check
-      - name: Lint and test the private example probes
-        run: |
-          cargo fmt --all --check --manifest-path tools/example-probes/Cargo.toml
-          cargo clippy --locked --manifest-path tools/example-probes/Cargo.toml --target-dir target --all-targets --all-features -- -D warnings
-          cargo test --locked --manifest-path tools/example-probes/Cargo.toml --target-dir target --all-features --bins
-      # Also test the opt-in shell without the separately packaged font.
-      - name: Check the AppKit shell without the optional pixel font
-        if: runner.os == 'macOS'
-        run: |
-          cargo clippy --workspace --all-targets --locked --features text-widgets,desktop-services,accessibility,macos-native-shell-experiment -- -D warnings
-          cargo clippy --locked --manifest-path tools/example-probes/Cargo.toml --target-dir target --features macos-native-shell-experiment --bin gallery_appkit_experiment -- -D warnings
-          cargo test --locked -p pixelui-integration-tests --features macos-native-shell-experiment --test gallery_tabs --test custom_primitive_offscreen
-      - name: Test IOSurface allocation and buffer policy on macOS
-        if: runner.os == 'macOS'
-        run: cargo test --locked -p pixelui --lib --features macos-iosurface-experiment desktop::native_surface::iosurface::tests
-      - name: Check the Linux shell without the optional pixel font
-        if: runner.os == 'Linux'
-        run: |
-          cargo clippy --workspace --all-targets --locked --features text-widgets,desktop-services,accessibility,linux-native-shell-experiment -- -D warnings
-          cargo test --locked -p pixelui-integration-tests --features text-widgets,desktop-services,accessibility,linux-native-shell-experiment --test gallery_tabs --test custom_primitive_offscreen
-      - name: Replay multi-window panel probes on X11 and Wayland
-        if: runner.os == 'Linux'
-        run: |
-          cargo build --release --locked --manifest-path tools/example-probes/Cargo.toml --target-dir target --features text-widgets,desktop-services,accessibility --bin gallery_windows
-          python3 tools/gallery_x11_smoke.py target/release/gallery_windows
-          python3 tools/gallery_wayland_smoke.py target/release/gallery_windows --log-dir target/gallery-ci/wayland
-      - name: Compare release profiles and package seed
-        run: python tools/seed_release.py build
-      - name: Smoke on native desktop
-        if: runner.os != 'Linux'
-        run: python tools/seed_release.py smoke
-      - name: Smoke on X11 and native software Wayland
-        if: runner.os == 'Linux'
-        run: bash tools/seed_linux_smoke.sh
-      - name: Upload size and linkage evidence (not the staging archives)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: seed-release-${{ matrix.runner }}
-          path: |
-            target/seed-release/sizes.json
-            target/seed-release/features.txt
-            target/seed-release/imports-*.txt
-          if-no-files-found: ignore
-
-  usage-grammar:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - name: Require exactly one tracked GBNF file
-        run: test "$(git ls-files -- '*.gbnf')" = docs/api/pixelui.gbnf
-      - name: Build pinned reference GBNF validator (test only)
-        run: bash tools/build_gbnf_validator.sh
-      - name: Check private probe paths and lock pins
-        run: python3 -m unittest discover -s tools -p 'test_*.py'
-      - name: Validate pixelui.gbnf and compile accepted Rust programs
-        run: python3 tools/check_api_grammar.py target/gbnf-tools/build/bin/test-gbnf-validator
-      - name: Check Rust probes independently of the grammar
-        run: python3 tools/check_headless_probes.py
+          cargo clippy --workspace --all-targets --locked --features perf-tools -- -D warnings
+          cargo test --workspace --all-targets --locked --features perf-tools

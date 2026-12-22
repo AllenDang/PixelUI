@@ -28,7 +28,6 @@ impl Widgets {
         if scene.modal_root().is_some() {
             return Err(WidgetError::OverlayBusy);
         }
-        #[cfg(feature = "text-widgets")]
         self.dismiss_combo(scene)?;
         self.admit_layout_write(scene)?;
         if !self.place_modal_overlay(scene, node, true)? {
@@ -262,7 +261,6 @@ impl Widgets {
                     return Ok(ControlFlow::Break(message));
                 }
                 self.close_overlay(scene, node)?;
-                #[cfg(feature = "text-widgets")]
                 if matches!(self.select_parts.get(&node), Some((_, select::Part::Popup))) {
                     return Ok(ControlFlow::Break(None));
                 }

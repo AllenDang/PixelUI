@@ -109,14 +109,8 @@ fn submit(frame: &mut NativeWidgetFrame) -> Vec<u32> {
     captured
 }
 
-#[cfg(feature = "accessibility")]
 mod accessibility;
-#[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
-mod appkit;
-#[cfg(any(
-    all(target_os = "macos", feature = "macos-native-shell-experiment"),
-    all(target_os = "linux", feature = "desktop-services")
-))]
+#[cfg(target_os = "linux")]
 mod initial_window_set;
 mod presentation;
 mod text;

@@ -107,7 +107,6 @@ impl Widgets {
         let Some(spec) = scene.widget_spec(button) else {
             return Err(bad());
         };
-        #[cfg(feature = "text-widgets")]
         if self.has_submit_source(scene, button) {
             return Err(bad());
         }

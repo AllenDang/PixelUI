@@ -1,7 +1,6 @@
 //! Checked updates for width-adaptive keyed grids.
 
 use super::*;
-#[cfg(feature = "accessibility")]
 use crate::widgets::virtual_ids::VirtualIds;
 use crate::{
     scene::Scene,
@@ -23,7 +22,6 @@ pub(super) fn check_items(items: &[GridItem]) -> Result<NumericIndex, WidgetErro
 }
 
 impl VirtualGrid {
-    #[cfg(feature = "accessibility")]
     pub(in crate::widgets) fn ax_row_id(&self, slot: usize) -> Option<u32> {
         VirtualIds::at(self.ax_ids.as_deref(), slot)
     }
@@ -56,7 +54,6 @@ impl Widgets {
             return Ok(false);
         }
         let keys = check_items(&items)?;
-        #[cfg(feature = "accessibility")]
         {
             let mut prior = NumericIndex::new();
             for (slot, item) in grid.items.iter().enumerate() {

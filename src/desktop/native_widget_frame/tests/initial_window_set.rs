@@ -154,29 +154,29 @@ fn initial_windows_share_one_callback_while_opened_children_remain_scoped() {
     #[cfg(target_os = "macos")]
     {
         let first_event = host
-            .dispatch_appkit(&mut first, dropped("/first"), &mut clipboard)
+            .dispatch_pending(&mut first, dropped("/first"), &mut clipboard)
             .unwrap();
-        assert!(first_event.window.is_none() && first_event.sheet.is_none());
+        assert!(first_event.window.is_none() && first_event.dialog.is_none());
         drop(first);
         let second_event = host
-            .dispatch_appkit(&mut second, dropped("/second"), &mut clipboard)
+            .dispatch_pending(&mut second, dropped("/second"), &mut clipboard)
             .unwrap();
         assert!(second_event.window.is_none());
-        let (sheet, _) = second_event.sheet.unwrap();
+        let (sheet, _) = second_event.dialog.unwrap();
         let mut child = host
-            .complete_appkit(&mut second, sheet, FileChoice::NoSelection, &mut clipboard)
+            .complete_dialog(&mut second, sheet, FileChoice::NoSelection, &mut clipboard)
             .unwrap()
             .unwrap();
         drop(second);
         let child_event = host
-            .dispatch_appkit(&mut child, dropped("/child"), &mut clipboard)
+            .dispatch_pending(&mut child, dropped("/child"), &mut clipboard)
             .unwrap();
-        assert!(child_event.window.is_none() && child_event.sheet.is_none());
+        assert!(child_event.window.is_none() && child_event.dialog.is_none());
     }
     #[cfg(target_os = "linux")]
     {
         assert!(
-            host.dispatch_x11(
+            host.dispatch_with_clipboard(
                 &mut first,
                 dropped("/first"),
                 &mut clipboard,
@@ -187,7 +187,7 @@ fn initial_windows_share_one_callback_while_opened_children_remain_scoped() {
         );
         drop(first);
         let mut child = host
-            .dispatch_x11(&mut second, dropped("/second"), &mut clipboard, |request| {
+            .dispatch_with_clipboard(&mut second, dropped("/second"), &mut clipboard, |request| {
                 assert!(matches!(request, FileDialog::Open { title } if title == "Select"));
                 (FileChoice::NoSelection, true)
             })
@@ -195,7 +195,7 @@ fn initial_windows_share_one_callback_while_opened_children_remain_scoped() {
             .unwrap();
         drop(second);
         assert!(
-            host.dispatch_wayland(&mut child, dropped("/child"), None, |_| unreachable!())
+            host.dispatch_with_chooser(&mut child, dropped("/child"), None, |_| unreachable!())
                 .unwrap()
                 .is_none()
         );

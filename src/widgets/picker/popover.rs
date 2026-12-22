@@ -178,7 +178,6 @@ impl Widgets {
                 RIM,
             )?;
             self.picker_popup_button(scene, trigger, label, ButtonStyle::Secondary)?;
-            #[cfg(feature = "text-widgets")]
             self.set_text_role(scene, trigger, TextRole::Hint)?;
             let entry = Popover {
                 popup,
@@ -272,21 +271,16 @@ impl Widgets {
             }
             Model::Range(value) => value.saved.label(),
             Model::Period(value) => value.saved.label(),
-            #[cfg(feature = "text-widgets")]
             Model::Civil(value) => value.label(),
-            #[cfg(feature = "text-widgets")]
             Model::Font(font) => format!("{} {}px", font.saved.family, font.saved.size),
-            #[cfg(feature = "text-widgets")]
             Model::Asset(asset) => {
                 if asset.symbols.is_some() {
                     return None;
                 }
                 format!("{} selected", asset.saved.len())
             }
-            #[cfg(feature = "text-widgets")]
             Model::Tree(tree) => tree.label(),
             Model::CalendarRange(_) | Model::RangeSlider(_) | Model::Recorder(_) => return None,
-            #[cfg(feature = "text-widgets")]
             Model::Number(_) => return None,
             Model::Color(color) => {
                 if let Some(gradient) = &color.gradient {
@@ -356,7 +350,6 @@ impl Widgets {
         {
             return Ok(());
         }
-        #[cfg(feature = "text-widgets")]
         if self.symbol_trigger_blocked(scene, trigger) {
             return Ok(());
         }
@@ -371,16 +364,12 @@ impl Widgets {
             match &p.model {
                 Model::Time(time) => Some(time.hour.node),
                 Model::Color(color) => color.hsv.as_ref().map(hsv::Editor::plane),
-                #[cfg(feature = "text-widgets")]
                 Model::Font(font) => Some(font.query),
-                #[cfg(feature = "text-widgets")]
                 Model::Asset(asset) => Some(asset.query),
-                #[cfg(feature = "text-widgets")]
                 Model::Tree(tree) => Some(tree.query),
                 _ => None,
             }
         };
-        #[cfg(feature = "text-widgets")]
         let selected = match &p.model {
             Model::Civil(value) => value.focus(),
             _ => selected,
@@ -416,14 +405,12 @@ impl Widgets {
                     self.focus_widget(scene, Some(focus))?;
                 }
             }
-            #[cfg(feature = "text-widgets")]
             if matches!(
                 self.pickers.get(&editor).map(|p| &p.model),
                 Some(Model::Font(_))
             ) {
                 self.with_font(scene, editor, |_, _, _| Ok(()))?;
             }
-            #[cfg(feature = "text-widgets")]
             if let Some(Mounted {
                 model: Model::Asset(asset),
                 ..
@@ -432,7 +419,6 @@ impl Widgets {
                 let query = asset.query;
                 self.refresh_asset_query(scene, query);
             }
-            #[cfg(feature = "text-widgets")]
             if let Some(Mounted {
                 model: Model::Tree(tree),
                 ..
@@ -465,12 +451,10 @@ impl Widgets {
         let Some(entry) = picker.popover.as_ref().filter(|entry| entry.popup == popup) else {
             return Ok(false);
         };
-        #[cfg(feature = "text-widgets")]
         if matches!(&picker.model, Model::Color(color) if color.hex.is_some_and(|field| field.composing(self)))
         {
             return Ok(true);
         }
-        #[cfg(feature = "text-widgets")]
         if matches!(&picker.model, Model::Civil(value) if value.composing(self)) {
             return Ok(true);
         }
@@ -597,7 +581,6 @@ impl Widgets {
         {
             return self.gradient_event(scene, editor, part, change);
         }
-        #[cfg(feature = "text-widgets")]
         if matches!(
             self.pickers.get(&editor).map(|p| &p.model),
             Some(Model::Civil(_))
@@ -610,21 +593,18 @@ impl Widgets {
         ) {
             return self.span_event(scene, editor, trigger, popup, part, change);
         }
-        #[cfg(feature = "text-widgets")]
         if matches!(
             self.pickers.get(&editor).map(|p| &p.model),
             Some(Model::Font(_))
         ) {
             return self.font_event(scene, editor, trigger, popup, part, change);
         }
-        #[cfg(feature = "text-widgets")]
         if matches!(
             self.pickers.get(&editor).map(|p| &p.model),
             Some(Model::Asset(_))
         ) {
             return self.asset_event(scene, editor, trigger, popup, part, change);
         }
-        #[cfg(feature = "text-widgets")]
         if matches!(
             self.pickers.get(&editor).map(|p| &p.model),
             Some(Model::Tree(_))
@@ -751,7 +731,6 @@ impl Widgets {
             ),
             Model::Range(range) => {
                 let saved = range.saved;
-                #[cfg(feature = "text-widgets")]
                 if range.composing(self) {
                     if escape {
                         return Ok(Some(None));
@@ -768,22 +747,18 @@ impl Widgets {
             }
             Model::Period(period) => (Some(PickerValue::Period(period.saved)), false),
             Model::Color(_) => (None, true),
-            #[cfg(feature = "text-widgets")]
             Model::Font(font) => {
                 self.dismiss_font(scene, editor, popup, font.query, escape)?;
                 return Ok(Some(None));
             }
-            #[cfg(feature = "text-widgets")]
             Model::Asset(asset) => {
                 self.dismiss_asset(scene, editor, popup, asset.query, escape)?;
                 return Ok(Some(None));
             }
-            #[cfg(feature = "text-widgets")]
             Model::Tree(tree) => {
                 self.dismiss_tree(scene, editor, popup, tree.query, escape)?;
                 return Ok(Some(None));
             }
-            #[cfg(feature = "text-widgets")]
             Model::Civil(_) => {
                 self.dismiss_civil(scene, editor, escape)?;
                 return Ok(Some(None));
@@ -791,24 +766,19 @@ impl Widgets {
             Model::CalendarRange(_) | Model::RangeSlider(_) | Model::Recorder(_) => {
                 return Ok(None);
             }
-            #[cfg(feature = "text-widgets")]
             Model::Number(_) => return Ok(None),
         };
-        if color {
-            #[cfg(feature = "text-widgets")]
-            if let Model::Color(color) = &picker.model
-                && let Some(hex) = color.hex.filter(|hex| hex.composing(self))
-            {
-                if escape {
-                    return Ok(Some(None));
-                }
-                if let Some(field) = self.text_field_mut(hex.field) {
-                    field.cancel();
-                }
-                scene.invalidate_content(hex.field);
+        if color
+            && let Model::Color(color) = &picker.model
+            && let Some(hex) = color.hex.filter(|hex| hex.composing(self))
+        {
+            if escape {
+                return Ok(Some(None));
             }
-            #[cfg(not(feature = "text-widgets"))]
-            let _ = escape;
+            if let Some(field) = self.text_field_mut(hex.field) {
+                field.cancel();
+            }
+            scene.invalidate_content(hex.field);
         }
         if self.is_gradient(editor) {
             self.gradient_event(scene, editor, Part::Cancel, ControlChange::Activated)?;
@@ -881,9 +851,7 @@ impl Widgets {
         self.forget_icons(node);
         self.text_roles.remove(&node);
         self.scroll_areas.retain(|&id| id != node);
-        #[cfg(feature = "text-widgets")]
         self.text_action_guards.remove(&node);
-        #[cfg(feature = "accessibility")]
         self.accessible_names.remove(&node);
     }
 }

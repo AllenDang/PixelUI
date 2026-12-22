@@ -29,7 +29,6 @@ fn native_word_target_matches_the_rgba_pipeline_and_keeps_padding() {
         canvas.fill(rect(1, 0, 8, 3), rgba(100, 210, 60, 255));
         canvas.fill(rect(4, 2, 6, 6), rgba(17, 14, 250, 120));
         canvas.blit_nearest(&pixmap, rect(-2, 2, 7, 6), rect(2, 1, 8, 5));
-        #[cfg(feature = "widgets")]
         canvas.blit_integer_over_checker(
             &pixmap,
             (-2, 1),
@@ -81,7 +80,6 @@ fn direct_native_patch_preserves_already_flattened_words_and_stride_padding() {
     assert_eq!(words, expected);
 }
 
-#[cfg(feature = "widgets")]
 #[test]
 fn checker_blit_matches_scalar_across_clip_tiles_and_image_edges() {
     let extent = ExtentPx {

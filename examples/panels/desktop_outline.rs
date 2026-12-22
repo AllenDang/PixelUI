@@ -7,7 +7,6 @@ use pixelui::widgets::{
     GroupKind, LabelFormat, LabelLayout, LabelOverflow, OutlineChange, OutlineItem, OutlineModel,
     OutlineView, RowKey, Splitter, TextRole, Theme, Widget, WidgetError, WidgetMessage, Widgets,
 };
-#[cfg(feature = "text-widgets")]
 use pixelui::widgets::{TreePickerMode, TreePickerSpec};
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -226,7 +225,6 @@ pub fn mount(
         },
         LayoutNode::Layer { children: &content },
     ];
-    #[cfg(feature = "text-widgets")]
     let picks = if compact {
         let options = || {
             [
@@ -275,7 +273,6 @@ pub fn mount(
     } else {
         None
     };
-    #[cfg(feature = "text-widgets")]
     let children = {
         let mut children = Vec::from(children);
         if let Some(picks) = &picks {

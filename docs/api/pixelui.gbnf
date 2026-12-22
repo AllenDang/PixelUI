@@ -1,9 +1,8 @@
 # PixelUI 0.3.0. Produce one UTF-8 Rust src/main.rs, without fences or prose.
 # Use Rust 1.95, edition 2024. Use the grammar bundled with your exact dependency.
-# For this checkout, use pixelui = { path = "/path/to/pixelui", default-features = false, features = [] }.
+# For this checkout, use pixelui = { path = "/path/to/pixelui" }.
 # From a published package's own grammar, use version = "=0.3.0" instead of path.
-# seed-window: no features. guided-app and notes-app: ["text-widgets"].
-# chooser-app: ["desktop-services"]. Add "accessibility" for the native bridge.
+# None of the starters need Cargo features. Native services depend on the platform and session.
 # Pixel-themed labels use native Latin bitmaps or installed system fonts; editors keep system shaping.
 # Generate a lockfile once, then cargo check --locked; cargo run --locked --release.
 #
@@ -347,7 +346,6 @@ pi-3-i ::= (
 pi-3-e import-alias?
 |"*"
 |"pan_v1::" pi-4
-|"wayland_queue::" pi-5
 )
 
 pi-3-e ::= (
@@ -361,12 +359,6 @@ pi-3-e ::= (
 |"FileDialogMode"
 |"FileEvent"
 |"FileFilter"
-|"NativeDesktopHost"
-|"NativeInitialFrames"
-|"NativeWaylandSurface"
-|"NativeWaylandTransfer"
-|"NativeWidgetFrame"
-|"NativeX11SystemClipboard"
 |"SceneAppError"
 |"SceneWindow"
 |"ScreenColorChoice"
@@ -374,8 +366,6 @@ pi-3-e ::= (
 |"UiSendError"
 |"UiSender"
 |"WidgetWindow"
-|"native_portal_file_uri"
-|"native_x11_drop_paths"
 |"pan_v1"
 |"run_desktop_windows"
 |"run_interactive_windows"
@@ -383,7 +373,6 @@ pi-3-e ::= (
 |"run_scene_windows"
 |"run_widget_windows"
 |"self"
-|"wayland_queue"
 )
 
 pi-4 ::= (
@@ -413,34 +402,6 @@ pi-4-e ::= (
 |"self"
 |"verify_offscreen"
 |"write_fixture"
-)
-
-pi-5 ::= (
-pi-5-i
-|"{" space pi-5-i space pi-5-t
-)
-
-pi-5-t ::= (
-"}"
-|"," space pi-5-m
-)
-
-pi-5-m ::= (
-"}"
-|pi-5-i space pi-5-t
-)
-
-pi-5-i ::= (
-pi-5-e import-alias?
-|"*"
-)
-
-pi-5-e ::= (
-"DataSourceData"
-|"GlobalData"
-|"OfferData"
-|"TransferHost"
-|"self"
 )
 
 pi-6 ::= (
@@ -1119,7 +1080,7 @@ hex ::= (
 # === BEGIN GENERATED PUBLIC API ===
 # #@path|targets|features. Empty targets = all; empty features = no gate.
 # Path prefixes: w=widgets, d=desktop, l=layout, s=scene, t=text, c=controls, r=raster, i=input.
-# Features: w=widgets, te=text-edit, tw=text-widgets, ds=desktop-services, ax=accessibility, ak=appkit-client, perf=perf-tools, tz=time-zones, lx=linux-native-shell-experiment, mx=macos-native-shell-experiment.
+# Features: perf=perf-tools.
 # Methods/variants belong to their type heading. Private fields are not literal inputs.
 # impl @value = Clone, Copy, Debug, Eq, PartialEq
 # impl @default = Clone, Copy, Debug, Default, Eq, PartialEq
@@ -1137,9 +1098,7 @@ hex ::= (
 #mod raster
 #mod scene
 #struct WindowOptions{title:String,width:u32,height:u32}
-#@pixelui||te
 #mod text
-#@pixelui||w
 #mod widgets
 #@WindowOptions||
 #impl Debug, Default
@@ -1230,7 +1189,6 @@ hex ::= (
 #enum SceneAppError
 #fn run_scene_windows(windows:Vec<SceneWindow>)->Result<(),SceneAppError>
 #struct SceneWindow{options:WindowOptions,scene:Scene,layout:Option<MeasuredLayout>,background:Rgb}
-#@d||ds
 #enum DesktopError
 #enum DesktopEvent
 #enum FileChoice
@@ -1243,7 +1201,6 @@ hex ::= (
 #struct DesktopAccess<'a>{private fields}
 #struct DialogId(u32)
 #struct FileFilter{name:String,extensions:Vec<String>}
-#@d||w
 #enum UiEvent<T>
 #enum UiSendError<T>
 #fn run_interactive_windows(windows:Vec<WidgetWindow>,on_event:impl FnMut(WidgetMessage,&mut Scene,&mut Widgets)->Result<(),WidgetError>+'static)->Result<(),SceneAppError>
@@ -1253,31 +1210,16 @@ hex ::= (
 #struct WidgetWindow{view:SceneWindow,widgets:Widgets}
 #@d||perf|diagnostic
 #mod pan_v1
-#@d|linux|lx|diagnostic
-#struct NativeWidgetFrame{private fields}
-#@d|linux|lx+ds|diagnostic
-#fn native_portal_file_uri(uri:&[u8])->Option<PathBuf>
-#fn native_x11_drop_paths(payload:&[u8])->Vec<PathBuf>
-#mod wayland_queue
-#struct NativeDesktopHost{private fields}
-#struct NativeInitialFrames(private)
-#struct NativeWaylandSurface{private fields}
-#struct NativeWaylandTransfer{private fields}
-#struct NativeX11SystemClipboard(private)
-#@d|macos|mx|diagnostic
-#struct NativeDesktopHost{private fields}
-#struct NativeInitialFrames(private)
-#struct NativeWidgetFrame{private fields}
-#@d::Capabilities||ds
+#@d::Capabilities||
 #impl @value
-#@d::DesktopAccess||ds
+#@d::DesktopAccess||
 #fn capabilities(&self)->Capabilities
 #fn open_window(&mut self,window:WidgetWindow,on_event:impl FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>+'static)->Result<(),DesktopError>
 #fn request_file(&mut self,id:DialogId,request:FileDialog)->Result<(),DesktopError>
 #fn request_screen_color(&mut self,id:DialogId)->Result<(),DesktopError>
 #fn screen_color_available(&self)->bool
 #impl TextClipboard {type Error=DesktopError}
-#@d::DesktopError||ds
+#@d::DesktopError||
 #ClipboardLimit{max_bytes:usize}
 #ClipboardTransfer
 #ClipboardUnavailable
@@ -1291,128 +1233,38 @@ hex ::= (
 #Widget(WidgetError)
 #WindowPending
 #impl Debug, Display, From<WidgetError>, std::error::Error
-#@d::DesktopEvent||ds
+#@d::DesktopEvent||
 #DialogComplete{id:DialogId,choice:FileChoice}
 #File(FileEvent)
 #ScreenColorComplete{id:DialogId,choice:ScreenColorChoice}
 #Widget(WidgetMessage)
 #impl @own
-#@d::DialogId||ds
+#@d::DialogId||
 #impl @value
-#@d::FileChoice||ds
+#@d::FileChoice||
 #NoSelection
 #Selected(PathBuf)
 #SelectedFiles(Vec<PathBuf>)
 #SelectedFolder(PathBuf)
 #impl @own
-#@d::FileDialog||ds
+#@d::FileDialog||
 #Open{title:String}
 #Options{title:String,mode:FileDialogMode,initial_directory:Option<PathBuf>,filters:Vec<FileFilter>}
 #Save{title:String,suggested_name:String}
 #impl @own
-#@d::FileDialogMode||ds
+#@d::FileDialogMode||
 #Folder
 #Open
 #OpenMultiple
 #Save{suggested_name:String}
 #impl @own
-#@d::FileEvent||ds
+#@d::FileEvent||
 #Dropped(PathBuf)
 #HoverEnded
 #Hovered(PathBuf)
 #impl @own
-#@d::FileFilter||ds
+#@d::FileFilter||
 #impl @own
-#@d::NativeDesktopHost|linux|lx+ds|diagnostic
-#fn choose_file(request:FileDialog,parent:&impl raw_window_handle::HasWindowHandle+raw_window_handle::HasDisplayHandle)->FileChoice
-#fn dispatch_wayland(&mut self,frame:&mut NativeWidgetFrame,file:Option<FileEvent>,selection:Option<&mut dyn TextClipboard<Error=DesktopError>>,choose:impl FnOnce(FileDialog)->(FileChoice,bool))->Result<Option<Box<NativeWidgetFrame>>,SceneAppError>
-#fn dispatch_x11(&mut self,frame:&mut NativeWidgetFrame,file:Option<FileEvent>,clipboard:&mut dyn TextClipboard<Error=DesktopError>,choose:impl FnOnce(FileDialog)->(FileChoice,bool))->Result<Option<Box<NativeWidgetFrame>>,SceneAppError>
-#fn initial_windows(windows:Vec<WidgetWindow>,handler:Box<dyn FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>>)->Result<(Self,NativeInitialFrames),SceneAppError>
-#fn open(window:WidgetWindow,handler:impl FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>+'static)->Result<Box<NativeWidgetFrame>,SceneAppError>
-#impl Default
-#@d::NativeDesktopHost|macos|mx|diagnostic
-#fn appkit_windows(windows:Vec<WidgetWindow>,handler:Box<dyn FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>>)->Result<(Self,impl ExactSizeIterator<Item=Box<NativeWidgetFrame>>),SceneAppError>
-#fn complete_appkit(&mut self,frame:&mut NativeWidgetFrame,id:DialogId,choice:FileChoice,clipboard:&mut dyn TextClipboard<Error=DesktopError>)->Result<Option<Box<NativeWidgetFrame>>,SceneAppError>
-#fn dispatch_appkit(&mut self,frame:&mut NativeWidgetFrame,file:Option<FileEvent>,clipboard:&mut dyn TextClipboard<Error=DesktopError>)->Result<AppKitOutcome,SceneAppError>
-#fn initial_windows(windows:Vec<WidgetWindow>,handler:Box<dyn FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>>)->Result<(Self,NativeInitialFrames),SceneAppError>
-#fn open(window:WidgetWindow,handler:impl FnMut(DesktopEvent,&mut Scene,&mut Widgets,&mut DesktopAccess<'_>)->Result<(),DesktopError>+'static)->Result<Box<NativeWidgetFrame>,SceneAppError>
-#impl Default
-#@d::NativeInitialFrames|linux|lx+ds|diagnostic
-#impl ExactSizeIterator, Iterator {type Item=Box<NativeWidgetFrame>}
-#@d::NativeInitialFrames|macos|mx|diagnostic
-#impl ExactSizeIterator, Iterator {type Item=Box<NativeWidgetFrame>}
-#@d::NativeWaylandSurface|linux|lx+ds|diagnostic
-#impl @value
-#@d::NativeWaylandTransfer|linux|lx+ds|diagnostic
-#fn bind(connection:&wayland_client::conn::Connection)->Option<Self>
-#fn bind_with_globals<D>(connection:&wayland_client::conn::Connection,globals:&wayland_client::globals::GlobalList,queue:&wayland_client::event_queue::QueueHandle<D>)->Option<Self> where D:wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager,smithay_client_toolkit::globals::GlobalData>+wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_seat::WlSeat,u32>+wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice,u32>+'static
-#fn clipboard<'a,D>(self:&'a mut Self,key:NativeWaylandSurface,queue:&'a wayland_client::event_queue::QueueHandle<D>)->impl TextClipboard<Error=DesktopError>+'a where D:wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_source::WlDataSource,smithay_client_toolkit::data_device_manager::data_source::DataSourceData>+wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_callback::WlCallback,wayland_backend::sys::client::ObjectId>+'static
-#fn pump(&mut self)->Result<(),DesktopError>
-#fn record_input(&mut self,seat:u32,surface:Option<NativeWaylandSurface>,serial:Option<u32>,keyboard:bool)
-#fn register(&mut self,surface:&wayland_client::protocol::wl_surface::WlSurface)->Option<NativeWaylandSurface>
-#fn registry_event<D>(&mut self,registry:&wayland_client::protocol::wl_registry::WlRegistry,event:wl_registry::Event,queue:&wayland_client::event_queue::QueueHandle<D>) where D:wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_seat::WlSeat,u32>+wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice,u32>+'static
-#fn supports(&self,key:NativeWaylandSurface)->bool
-#fn take_drops(&mut self)->Vec<PendingFileDrop>
-#fn unregister(&mut self,key:NativeWaylandSurface)
-#impl wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_callback::WlCallback,wayland_backend::sys::client::ObjectId,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice,u32,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager,smithay_client_toolkit::globals::GlobalData,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_offer::WlDataOffer,OfferData,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_data_source::WlDataSource,smithay_client_toolkit::data_device_manager::data_source::DataSourceData,D>, wayland_client::event_queue::Dispatch<wayland_client::protocol::wl_seat::WlSeat,u32,D>
-#@d::NativeWidgetFrame|linux|lx|diagnostic
-#fn cancel_preedit(&mut self)->bool
-#fn candidate_anchor(&mut self)->Option<(RectPx,f64)>
-#fn commit(&mut self,value:&str)->bool
-#fn commit_surrounding(&mut self,node:NodeId,value:&str,range:VersionedRange)->Result<bool,TextError>
-#fn edit(&mut self,edit:Edit<'_>)->Result<bool,WidgetError>
-#fn editor(&self)->Option<&TextEditor>
-#fn ime_surrounding(&self,max_bytes:usize)->Option<SurroundingText<'_>>
-#fn input(&mut self,input:Input,extend_selection:bool)->Result<(),SceneAppError>
-#fn local_text_command(&mut self,command:Shortcut)->bool
-#fn local_text_line_edge(&mut self,end:bool,extend:bool)
-#fn local_text_navigation(&mut self,key:Key,extend:bool,repeat:bool)->bool
-#fn new(window:WidgetWindow)->Result<Self,SceneAppError>
-#fn options(&self)->&WindowOptions
-#fn preedit(&mut self,value:&str,cursor:Option<(usize,usize)>)
-#fn private_text_focus(&self)->bool
-#fn resize(&mut self,extent:ExtentPx,scale:f64)->Result<(),SceneAppError>
-#fn submit(&mut self,expose:Option<RectPx>,send:impl FnOnce(ExtentPx,&[u32],RectPx)->Result<(),Box<dyn std::error::Error>>)->Result<(),SceneAppError>
-#fn text_node(&self)->Option<NodeId>
-#fn tick(&mut self,now:Instant,visible:bool)->(Option<Instant>,bool)
-#fn type_character(&mut self,ch:char)->bool
-#@d::NativeWidgetFrame|linux|lx+ax+ds|diagnostic
-#fn accessibility_action(&mut self,request:accesskit::ActionRequest)
-#fn accessibility_changed(&self)->bool
-#fn accessibility_focused(&self)->bool
-#fn accessibility_tree(&mut self)->Option<accesskit::TreeUpdate>
-#@d::NativeWidgetFrame|linux|lx+ds|diagnostic
-#fn has_pending_desktop_event(&self)->bool
-#@d::NativeWidgetFrame|macos|mx|diagnostic
-#fn accessibility_action(&mut self,request:accesskit::ActionRequest)
-#fn accessibility_tree(&mut self)->Option<accesskit::TreeUpdate>
-#fn appkit_cancel(&mut self)->bool
-#fn appkit_editor_key(&mut self,key:Key,extend:bool,repeat:bool)->bool
-#fn appkit_first_rect(&mut self,requested:Option<Utf16Range>)->Option<(RectPx,f64,Option<Utf16Range>)>
-#fn appkit_index_at(&mut self,point:PointPx)->Option<usize>
-#fn appkit_insert(&mut self,value:&str,replacement:Option<Utf16Range>)->Result<bool,TextError>
-#fn appkit_mark(&mut self,value:&str,selected:Option<Utf16Range>,replacement:Option<Utf16Range>)->Result<bool,TextError>
-#fn appkit_snapshot(&self)->Option<Snapshot>
-#fn appkit_substring(&self,proposed:Utf16Range)->Option<(String,Utf16Range)>
-#fn appkit_text_epoch(&self)->Option<u64>
-#fn appkit_unmark(&mut self)->Result<bool,TextError>
-#fn candidate_anchor(&mut self)->Option<(RectPx,f64)>
-#fn commit(&mut self,value:&str)->bool
-#fn edit(&mut self,edit:Edit<'_>)->Result<bool,WidgetError>
-#fn editor(&self)->Option<&TextEditor>
-#fn input(&mut self,input:Input,extend_selection:bool)->Result<(),SceneAppError>
-#fn local_text_line_edge(&mut self,end:bool,extend:bool)
-#fn needs_redraw(&self)->bool
-#fn new(window:WidgetWindow)->Result<Self,SceneAppError>
-#fn options(&self)->&WindowOptions
-#fn preedit(&mut self,value:&str,cursor:Option<(usize,usize)>)
-#fn resize(&mut self,extent:ExtentPx,scale:f64)->Result<(),SceneAppError>
-#fn submit(&mut self,expose:Option<RectPx>,send:impl FnOnce(ExtentPx,&[u32],RectPx)->Result<(),Box<dyn std::error::Error>>)->Result<(),SceneAppError>
-#fn text_node(&self)->Option<NodeId>
-#fn tick(&mut self,now:Instant,visible:bool)->(Option<Instant>,bool)
-#fn type_character(&mut self,ch:char)->bool
-#@d::NativeX11SystemClipboard|linux|lx+ds|diagnostic
-#impl Default, TextClipboard {type Error=DesktopError}
 #@d::SceneAppError||
 #EventLoop(Box<dyn std::error::Error>)
 #FrameAllocation
@@ -1424,29 +1276,27 @@ hex ::= (
 #Surface(Box<dyn std::error::Error>)
 #WindowSizeZero{index:usize}
 #impl Debug, Display, std::error::Error
-#@d::SceneAppError||ds
 #Desktop(DesktopError)
+#Widget(WidgetError)
 #@d::SceneAppError||perf
 #Benchmark(String)
-#@d::SceneAppError||w
-#Widget(WidgetError)
-#@d::ScreenColorChoice||ds
+#@d::ScreenColorChoice||
 #NoSelection
 #Picked(Rgba)
 #impl @value
-#@d::UiEvent||w
+#@d::UiEvent||
 #Message(T)
 #Ready
 #Widget(WidgetMessage)
 #impl Debug
-#@d::UiSendError||w
+#@d::UiSendError||
 #Closed(T)
 #Full(T)
 #impl Debug, Eq, PartialEq
-#@d::UiSender||w
+#@d::UiSender||
 #fn try_send(&self,message:T)->Result<(),UiSendError<T>>
 #impl Clone
-#@d::WidgetWindow||w
+#@d::WidgetWindow||
 #fn validate(&self)->Result<(),WidgetError>
 #@d::pan_v1||perf|diagnostic
 #enum Size {Hd,Uhd}
@@ -1458,15 +1308,6 @@ hex ::= (
 #impl Clone, Copy
 #@d::pan_v1::Work||perf|diagnostic
 #impl Clone, Copy
-#@d::wayland_queue|linux|lx+ds|diagnostic
-#re-export DataSourceData = smithay_client_toolkit::data_device_manager::data_source::DataSourceData
-#re-export GlobalData = smithay_client_toolkit::globals::GlobalData
-#struct OfferData(private)
-#trait TransferHost:Sized+'static
-#@d::wayland_queue::OfferData|linux|lx+ds|diagnostic
-#impl Clone, Default
-#@d::wayland_queue::TransferHost|linux|lx+ds|diagnostic
-#fn enqueue_transfer(&mut self,event:impl FnOnce(&mut NativeWaylandTransfer)+'static)
 #@i||
 #enum Input
 #enum Key
@@ -1659,9 +1500,8 @@ hex ::= (
 #NotModalRoot{node:NodeId}
 #UnknownNode{node:NodeId}
 #impl @error
-#@t||ak
+#@t||
 #mod appkit
-#@t||te
 #enum ClipboardAction {Copy,Cut,Paste}
 #enum ClipboardError<E>
 #enum Direction {Backward,Forward}
@@ -1682,19 +1522,19 @@ hex ::= (
 #struct Utf16Range{location:usize,length:usize}
 #struct VersionedRange{revision:Revision,range:ByteRange}
 #trait TextClipboard
-#@t::ByteRange||te
+#@t::ByteRange||
 #impl @value
-#@t::ClipboardAction||te
+#@t::ClipboardAction||
 #impl @value
-#@t::ClipboardError||te
+#@t::ClipboardError||
 #Editor(TextError)
 #Service(E)
 #impl Debug, Display, Eq, PartialEq, std::error::Error
-#@t::ClipboardWrite||te
+#@t::ClipboardWrite||
 #fn confirmed(&self)->Option<bool>
-#@t::Direction||te
+#@t::Direction||
 #impl @value
-#@t::Edit||te
+#@t::Edit||
 #Delete(Direction)
 #Insert(&'a str)
 #Move{direction:Direction,extend:bool}
@@ -1702,19 +1542,19 @@ hex ::= (
 #ReplaceAll(&'a str)
 #Select(Selection)
 #Undo
-#@t::ImeSession||te
+#@t::ImeSession||
 #impl @value
-#@t::Revision||te
+#@t::Revision||
 #impl @value
-#@t::Selection||te
+#@t::Selection||
 #fn range(self)->ByteRange
 #impl @value
-#@t::TextClipboard||te
+#@t::TextClipboard||
 #fn publish_text(&mut self,text:&str)->Result<ClipboardWrite,Self::Error>
 #fn read_text(&mut self)->Result<Option<String>,Self::Error>
 #fn write_text(&mut self,text:&str)->Result<(),Self::Error>
 #type Error
-#@t::TextEditor||te
+#@t::TextEditor||
 #fn apply(&mut self,edit:Edit<'_>)->Result<bool,TextError>
 #fn begin_ime(&mut self)->Result<ImeSession,TextError>
 #fn cancel_ime(&mut self,session:ImeSession)->Result<(),TextError>
@@ -1729,7 +1569,7 @@ hex ::= (
 #fn revision(&self)->Revision
 #fn selection(&self)->Selection
 #fn text(&self)->&str
-#@t::TextError||te
+#@t::TextError||
 #CompositionActive
 #ContextUnavailable
 #CounterExhausted
@@ -1741,18 +1581,18 @@ hex ::= (
 #StaleRevision
 #StaleSession
 #impl @error
-#@t::TextMode||te
+#@t::TextMode||
 #impl @value
-#@t::TextOptions||te
+#@t::TextOptions||
 #impl @default
-#@t::Utf16Range||te
+#@t::Utf16Range||
 #impl @value
-#@t::VersionedRange||te
+#@t::VersionedRange||
 #impl @value
-#@t::appkit||ak
+#@t::appkit||
 #struct Client{private fields}
 #struct Snapshot{text:String,selected:Utf16Range,marked:Option<Utf16Range>,caret_byte:Option<usize>}
-#@t::appkit::Client||ak
+#@t::appkit::Client||
 #fn cancel(&mut self)
 #fn committed(&self)->&str
 #fn edit(&mut self,edit:Edit<'_>)->Result<bool,TextError>
@@ -1762,7 +1602,7 @@ hex ::= (
 #fn snapshot(&self)->Snapshot
 #fn substring(&self,range:Utf16Range)->Result<(String,Utf16Range),TextError>
 #fn unmark(&mut self)->Result<bool,TextError>
-#@w||tw
+#@w||
 #enum ComboMode {Strict,FreeText}
 #enum ComboValue
 #enum TreePickerMode {Tree,Cascade}
@@ -1779,11 +1619,9 @@ hex ::= (
 #struct SymbolItem{key:RowKey,glyph:String,name:String,category:String,keywords:String}
 #struct TextField{private fields}
 #struct TreePickerSpec{items:Vec<OutlineItem>,mode:TreePickerMode,allow_branches:bool,selected:Option<RowKey>}
-#@w||tz
 #enum LocalTimeResolution
 #fn resolve_local_time(zone:&str,date:CivilDate,time:CivilTime)->Option<LocalTimeResolution>
 #fn time_zone_data_version()->&'static str
-#@w||w
 #const BUILTIN_ICONS:&[(&str,Icon)]=CATALOG
 #const MAX_LABEL_BYTES:usize=4096
 #enum CivilError {DateOutOfRange,TimeOutOfRange}
@@ -1882,19 +1720,19 @@ hex ::= (
 #struct WidgetEvent{node:NodeId,control:ControlId,change:ControlChange}
 #struct Widgets{private fields}
 #trait CustomWidget:Any+Send+Sync
-#@w::CanvasView||w
+#@w::CanvasView||
 #impl @value
-#@w::CivilDate||w
+#@w::CivilDate||
 #const fn day(self)->u8
 #const fn month(self)->CivilMonth
 #fn new(month:CivilMonth,day:u8)->Result<Self,CivilError>
 #fn with_month(self,month:CivilMonth)->Self
 #impl @ordered
-#@w::CivilError||w
+#@w::CivilError||
 #impl @error
-#@w::CivilLimits||tw
+#@w::CivilLimits||
 #impl Clone, Copy, Debug, Default
-#@w::CivilMonth||w
+#@w::CivilMonth||
 #const fn month(self)->u8
 #const fn year(self)->u16
 #fn cells(self,week_start:Weekday)->[Option<CivilDate>;42]
@@ -1902,59 +1740,59 @@ hex ::= (
 #fn days(self)->u8
 #fn new(year:u16,month:u8)->Result<Self,CivilError>
 #impl @ordered
-#@w::CivilPeriod||w
+#@w::CivilPeriod||
 #IsoWeek{year:u16,week:u8}
 #Month(CivilMonth)
 #Quarter{year:u16,quarter:u8}
 #Year(u16)
 #impl @value
-#@w::CivilTime||w
+#@w::CivilTime||
 #const fn hour(self)->u8
 #const fn minute(self)->u8
 #fn add_minutes(self,delta:i32)->(i32,Self)
 #fn new(hour:u8,minute:u8)->Result<Self,CivilError>
 #impl @ordered
-#@w::ColorChange||w
+#@w::ColorChange||
 #Cancelled(Rgba)
 #Committed(Rgba)
 #Preview(Rgba)
 #impl @value
-#@w::ColorChannel||w
+#@w::ColorChannel||
 #const fn value(self,color:Rgba)->u8
 #impl @value
-#@w::ColorDraft||w
+#@w::ColorDraft||
 #const fn new(color:Rgba)->Self
 #fn apply(&mut self,edit:ColorEdit)->ColorChange
-#@w::ColorEdit||w
+#@w::ColorEdit||
 #Cancel
 #Commit
 #Pick(Rgba)
 #SetChannel{channel:ColorChannel,value:u8}
 #impl @value
-#@w::ColumnKey||w
+#@w::ColumnKey||
 #impl @ordered
-#@w::ComboMode||tw
+#@w::ComboMode||
 #impl @value
-#@w::ComboValue||tw
+#@w::ComboValue||
 #Choice(RowKey)
 #Text(String)
 #impl @own
-#@w::ControlHandle||w
+#@w::ControlHandle||
 #impl Clone, Copy, Debug, Eq, Hash, PartialEq
-#@w::CustomAccessibility||w
+#@w::CustomAccessibility||
 #impl Clone, Copy, Debug, PartialEq
-#@w::CustomAction||w
+#@w::CustomAction||
 #impl @value
-#@w::CustomEvent||w
+#@w::CustomEvent||
 #Accessibility(CustomAction)
 #CaptureLost
 #FocusLost
 #Input(CustomInput)
 #PointerExited
 #impl Clone, Copy, Debug, PartialEq
-#@w::CustomInput||w
+#@w::CustomInput||
 #impl Clone, Copy, Debug, PartialEq
-#@w::CustomPaint||w
+#@w::CustomPaint||
 #const fn bounds(&self)->RectPx
 #const fn clip(&self)->RectPx
 #const fn focused(&self)->bool
@@ -1962,63 +1800,63 @@ hex ::= (
 #fn blit_nearest(&mut self,source:&Pixmap<'_>,destination:RectPx)
 #fn blit_nine_slice(&mut self,source:&Pixmap<'_>,destination:RectPx,insets:SliceInsetsPx)->Result<(),RasterError>
 #fn fill(&mut self,area:RectPx,color:Rgba)
-#@w::CustomResponse||w
+#@w::CustomResponse||
 #Changed
 #Emit{code:u32,changed:bool}
 #Handled
 #Ignored
 #impl @value
-#@w::CustomRole||w
+#@w::CustomRole||
 #Button
 #Canvas
 #Label
 #Slider{min:f64,max:f64,value:f64}
 #impl Clone, Copy, Debug, PartialEq
-#@w::CustomWidget||w
+#@w::CustomWidget||
 #fn accessibility(&self)->Option<CustomAccessibility<'_>>
 #fn event(&mut self,event:CustomEvent)->CustomResponse
 #fn hit_test(&self,position:PointPx,bounds:RectPx,scale:f64)->bool
 #fn paint(&self,paint:&mut CustomPaint<'_,'_>)
-#@w::DateSpan||w
+#@w::DateSpan||
 #impl @value
-#@w::DialogOutcome||w
+#@w::DialogOutcome||
 #impl @value
-#@w::DropdownSpec||w
+#@w::DropdownSpec||
 #impl @value
-#@w::FontValue||tw
+#@w::FontValue||
 #impl @own
-#@w::GradientStop||w
+#@w::GradientStop||
 #impl @value
-#@w::GridItem||w
+#@w::GridItem||
 #impl Debug, Eq, PartialEq
-#@w::GroupKind||w
+#@w::GroupKind||
 #impl @value
-#@w::Icon||w
+#@w::Icon||
 #const fn from_pattern(pattern:&[&str])->Option<Self>
 #const fn from_rows(rows:[u16;16])->Self
 #fn named(name:&str)->Option<Self>
 #impl @value
-#@w::IconStyle||w
+#@w::IconStyle||
 #impl @value
-#@w::Image||w
+#@w::Image||
 #const fn extent(&self)->ExtentPx
 #fn new(extent:ExtentPx,pixels:Vec<Pixel>)->Result<Self,WidgetError>
 #fn pixels(&self)->&[Pixel]
-#@w::LabelAlign||w
+#@w::LabelAlign||
 #Center
 #Left
 #Right
 #impl @default
-#@w::LabelFormat||w
+#@w::LabelFormat||
 #impl Default
-#@w::LabelLayout||w
+#@w::LabelLayout||
 #impl @default
-#@w::LabelOverflow||w
+#@w::LabelOverflow||
 #Clip
 #Ellipsis
 #Wrap
 #impl @default
-#@w::List||w
+#@w::List||
 #fn from_rows(row_height_logical:u16,rows:Vec<ListRow>)->Result<Self,WidgetError>
 #fn is_section(&self,row:RowIndex)->bool
 #fn label(&self,row:RowIndex)->Option<&str>
@@ -2027,40 +1865,40 @@ hex ::= (
 #fn with_ax_click_activation(self)->Self
 #fn with_reordering(self)->Result<Self,WidgetError>
 #fn with_selection_mode(self,mode:ListSelectionMode)->Self
-#@w::ListRow||w
+#@w::ListRow||
 #fn item(key:RowKey,label:impl Into<String>)->Self
 #fn section(key:RowKey,label:impl Into<String>)->Self
 #impl @own
-#@w::ListRowKind||w
+#@w::ListRowKind||
 #impl @value
-#@w::ListSelectionMode||w
+#@w::ListSelectionMode||
 #Multiple
 #Single
 #impl @default
-#@w::LocalTimeResolution||tz
+#@w::LocalTimeResolution||
 #Fold{earlier:i64,later:i64}
 #Gap
 #Unique(i64)
 #impl @value
-#@w::OutlineAction||w
+#@w::OutlineAction||
 #Select(RowKey)
 #SetExpanded{key:RowKey,expanded:bool}
 #impl @value
-#@w::OutlineChange||w
+#@w::OutlineChange||
 #Expanded{key:RowKey,expanded:bool,selection:Option<RowKey>}
 #Selected(RowKey)
 #Unchanged
 #impl @value
-#@w::OutlineError||w
+#@w::OutlineError||
 #Cycle
 #DuplicateKey(RowKey)
 #HiddenKey(RowKey)
 #InvalidLabel(RowKey)
 #UnknownKey(RowKey)
 #impl @error
-#@w::OutlineItem||w
+#@w::OutlineItem||
 #impl Debug, Eq, PartialEq
-#@w::OutlineModel||w
+#@w::OutlineModel||
 #const fn selected(&self)->Option<RowKey>
 #fn apply(&mut self,action:OutlineAction)->Result<OutlineChange,OutlineError>
 #fn new(items:Vec<OutlineItem>)->Result<Self,OutlineError>
@@ -2069,49 +1907,49 @@ hex ::= (
 #fn visible_count(&self)->usize
 #fn visible_index(&self,key:RowKey)->Option<usize>
 #fn visible_rows(&self,display_range:Range<u64>)->impl ExactSizeIterator<Item=OutlineRow<'_>>
-#@w::OutlineRow||w
+#@w::OutlineRow||
 #impl @value
-#@w::OutlineUpdateError||w
+#@w::OutlineUpdateError||
 #Data(OutlineError)
 #NotOutline{node:NodeId}
 #UnknownNode{node:NodeId}
 #impl @error
-#@w::OutlineView||w
+#@w::OutlineView||
 #const fn model(&self)->&OutlineModel
 #fn new(model:OutlineModel,row_height:u16)->Result<Self,WidgetError>
-#@w::OverlayKind||w
+#@w::OverlayKind||
 #impl @value
-#@w::OverlayPlacement||w
+#@w::OverlayPlacement||
 #Anchor(NodeId)
 #Center
 #Context(NodeId)
 #Sheet
 #Side(NodeId)
 #impl @value
-#@w::PageAction||w
+#@w::PageAction||
 #Back
 #Push(PageId)
 #Select(PageId)
 #impl @value
-#@w::PageChange||w
+#@w::PageChange||
 #Shown{previous:PageId,current:PageId}
 #Unchanged
 #impl @value
-#@w::PageDeck||w
+#@w::PageDeck||
 #const fn active(&self)->PageId
 #fn apply(&mut self,scene:&mut Scene,action:PageAction)->Result<PageChange,WidgetError>
 #fn can_go_back(&self)->bool
 #fn new(scene:&mut Scene,mode:PageMode,specs:&[PageSpec],initial:PageId)->Result<Self,WidgetError>
-#@w::PageId||w
+#@w::PageId||
 #impl @ordered
-#@w::PageMode||w
+#@w::PageMode||
 #impl @value
-#@w::PageSpec||w
+#@w::PageSpec||
 #impl @value
-#@w::Picker||w
+#@w::Picker||
 #fn layout(self)->LayoutNode<'static>
 #impl @value
-#@w::PickerChange||w
+#@w::PickerChange||
 #CalendarRange(DateSpan)
 #Color(ColorChange)
 #Date(CivilDate)
@@ -2120,10 +1958,9 @@ hex ::= (
 #Period(CivilPeriod)
 #Time(CivilTime)
 #impl @value
-#@w::PickerSpec||tw
+#@w::PickerSpec||
 #ColorStudio{value:Rgba,palette:&'a [(&'a str,Rgba)]}
 #ColorWithHex{value:Rgba,palette:&'a [(&'a str,Rgba)]}
-#@w::PickerSpec||w
 #CalendarRange{value:Option<DateSpan>,initial_month:CivilMonth,min:Option<CivilDate>,max:Option<CivilDate>,disabled_dates:&'a [CivilDate],disabled_weekdays:&'a [Weekday],week_start:Weekday}
 #Color{value:Rgba,palette:&'a [(&'a str,Rgba)]}
 #DateRange{value:DateSpan,min:Option<CivilDate>,max:Option<CivilDate>,week_start:Weekday}
@@ -2132,7 +1969,7 @@ hex ::= (
 #Period(CivilPeriod)
 #Time(CivilTime)
 #impl Clone, Copy
-#@w::PickerValue||w
+#@w::PickerValue||
 #CalendarRange(Option<DateSpan>)
 #Color(Rgba)
 #Date(CivilDate)
@@ -2141,7 +1978,7 @@ hex ::= (
 #Period(CivilPeriod)
 #Time(CivilTime)
 #impl @value
-#@w::PixelCanvas||w
+#@w::PixelCanvas||
 #const fn image(&self)->&Image
 #fn centered(image:Image,zoom:u8)->Result<Self,WidgetError>
 #fn hit_texel(&self,viewport:RectPx,pointer:PointPx)->Option<Texel>
@@ -2150,21 +1987,21 @@ hex ::= (
 #fn sample_color(&self,texel:Texel)->Option<Rgba>
 #fn view(&self,scale:f64)->Option<CanvasView>
 #fn with_scaled_initial_zoom(self)->Self
-#@w::Progress||w
+#@w::Progress||
 #impl @value
-#@w::RowIndex||w
+#@w::RowIndex||
 #impl @ordered
-#@w::RowKey||w
+#@w::RowKey||
 #impl @ordered
-#@w::ScrollArea||w
+#@w::ScrollArea||
 #fn new(clip:NodeId,layout:MeasuredLayout)->Self
 #fn with_stretched_height(self)->Self
 #fn with_width_reflow(self,minimum_width:u32)->Self
-#@w::ScrollAxis||w
+#@w::ScrollAxis||
 #impl @value
-#@w::ScrollOffsetPx||w
+#@w::ScrollOffsetPx||
 #impl @value
-#@w::ScrollPort||w
+#@w::ScrollPort||
 #fn drag_thumb(&mut self,axis:ScrollAxis,size:ScrollSizePx,track_px:u32,minimum_px:u32,start_px:i64)->bool
 #fn offset(&self,size:ScrollSizePx)->ScrollOffsetPx
 #fn place_child(&self,viewport:RectPx,size:ScrollSizePx,child:RectPx)->RectPx
@@ -2173,32 +2010,32 @@ hex ::= (
 #fn thumb(&self,axis:ScrollAxis,size:ScrollSizePx,track_px:u32,minimum_px:u32)->Option<ScrollThumbPx>
 #fn visible_tracks(&self,axis:ScrollAxis,size:ScrollSizePx,track_px:NonZeroU32)->Range<u64>
 #impl Default
-#@w::ScrollSizePx||w
+#@w::ScrollSizePx||
 #impl @value
-#@w::ScrollThumbPx||w
+#@w::ScrollThumbPx||
 #impl @value
-#@w::ScrollView||w
+#@w::ScrollView||
 #fn offset(&self,content:u64,viewport:u32)->u64
 #fn place_child(&self,viewport:RectPx,content_height:u64,child:RectPx)->RectPx
 #fn scroll(&mut self,delta_px:i64,content:u64,viewport:u32)->bool
 #impl Default
-#@w::SelectOption||tw
+#@w::SelectOption||
 #impl @own
-#@w::Skin||w
+#@w::Skin||
 #const fn image(&self)->&Image
 #const fn insets(&self)->SliceInsetsPx
 #fn new(image:Image,insets:SliceInsetsPx)->Result<Self,WidgetError>
-#@w::SortDirection||w
+#@w::SortDirection||
 #impl @value
-#@w::Splitter||w
+#@w::Splitter||
 #fn basis_points(&self)->u16
 #fn for_layout(container:NodeId,divider:NodeId,layout:&MeasuredLayout)->Result<Self,WidgetError>
 #fn new(container:NodeId,axis:StripAxis,position:SplitPosition)->Self
-#@w::StatusKind||w
+#@w::StatusKind||
 #impl @value
-#@w::TableColumn||w
+#@w::TableColumn||
 #impl Debug, Eq, PartialEq
-#@w::TableError||w
+#@w::TableError||
 #DuplicateRow{row:RowKey}
 #InvalidColumnCount
 #InvalidColumn{column:ColumnKey}
@@ -2206,7 +2043,7 @@ hex ::= (
 #UnknownColumn{column:ColumnKey}
 #UnknownRow{row:RowKey}
 #impl @error
-#@w::TableModel||w
+#@w::TableModel||
 #const fn sort(&self)->Option<TableSort>
 #fn column_ordering(&self,column:ColumnKey)->Result<TableOrdering,TableError>
 #fn columns(&self)->&[TableColumn]
@@ -2221,52 +2058,51 @@ hex ::= (
 #fn set_selected(&mut self,row:RowKey,selected:bool)->Result<bool,TableError>
 #fn set_sort(&mut self,sort:Option<TableSort>)->Result<bool,TableError>
 #fn visible_rows(&self,display_range:Range<u64>)->impl ExactSizeIterator<Item=&TableRow>
-#@w::TableOrdering||w
+#@w::TableOrdering||
 #Lexical
 #Natural
 #impl @default
-#@w::TableRow||w
+#@w::TableRow||
 #impl Debug, Eq, PartialEq
-#@w::TableSort||w
+#@w::TableSort||
 #impl @value
-#@w::TableUpdateError||w
+#@w::TableUpdateError||
 #Data(TableError)
 #NotTable{node:NodeId}
 #UnknownNode{node:NodeId}
 #impl @error
-#@w::TableView||w
+#@w::TableView||
 #const fn model(&self)->&TableModel
 #fn new(model:TableModel,row_height:u16)->Result<Self,WidgetError>
 #fn try_with_stretched_column(self,column:ColumnKey)->Result<Self,TableError>
 #fn with_stretched_column(self,column:ColumnKey)->Self
-#@w::Texel||w
+#@w::Texel||
 #impl @value
-#@w::TextField||tw
+#@w::TextField||
 #fn editor(&self)->&TextEditor
 #fn new(options:TextOptions,value:String)->Result<Self,TextError>
 #fn password(max_bytes:usize,value:String)->Result<Self,TextError>
 #fn search(max_bytes:usize,value:String)->Result<Self,TextError>
-#@w::TextRole||w
+#@w::TextRole||
 #Body
 #Heading
 #Hint
 #Ui
 #impl @default
-#@w::Theme||w
+#@w::Theme||
 #impl @default
-#@w::ToolbarItem||w
+#@w::ToolbarItem||
 #impl Clone, Copy, Debug
-#@w::TreePickerMode||tw
+#@w::TreePickerMode||
 #impl @value
-#@w::VirtualGrid||w
+#@w::VirtualGrid||
 #fn items(&self)->&[GridItem]
 #fn new(tile:LogicalSize,gap:u16,items:Vec<GridItem>)->Result<Self,WidgetError>
 #fn selected(&self)->Option<RowKey>
-#@w::Weekday||w
+#@w::Weekday||
 #impl @value
-#@w::Widget||tw
+#@w::Widget||
 #TextField(Box<TextField>)
-#@w::Widget||w
 #CommandItem{id:ControlId}
 #Control{id:ControlId,spec:ControlSpec,label:String,skin:Option<Skin>}
 #Group{label:String,kind:GroupKind}
@@ -2286,12 +2122,11 @@ hex ::= (
 #Table(Box<TableView>)
 #Tooltip{text:String}
 #VirtualGrid(Box<VirtualGrid>)
-#@w::WidgetError||tw
+#@w::WidgetError||
 #InvalidSearchSuggestions{field:NodeId,list:NodeId}
 #InvalidSelect
 #NotTextField{node:NodeId}
 #Text(TextError)
-#@w::WidgetError||w
 #Control(ControlError)
 #DuplicateNode{node:NodeId}
 #FullPageHistory
@@ -2326,9 +2161,9 @@ hex ::= (
 #UnknownPage{page:PageId}
 #WrongPageMode
 #impl Debug, Display, From<ControlError>, From<RasterError>, From<SceneError>, std::error::Error
-#@w::WidgetEvent||w
+#@w::WidgetEvent||
 #impl @value
-#@w::WidgetMessage||tw
+#@w::WidgetMessage||
 #AssetChanged{node:NodeId}
 #ComboChanged{node:NodeId}
 #ComboQuery{node:NodeId,revision:u64}
@@ -2339,7 +2174,6 @@ hex ::= (
 #SelectChanged{node:NodeId}
 #TextChanged{node:NodeId,revision:Revision}
 #TreePickerChanged{node:NodeId}
-#@w::WidgetMessage||w
 #CanvasPicked{node:NodeId,texel:Texel}
 #CanvasViewChanged{node:NodeId}
 #Control(WidgetEvent)
@@ -2361,9 +2195,8 @@ hex ::= (
 #TableSelected{node:NodeId,row:RowKey}
 #TableSorted{node:NodeId,sort:TableSort}
 #impl @value
-#@w::Widgets||ax
+#@w::Widgets||
 #fn set_accessible_name(&mut self,scene:&mut Scene,node:NodeId,name:String)->Result<(),WidgetError>
-#@w::Widgets||tw
 #fn asset_picker_keys(&self,scene:&Scene,node:NodeId)->Option<&[RowKey]>
 #fn bind_search_suggestions(&mut self,scene:&Scene,field:NodeId,list:NodeId)->Result<(),WidgetError>
 #fn bind_text_submit(&mut self,scene:&mut Scene,field:NodeId,button:Option<ControlId>)->Result<(),WidgetError>
@@ -2394,10 +2227,8 @@ hex ::= (
 #fn set_text_action_guards(&mut self,scene:&mut Scene,field:NodeId,commands:&[ControlId])->Result<(),WidgetError>
 #fn text_editor(&self,node:NodeId)->Option<&TextEditor>
 #fn tree_picker_path(&self,scene:&Scene,node:NodeId)->Option<Vec<RowKey>>
-#@w::Widgets||tz
 #fn mount_time_zone_picker(&mut self,scene:&mut Scene,parent:Option<NodeId>,label:&str,initial:Option<&str>)->Result<Picker,WidgetError>
 #fn time_zone_value(&self,scene:&Scene,node:NodeId)->Option<&'static str>
-#@w::Widgets||w
 #fn bind(&mut self,scene:&Scene,node:NodeId,widget:Widget)->Result<(),WidgetError>
 #fn bind_context_menu(&mut self,scene:&Scene,anchor:NodeId,menu:NodeId)->Result<(),WidgetError>
 #fn bind_custom(&mut self,scene:&mut Scene,node:NodeId,widget:impl CustomWidget)->Result<(),WidgetError>
@@ -2474,32 +2305,32 @@ hex ::= (
 #fn table_model(&self,node:NodeId)->Option<&TableModel>
 #fn text_role(&self,scene:&Scene,node:NodeId)->Option<TextRole>
 #fn widget(&self,scene:&Scene,node:NodeId)->Option<&Widget>
-#@w::components||w
+#@w::components||
 #mod disclosure
 #mod display
 #mod floating
 #mod navigation
 #mod rich_text
 #mod toast
-#@w::components::disclosure||w
+#@w::components::disclosure||
 #enum AccordionMode
 #struct Accordion{private fields}
 #struct Collapsible{private fields}
 #struct DisclosureSectionSpec{id:ControlId,trigger:NodeId,content:NodeId,label:String,expanded:bool}
-#@w::components::disclosure::Accordion||w
+#@w::components::disclosure::Accordion||
 #fn bind(scene:&mut Scene,widgets:&mut Widgets,mode:AccordionMode,sections:Vec<DisclosureSectionSpec>)->Result<Self,WidgetError>
 #fn sections(&self)->&[Collapsible]
 #impl Debug
-#@w::components::disclosure::AccordionMode||w
+#@w::components::disclosure::AccordionMode||
 #Multiple
 #Single
 #impl @default
-#@w::components::disclosure::Collapsible||w
+#@w::components::disclosure::Collapsible||
 #fn bind(scene:&mut Scene,widgets:&mut Widgets,section:DisclosureSectionSpec)->Result<Self,WidgetError>
 #fn expanded(&self,scene:&Scene,widgets:&Widgets)->Option<bool>
 #fn set_expanded(&self,scene:&mut Scene,widgets:&mut Widgets,expanded:bool)->Result<WidgetEvent,WidgetError>
 #impl Clone, Copy, Debug
-#@w::components::display||w
+#@w::components::display||
 #enum Tone
 #fn alert(widgets:&mut Widgets,scene:&mut Scene,parent:Option<NodeId>,bounds:RectPx,message:impl Into<String>,tone:Tone)->Result<NodeId,WidgetError>
 #fn avatar(widgets:&mut Widgets,scene:&mut Scene,parent:Option<NodeId>,bounds:RectPx,avatar:Avatar)->Result<NodeId,WidgetError>
@@ -2510,20 +2341,20 @@ hex ::= (
 #fn set_avatar_image(widgets:&mut Widgets,scene:&mut Scene,node:NodeId,image:Option<Image>)->Result<(),WidgetError>
 #fn skeleton(widgets:&mut Widgets,scene:&mut Scene,parent:Option<NodeId>,bounds:RectPx)->Result<NodeId,WidgetError>
 #struct Avatar{private fields}
-#@w::components::display::Avatar||w
+#@w::components::display::Avatar||
 #fn new(name:impl Into<String>)->Self
 #fn with_image(self,image:Image)->Self
-#@w::components::display::Tone||w
+#@w::components::display::Tone||
 #Error
 #Info
 #Neutral
 #Success
 #Warning
 #impl @default
-#@w::components::floating||w
+#@w::components::floating||
 #struct FloatingPanelSpec{title:String,position:[u32;2],size:LogicalSize,resize_minimum:Option<LogicalSize>}
 #struct FloatingPanel{private fields}
-#@w::components::floating::FloatingPanel||w
+#@w::components::floating::FloatingPanel||
 #const fn body(self)->NodeId
 #const fn root(self)->NodeId
 #fn bounds(self,scene:&Scene)->Option<RectPx>
@@ -2531,7 +2362,7 @@ hex ::= (
 #fn is_geometry_change(self,message:&WidgetMessage)->bool
 #fn layout_body(self,scene:&mut Scene,widgets:&mut Widgets,layout:MeasuredLayout)->Result<(),WidgetError>
 #impl @value
-#@w::components::navigation||w
+#@w::components::navigation||
 #enum BreadcrumbAction
 #enum PaginationAction
 #enum PaginationMode
@@ -2541,66 +2372,66 @@ hex ::= (
 #struct Pagination{private fields}
 #struct StepItem<'a>{title:&'a str,description:Option<&'a str>,icon:Option<IconStyle>,width:u32}
 #struct Steps{private fields}
-#@w::components::navigation::Breadcrumb||w
+#@w::components::navigation::Breadcrumb||
 #fn action(&self,event:WidgetEvent)->Option<BreadcrumbAction>
 #fn current_node(&self)->NodeId
 #fn mount(scene:&mut Scene,widgets:&mut Widgets,parent:Option<NodeId>,ancestors:&[BreadcrumbItem<'_>],current:&str,current_width:u32)->Result<Self,WidgetError>
 #fn with_layout<R>(&self,use_layout:impl FnOnce(LayoutNode<'_>)->R)->R
-#@w::components::navigation::BreadcrumbAction||w
+#@w::components::navigation::BreadcrumbAction||
 #Navigate(ControlId)
 #impl @value
-#@w::components::navigation::BreadcrumbItem||w
+#@w::components::navigation::BreadcrumbItem||
 #impl Clone, Copy, Debug
-#@w::components::navigation::Pagination||w
+#@w::components::navigation::Pagination||
 #fn action(&self,event:WidgetEvent)->Option<PaginationAction>
 #fn current(&self)->Option<usize>
 #fn mount(scene:&mut Scene,widgets:&mut Widgets,parent:Option<NodeId>,page_count:usize,current:usize,mode:PaginationMode,ids:&[ControlId])->Result<Self,WidgetError>
 #fn set_current(&mut self,scene:&mut Scene,widgets:&mut Widgets,current:usize)->Result<(),WidgetError>
 #fn with_layout<R>(&self,use_layout:impl FnOnce(LayoutNode<'_>)->R)->R
-#@w::components::navigation::PaginationAction||w
+#@w::components::navigation::PaginationAction||
 #SelectPage(usize)
 #impl @value
-#@w::components::navigation::PaginationMode||w
+#@w::components::navigation::PaginationMode||
 #Numbered{siblings:usize}
 #Simple
 #fn control_count(self,page_count:usize)->usize
 #impl @value
-#@w::components::navigation::StepItem||w
+#@w::components::navigation::StepItem||
 #impl Clone, Copy, Debug
-#@w::components::navigation::StepState||w
+#@w::components::navigation::StepState||
 #impl @value
-#@w::components::navigation::Steps||w
+#@w::components::navigation::Steps||
 #fn mount(scene:&mut Scene,widgets:&mut Widgets,parent:Option<NodeId>,axis:StripAxis,items:&[StepItem<'_>],current:usize,failed:&[usize])->Result<Self,WidgetError>
 #fn set_progress(&mut self,scene:&mut Scene,widgets:&mut Widgets,current:usize,failed:&[usize])->Result<(),WidgetError>
 #fn state(&self,index:usize)->Option<StepState>
 #fn with_layout<R>(&self,use_layout:impl FnOnce(LayoutNode<'_>)->R)->R
-#@w::components::rich_text||w
+#@w::components::rich_text||
 #struct RichText{private fields}
 #struct TextRun{private fields}
-#@w::components::rich_text::RichText||w
+#@w::components::rich_text::RichText||
 #fn align(self,align:LabelAlign)->Self
 #fn bind(self,widgets:&mut Widgets,scene:&mut Scene,node:NodeId)->Result<(),WidgetError>
 #fn new(runs:impl IntoIterator<Item=TextRun>)->Result<Self,WidgetError>
 #fn text(&self)->&str
 #impl Clone, CustomWidget, Debug
-#@w::components::rich_text::TextRun||w
+#@w::components::rich_text::TextRun||
 #fn bold(self)->Self
 #fn code(self)->Self
 #fn color(self,ink:Rgba)->Self
 #fn italic(self)->Self
 #fn new(text:impl Into<String>)->Self
 #impl Clone, Debug
-#@w::components::toast||w
+#@w::components::toast||
 #enum ToastPosition
 #struct ToastAction{private fields}
 #struct ToastId(private)
 #struct ToastSpec{private fields}
-#@w::components::toast::ToastAction||w
+#@w::components::toast::ToastAction||
 #fn new(label:impl Into<String>,control:ControlId)->Self
 #impl @own
-#@w::components::toast::ToastId||w
+#@w::components::toast::ToastId||
 #impl Clone, Copy, Debug, Eq, Hash, PartialEq
-#@w::components::toast::ToastPosition||w
+#@w::components::toast::ToastPosition||
 #BottomCenter
 #BottomLeft
 #BottomRight
@@ -2608,7 +2439,7 @@ hex ::= (
 #TopLeft
 #TopRight
 #impl @default
-#@w::components::toast::ToastSpec||w
+#@w::components::toast::ToastSpec||
 #fn action(self,action:ToastAction)->Self
 #fn description(self,text:impl Into<String>)->Self
 #fn duration(self,duration:Duration)->Self
@@ -2620,8 +2451,8 @@ hex ::= (
 # === END GENERATED PUBLIC API ===
 #
 # Compose: start with a public use pixelui::...; import. GBNF balances Rust;
-# Cargo checks types and ownership. API headings show owners and feature gates.
-# Use constructors/Default for private fields. desktop-services doesn't imply text-widgets.
+# Cargo checks types and ownership. API headings show owners and any target or opt-in requirements.
+# Use constructors/Default for private fields.
 # WindowOptions -> SceneWindow; WidgetWindow adds Widgets. run_widget_windows
 # only sends Control; run_interactive_windows sends WidgetMessage;
 # run_desktop_windows adds services via DesktopAccess and DesktopEvent.
@@ -2675,11 +2506,11 @@ hex ::= (
 #
 # Lay out picker.layout(). Date closes on pick; other popups Apply, Esc cancels.
 # mount_civil_picker: YYYY-MM-DD, HH:MM, month jump and inclusive CivilLimits.
-# DateRange includes both endpoints; text-widgets adds exact entry.
+# DateRange includes both endpoints and supports exact entry.
 # CalendarRange is inline: choose both endpoints to emit the inclusive range;
 # Escape discards the pending endpoint without altering the committed range.
 # Period represents civil month/year/quarter/ISO week, never an invented date.
-# Popup Color has an SV plane, hue/opacity, and (text-widgets) Hex or R,G,B,A
+# Popup Color has an SV plane, hue/opacity, and Hex or R,G,B,A
 # bytes. Hex accepts #RRGGBB (opaque) or #RRGGBBAA; invalid text/preedit blocks
 # Apply. Inline Hex/Studio also accept Hex. Save ColorChange::Committed, not Preview.
 # On CanvasPicked, read Widget::PixelCanvas via widget(scene,node). Pass
@@ -2702,15 +2533,15 @@ hex ::= (
 # an app command ControlId. Row shortcuts are hints, not registrations.
 # Symbol picker uses app data. Insert edits the target once, with normal undo.
 # Recorder rebinds a command only while focused; Escape leaves it unchanged.
-# time-zones: read the IANA name on SelectChanged; resolve_local_time reports
+# Time zone picker: read the IANA name on SelectChanged; resolve_local_time reports
 # gap/fold explicitly. Store name, not index, and check the bundled version.
 # Gradients: stops use offsets 0–1000; Apply commits. Sample straight sRGB+A.
-# screen-color: check screen_color_available before requesting a native sample.
+# On macOS, check screen_color_available before requesting a native sample.
 # Only ScreenColorChoice::Picked carries color on ScreenColorComplete.
 #
 # FileDialog::Options: check file_dialog_options. Folder, batch, and single
 # results differ. Initial directory is absolute; filters are bare extensions.
 # Match DialogId; NoSelection has no path. Selection does no I/O.
-# appkit-client adapts owner-side UTF-16, not Cocoa callbacks or redaction.
+# text::appkit::Client adapts owner-side UTF-16, not Cocoa callbacks or redaction.
 # Async: clone UiSender from Ready/Widget; try_send wakes that window. Update
 # its model on Message; Full/Closed return payload. No runtime or services required.

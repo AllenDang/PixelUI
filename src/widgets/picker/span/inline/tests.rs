@@ -543,7 +543,6 @@ fn calendar_range_escape_cancels_held_day_release() {
     );
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn calendar_range_ax_click_does_not_follow_recycled_day_identity() {
     use accesskit::{Action, ActionRequest, NodeId as AxId, TreeId};
@@ -619,7 +618,6 @@ fn calendar_range_ax_click_does_not_follow_recycled_day_identity() {
     assert!(widgets.picker_range_day(day));
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn calendar_range_ax_reports_both_committed_dates_and_ignores_preview() {
     use accesskit::{NodeId as AxId, Role};

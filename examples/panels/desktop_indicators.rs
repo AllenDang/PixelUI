@@ -5,7 +5,6 @@ use pixelui::controls::{
 use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::layout::{LayoutNode, LogicalSize, MeasuredLayout};
 use pixelui::scene::{NodeId, RectPx, Rgba, Scene};
-#[cfg(feature = "text-widgets")]
 use pixelui::widgets::NumberInputSpec;
 use pixelui::widgets::{
     DropdownSpec, Icon, IconStyle, LabelAlign, LabelFormat, LabelLayout, LabelOverflow,
@@ -345,7 +344,6 @@ pub fn mount(
         children.push(LayoutNode::Layer {
             children: &status_layers,
         });
-        #[cfg(feature = "text-widgets")]
         {
             let stroke = widgets.mount_number_input(
                 scene,

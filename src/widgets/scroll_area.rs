@@ -272,12 +272,10 @@ impl ScrollArea {
             .paint(&self.offset, canvas, clip, scale, theme);
     }
 
-    #[cfg(feature = "accessibility")]
     pub(super) fn ax_state(&self, node: &mut accesskit::Node, bounds: RectPx, scale: f64) {
         self.offset.ax_both(node, self.tracks(bounds, scale).size);
     }
 
-    #[cfg(feature = "accessibility")]
     pub(super) fn ax_scroll(
         &mut self,
         bounds: RectPx,

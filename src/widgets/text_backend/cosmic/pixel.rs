@@ -194,7 +194,7 @@ impl SplitStem {
                     && sample(x + 1, row) < COVERAGE
             })
             .count()
-            >= self.rows.div_ceil(2) + 1
+            > self.rows.div_ceil(2)
     }
 }
 

@@ -35,7 +35,6 @@ impl Shortcut {
         })
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn components(self) -> (u8, bool) {
         (self.letter, self.shift)
     }
@@ -116,12 +115,10 @@ pub struct InputState {
 }
 
 impl InputState {
-    #[cfg(feature = "widgets")]
     pub(crate) fn pointer(&self) -> Option<PointPx> {
         self.pointer
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn focused(&self) -> bool {
         self.focused
     }

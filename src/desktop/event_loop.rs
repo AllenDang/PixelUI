@@ -25,7 +25,7 @@ impl ApplicationHandler<NativeEvent> for App {
         let result = (|| {
             let context = Context::new(event_loop.owned_display_handle())
                 .map_err(|error| SceneAppError::Surface(Box::new(error)))?;
-            #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+            #[cfg(target_os = "linux")]
             if self.desktop_events.is_some() && self.wayland.is_none() {
                 self.wayland =
                     services::wayland::WaylandServices::connect(event_loop.owned_display_handle());
@@ -33,11 +33,10 @@ impl ApplicationHandler<NativeEvent> for App {
             for panel in &mut self.panels {
                 if panel.native.is_none() {
                     panel.open(event_loop, &context)?;
-                    #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+                    #[cfg(target_os = "linux")]
                     if let Some(wayland) = &mut self.wayland {
                         wayland.register(panel.native.as_ref().expect("opened panel").window());
                     }
-                    #[cfg(feature = "accessibility")]
                     if panel.widgets.is_some() {
                         let window = panel.native.as_ref().expect("opened panel").window();
                         panel.ax = Some(accesskit_winit::Adapter::with_event_loop_proxy(
@@ -49,7 +48,6 @@ impl ApplicationHandler<NativeEvent> for App {
                     }
                 }
             }
-            #[cfg(feature = "widgets")]
             if let Some(callback) = &mut self.ui_events {
                 let proxy = self.event_proxy.as_ref().expect("event loop proxy");
                 for panel in &mut self.panels {
@@ -68,26 +66,22 @@ impl ApplicationHandler<NativeEvent> for App {
     }
 
     fn suspended(&mut self, _: &ActiveEventLoop) {
-        #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+        #[cfg(target_os = "linux")]
         {
             self.wayland = None;
         }
         for panel in &mut self.panels {
-            #[cfg(feature = "widgets")]
             {
                 panel.ui_inbox = None;
             }
-            #[cfg(feature = "desktop-services")]
             {
                 panel.file_picker = None;
             }
             let _ = panel.apply_input(Input::WindowFocused { focused: false });
             panel.modifiers = ModifiersState::empty();
-            #[cfg(feature = "text-widgets")]
             if let Some(state) = &mut panel.widgets {
                 state.ime = text_input::BasicIme::default();
             }
-            #[cfg(feature = "accessibility")]
             {
                 panel.ax = None;
                 panel.ax_dirty = false;
@@ -100,7 +94,7 @@ impl ApplicationHandler<NativeEvent> for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+        #[cfg(target_os = "linux")]
         self.pump_data_device();
         let Some(index) = live_window_index(self.panels.iter().map(Panel::native_window_id), id)
         else {
@@ -108,11 +102,10 @@ impl ApplicationHandler<NativeEvent> for App {
         };
         #[cfg(all(feature = "perf-tools", target_os = "macos"))]
         footprint::event(&event);
-        #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+        #[cfg(target_os = "linux")]
         if let Some(wayland) = &mut self.wayland {
             wayland.begin_input(id, &event);
         }
-        #[cfg(feature = "accessibility")]
         {
             let panel = &mut self.panels[index];
             if let Some(adapter) = &mut panel.ax {
@@ -122,12 +115,9 @@ impl ApplicationHandler<NativeEvent> for App {
                 panel.ax_dirty = true;
             }
         }
-        #[cfg(feature = "desktop-services")]
         let clipboard = self.desktop_events.is_some();
-        #[cfg(not(feature = "desktop-services"))]
-        let clipboard = false;
         if matches!(event, WindowEvent::CloseRequested | WindowEvent::Destroyed) {
-            #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+            #[cfg(target_os = "linux")]
             if let Some(wayland) = &mut self.wayland {
                 wayland.unregister(
                     self.panels[index]
@@ -148,18 +138,12 @@ impl ApplicationHandler<NativeEvent> for App {
             self.error = Some(error);
             event_loop.exit();
         }
-        #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+        #[cfg(target_os = "linux")]
         if let Some(wayland) = &mut self.wayland {
             wayland.end_input();
         }
     }
 
-    #[cfg(any(
-        target_os = "macos",
-        feature = "widgets",
-        feature = "perf-tools",
-        all(feature = "desktop-services", target_os = "linux")
-    ))]
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         use winit::event_loop::ControlFlow;
         event_loop.set_control_flow(ControlFlow::Wait);
@@ -169,20 +153,13 @@ impl ApplicationHandler<NativeEvent> for App {
             let next = self
                 .panels
                 .iter_mut()
-                .filter_map(|panel| {
-                    let idle = panel.reclaim_quiet_raster(now);
-                    let retry = panel
-                        .native
-                        .as_mut()
-                        .and_then(|surface| surface.next_retry(now));
-                    idle.into_iter().chain(retry).min()
-                })
+                .filter_map(|panel| panel.reclaim_quiet_raster(now))
                 .min();
             if let Some(next) = next {
                 event_loop.set_control_flow(ControlFlow::WaitUntil(next));
             }
         }
-        #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+        #[cfg(target_os = "linux")]
         {
             self.pump_data_device();
             if let Err(error) = self.deliver_ready_cuts(event_loop) {
@@ -224,7 +201,6 @@ impl ApplicationHandler<NativeEvent> for App {
             self.error = Some(error);
             event_loop.exit();
         }
-        #[cfg(feature = "widgets")]
         {
             let now = std::time::Instant::now();
             let next = self
@@ -260,7 +236,7 @@ impl ApplicationHandler<NativeEvent> for App {
         }
         // winit 0.30.13 treats even EAGAIN as fatal when it next flushes
         // this same display. Hand it a drained output queue after callbacks.
-        #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+        #[cfg(target_os = "linux")]
         if self.error.is_none()
             && let Some(wayland) = &self.wayland
             && let Err(error) = wayland.flush_before_host()
@@ -270,7 +246,6 @@ impl ApplicationHandler<NativeEvent> for App {
         }
     }
 
-    #[cfg(feature = "widgets")]
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: NativeEvent) {
         match event {
             NativeEvent::UiMessage(event) => {
@@ -288,16 +263,14 @@ impl ApplicationHandler<NativeEvent> for App {
                     event_loop.exit();
                 }
             }
-            #[cfg(feature = "accessibility")]
             NativeEvent::Accessibility(event) => self.accessibility_event(event_loop, event),
-            #[cfg(feature = "desktop-services")]
             NativeEvent::PollFilePicker(id) => {
                 if let Err(error) = self.poll_file_picker(event_loop, id) {
                     self.error = Some(error);
                     event_loop.exit();
                 }
             }
-            #[cfg(all(target_os = "macos", feature = "screen-color"))]
+            #[cfg(target_os = "macos")]
             NativeEvent::ScreenColorComplete(window, id, choice) => {
                 if self
                     .screen_sampler
@@ -325,7 +298,6 @@ impl ApplicationHandler<NativeEvent> for App {
     }
 }
 
-#[cfg(feature = "accessibility")]
 impl App {
     fn accessibility_event(&mut self, event_loop: &ActiveEventLoop, event: accesskit_winit::Event) {
         let Some(index) = self.panels.iter().position(|panel| {
@@ -373,7 +345,7 @@ impl Panel {
 }
 
 impl App {
-    #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+    #[cfg(target_os = "linux")]
     fn pump_data_device(&mut self) {
         if self
             .wayland
@@ -384,9 +356,8 @@ impl App {
         }
     }
 
-    #[cfg(all(feature = "desktop-services", target_os = "linux"))]
+    #[cfg(target_os = "linux")]
     fn deliver_ready_cuts(&mut self, event_loop: &ActiveEventLoop) -> Result<(), SceneAppError> {
-        #[cfg(feature = "text-widgets")]
         for index in 0..self.panels.len() {
             let panel = &mut self.panels[index];
             if let Some(window) = panel.native_window_id()
@@ -401,8 +372,6 @@ impl App {
                 self.deliver_desktop_event(event_loop, index, None)?;
             }
         }
-        #[cfg(not(feature = "text-widgets"))]
-        let _ = event_loop;
         Ok(())
     }
 
@@ -411,11 +380,9 @@ impl App {
         _event_loop: &ActiveEventLoop,
         _index: usize,
     ) -> Result<(), SceneAppError> {
-        #[cfg(feature = "desktop-services")]
         if self.desktop_events.is_some() {
             return self.deliver_desktop_event(_event_loop, _index, None);
         }
-        #[cfg(feature = "widgets")]
         if let Some(callback) = &mut self.ui_events {
             let panel = &mut self.panels[_index];
             if let Some(event) = panel
@@ -427,7 +394,6 @@ impl App {
             }
             return Ok(());
         }
-        #[cfg(feature = "widgets")]
         if let Some(callback) = &mut self.widget_events {
             let panel = &mut self.panels[_index];
             if panel.dispatch_widget(callback)?
@@ -440,7 +406,6 @@ impl App {
         Ok(())
     }
 
-    #[cfg(feature = "desktop-services")]
     pub(super) fn deliver_desktop_event(
         &mut self,
         event_loop: &ActiveEventLoop,
@@ -448,9 +413,9 @@ impl App {
         complete: Option<DesktopEvent>,
     ) -> Result<(), SceneAppError> {
         let screen_color = services::screen_color::ScreenAccess {
-            #[cfg(all(target_os = "macos", feature = "screen-color"))]
+            #[cfg(target_os = "macos")]
             busy: self.screen_sampler.is_some(),
-            available: cfg!(all(target_os = "macos", feature = "screen-color")),
+            available: cfg!(target_os = "macos"),
             ..Default::default()
         };
         let panel = &mut self.panels[index];
@@ -484,7 +449,7 @@ impl App {
                 .expect("event loop proxy")
                 .send_event(NativeEvent::PollFilePicker(id));
         }
-        #[cfg(all(target_os = "macos", feature = "screen-color"))]
+        #[cfg(target_os = "macos")]
         if let Some(id) = sample
             && let Some(window) = panel.native_window_id()
         {
@@ -502,7 +467,7 @@ impl App {
                 );
             }
         }
-        #[cfg(not(all(target_os = "macos", feature = "screen-color")))]
+        #[cfg(not(target_os = "macos"))]
         let _ = sample;
         if let Some(next) = next {
             let services::PendingWindow { window, handler } = *next;

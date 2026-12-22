@@ -49,7 +49,7 @@
 2. **用 Drawing 做视觉母版，用 Data 和 Text 做反证。** 保留灯笼、深紫和琥珀。只给可操作控件留典型像素凸起，普通分组与数据行用安静的平面。按这一规则检查密集列表是否还能扫描、文本是否更舒服，再推广到其他页。
 3. **窄屏优先级而不是比例缩小。** 保留现在的宽屏铺满和标签换行。再验证 426×350、826×475、1120×680：关键动作、标签、焦点不得截断；Inspector 等次要区域可折叠或换到下一行；长数据区继续滚动。避免为了铺满窗口而把按钮或演示底板拉成一整大片。
 
-复拍方法：设置 `PIXELUI_GALLERY_CAPTURE` 为一个已存在的目录，运行 `cargo test --locked -p pixelui-integration-tests --features macos-native-shell-experiment --test gallery_tabs`。测试把离屏 PPM 写到该目录，不接管当前桌面。
+复拍方法：设置 `PIXELUI_GALLERY_CAPTURE` 为一个已存在的目录，运行 `cargo test --locked -p pixelui-integration-tests --test gallery_tabs`。测试把离屏 PPM 写到该目录，不接管当前桌面。
 
 ## 第一轮实现复查
 
@@ -74,4 +74,4 @@
 
 在 426×350、826×475、1120×680 逻辑像素以及 1×、1.25×、2× 共捕获 **63 帧**并检查关键目标的可见范围。截图位于 `target/visual-completion/png/`，窄窗合图是 `target/visual-completion/compact-1x-overview.png`（另有 1.25×、2×）。`states-selected-and-focused-gray.png` 显示未激活的 Text 键盘焦点与 Controls 的选中底边可同时辨认。标称选中底边和邻近选中面约 **4.01:1**，未选中标签上奶油色焦点角标约 **8.50:1**；局部对比值不是 WCAG 认证。
 
-macOS 普通字形离屏套件通过（192 库测试、11 Gallery、2 表单）；全特性库测试 200 个通过。Linux x86-64 容器通过 196 库测试、11 Gallery、3 表单，私有 shell 24 通过 / 1 忽略。Windows 只做了 MSVC 交叉检查。严格 Clippy、33 个工具测试、58 个锁定生成消费者及普通 Release Gallery 构建均通过。本文验收的是视觉重构及其保留式交互；不代替真实桌面、外部读屏、系统输入法、文件面板或发布资格，也不重算主观总分。
+macOS 普通字形离屏套件通过（192 库测试、11 Gallery、2 表单）。Linux x86-64 容器通过 196 库测试、11 Gallery、3 表单。Windows 只做了 MSVC 交叉检查。严格 Clippy、33 个工具测试、58 个锁定生成消费者及普通 Release Gallery 构建均通过。本文验收的是视觉重构及其保留式交互；不代替真实桌面、外部读屏、系统输入法、文件面板或发布资格，也不重算主观总分。

@@ -597,7 +597,6 @@ fn measured_body_rejects_foreign_or_multiply_owned_geometry() {
     assert_eq!(h.scene.widget_bounds(body), Some(rect(0, 0, 0, 0)));
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn accessibility_bounds_follow_keyboard_movement_and_hide_with_panel() {
     let mut h = Harness::new();

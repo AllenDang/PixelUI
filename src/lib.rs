@@ -10,9 +10,7 @@ pub mod layout;
 mod node_map;
 pub mod raster;
 pub mod scene;
-#[cfg(feature = "text-edit")]
 pub mod text;
-#[cfg(feature = "widgets")]
 pub mod widgets;
 
 use std::{error::Error, num::NonZeroU32};

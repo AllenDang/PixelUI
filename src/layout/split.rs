@@ -4,7 +4,6 @@ use std::sync::{
     Arc,
     atomic::{AtomicU16, Ordering},
 };
-#[cfg(feature = "widgets")]
 use std::sync::{Mutex, OnceLock};
 
 use super::LayoutError;
@@ -41,11 +40,9 @@ impl SplitPosition {
     }
 }
 
-#[cfg(feature = "widgets")]
 #[derive(Clone, Default)]
 pub(crate) struct SplitMetrics(Arc<Mutex<Option<SplitGeometry>>>);
 
-#[cfg(feature = "widgets")]
 impl SplitMetrics {
     pub(crate) fn read(&self) -> Option<SplitGeometry> {
         *self.0.lock().expect("split geometry lock")
@@ -62,7 +59,6 @@ impl SplitMetrics {
 
 /// Keep the inputs to the layout's forward mapping. The divider's snapped
 /// physical position is monotone in the share, but not a linear pixel ratio.
-#[cfg(feature = "widgets")]
 #[derive(Clone, Copy)]
 pub(crate) struct SplitGeometry {
     pub(super) start: u32,
@@ -73,7 +69,6 @@ pub(crate) struct SplitGeometry {
     pub(crate) arranged_share: u16,
 }
 
-#[cfg(feature = "widgets")]
 impl SplitGeometry {
     fn before(self, share: u16) -> u32 {
         lengths(self.length, self.divider, self.minimum, share)[0]
@@ -161,7 +156,6 @@ impl SplitGeometry {
     /// Pick a numeric value that can be sent back to SetValue without changing
     /// the published leading edge. The rounded ratio alone need not do that
     /// at a clamped endpoint, or within a subpixel plateau.
-    #[cfg(feature = "accessibility")]
     pub(crate) fn accessible_share(self, share: u16) -> u16 {
         let edge = self.edge(share);
         let rounded = self.realized_share(share);
@@ -179,7 +173,6 @@ impl SplitGeometry {
         }
     }
 
-    #[cfg(feature = "accessibility")]
     pub(crate) fn accessible_range(self) -> Option<(u16, u16)> {
         Some((
             self.accessible_share(self.usable_from(0, true)?),
@@ -187,7 +180,6 @@ impl SplitGeometry {
         ))
     }
 
-    #[cfg(feature = "accessibility")]
     pub(crate) fn set_visible_share(self, requested: u16, desired: u16) -> Option<u16> {
         if desired > TOTAL {
             return None;
@@ -252,7 +244,6 @@ impl SplitGeometry {
 pub(crate) struct SplitWatch {
     position: SplitPosition,
     last: AtomicU16,
-    #[cfg(feature = "widgets")]
     pub(crate) metrics: OnceLock<SplitMetrics>,
 }
 
@@ -261,14 +252,12 @@ impl SplitWatch {
         Self {
             position: position.clone(),
             last: AtomicU16::new(position.basis_points()),
-            #[cfg(feature = "widgets")]
             metrics: OnceLock::new(),
         }
     }
     pub(super) fn tracks(&self, position: &SplitPosition) -> bool {
         self.position.same(position)
     }
-    #[cfg(feature = "widgets")]
     pub(crate) fn position(&self) -> &SplitPosition {
         &self.position
     }
@@ -305,5 +294,5 @@ pub(super) fn lengths(length: u32, divider: u32, minimum: [u32; 2], share: u16) 
     [before, grip, available - before]
 }
 
-#[cfg(all(test, feature = "widgets"))]
+#[cfg(test)]
 mod tests;

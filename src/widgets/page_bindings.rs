@@ -86,7 +86,6 @@ impl Widgets {
     }
 
     pub(super) fn visibility_owned(&self, node: NodeId) -> bool {
-        #[cfg(feature = "text-widgets")]
         if matches!(self.by_node.get(&node), Some(Widget::List(list)) if list.search.is_some()) {
             return true;
         }

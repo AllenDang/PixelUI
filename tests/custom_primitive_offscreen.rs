@@ -1,17 +1,7 @@
 //! Drive the independent public-API scrubber through shared retained desktop paths.
-#![cfg(all(
-    feature = "accessibility",
-    any(
-        all(target_os = "macos", feature = "macos-native-shell-experiment"),
-        all(
-            target_os = "linux",
-            target_env = "gnu",
-            feature = "linux-native-shell-experiment"
-        )
-    )
-))]
+#![cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
 
-#[path = "../tools/fixtures/gbnf/compose_custom.rs"]
+#[path = "fixtures/compose_custom.rs"]
 mod scrubber;
 
 use accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId};

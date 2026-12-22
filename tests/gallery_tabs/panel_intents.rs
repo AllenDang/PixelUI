@@ -1560,7 +1560,6 @@ fn shortcut_recorder_suppresses_commands_rejects_conflicts_and_clears_binding() 
     );
 }
 
-#[cfg(feature = "time-zones")]
 #[test]
 fn time_zone_picker_searches_regions_without_changing_the_civil_time() {
     use pixelui::input::Key;

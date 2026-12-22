@@ -278,7 +278,6 @@ impl Builder<'_> {
         }
         let (caption, caption_leaf) = self.label("Find family or style", 260, 18)?;
         self.widgets.label_field(self.scene, query, Some(caption))?;
-        #[cfg(feature = "accessibility")]
         {
             self.widgets
                 .set_accessible_name(self.scene, family, "Families".into())?;

@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn ax_focus_moves_the_real_caret_and_keeps_sensitive_text_out_of_snapshot() {
     use accesskit::{Action, ActionRequest, NodeId as AxId, Role, TreeId};
@@ -45,7 +44,6 @@ fn ax_focus_moves_the_real_caret_and_keeps_sensitive_text_out_of_snapshot() {
     assert_eq!(frame.accessibility_tree().unwrap().focus, AxId(0));
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn background_ax_focus_supersedes_remembered_focus_on_the_next_activation() {
     use accesskit::{Action, ActionRequest, NodeId as AxId, TreeId};

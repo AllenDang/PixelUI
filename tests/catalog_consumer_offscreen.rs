@@ -1,12 +1,7 @@
 //! Exercise the public catalog consumer through retained input and its real handler.
-#![cfg(all(
-    target_os = "macos",
-    feature = "macos-native-shell-experiment",
-    feature = "desktop-services",
-    feature = "accessibility"
-))]
+#![cfg(target_os = "macos")]
 
-#[path = "../tools/api-consumers/catalog.rs"]
+#[path = "fixtures/catalog.rs"]
 mod catalog;
 #[path = "api_consumers_offscreen/harness.rs"]
 mod harness;
@@ -60,7 +55,7 @@ fn catalog_keeps_the_selected_key_through_resize_refresh_and_page_round_trip() {
     };
     let place = center(jade(&mut frame));
     click(&mut frame, place);
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
     assert_eq!(jade(&mut frame).is_selected(), Some(true));
     assert_eq!(jade(&mut frame).column_index(), Some(2));
@@ -76,9 +71,9 @@ fn catalog_keeps_the_selected_key_through_resize_refresh_and_page_round_trip() {
     assert_eq!(columns(&mut frame), 1);
     assert_eq!(jade(&mut frame).row_index(), Some(2));
     click_label(&mut frame, "Refresh");
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
     assert_eq!(jade(&mut frame).is_selected(), Some(true));
     assert_eq!(jade(&mut frame).row_index(), Some(0));
@@ -91,22 +86,22 @@ fn catalog_keeps_the_selected_key_through_resize_refresh_and_page_round_trip() {
         .is_some()
     };
     click_label(&mut frame, "About");
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
     assert!(find(&mut frame, |n| n.role() == Role::Grid).is_none());
     assert!(!details(&mut frame));
     click_label(&mut frame, "Details");
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
     assert!(details(&mut frame));
     click_label(&mut frame, "Catalog");
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
     assert_eq!(jade(&mut frame).is_selected(), Some(true));
     assert_eq!(active_tile(&mut frame), selected);
     assert!(!details(&mut frame));
     click_label(&mut frame, "About");
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
     assert!(details(&mut frame));
 

@@ -14,7 +14,6 @@ use crate::{
 
 mod updates;
 pub use updates::TableUpdateError;
-#[cfg(feature = "accessibility")]
 pub(super) mod ax;
 
 #[derive(Clone, Copy)]

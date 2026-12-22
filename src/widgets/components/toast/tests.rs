@@ -551,7 +551,6 @@ fn action_uses_the_declared_control_and_dismissal_obeys_pointer_and_keyboard_rou
     assert_eq!(scene.capture_owner(), None);
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn ax_live_status_and_buttons_share_the_retained_lifecycle() {
     use accesskit::{Action, ActionRequest, Live, NodeId as AxId, Role, TreeId};

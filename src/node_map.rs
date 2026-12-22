@@ -28,7 +28,6 @@ impl<V> NodeMap<V> {
         Some(&mut self.entries[slot].1)
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn contains_key(&self, key: &NodeId) -> bool {
         self.index.contains_key(&key.storage_key())
     }
@@ -55,7 +54,6 @@ impl<V> NodeMap<V> {
         Some(value)
     }
 
-    #[cfg(feature = "widgets")]
     pub(crate) fn keys(&self) -> impl Iterator<Item = &NodeId> {
         self.index.values().map(|&slot| &self.entries[slot].0)
     }

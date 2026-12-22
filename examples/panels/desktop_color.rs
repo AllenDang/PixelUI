@@ -2,7 +2,6 @@ use pixelui::desktop::{WidgetWindow, run_interactive_windows};
 use pixelui::layout::MeasuredLayout;
 use pixelui::scene::{NodeId, Rgba, Scene};
 use pixelui::widgets::{PickerSpec, Theme, Widget, WidgetError, WidgetMessage, Widgets};
-#[cfg(feature = "text-widgets")]
 use pixelui::{
     layout::LayoutNode,
     raster::{ExtentPx, Pixel},
@@ -62,13 +61,7 @@ pub fn mount(
     widgets: &mut Widgets,
     root: Option<NodeId>,
 ) -> Result<(MeasuredLayout, DemoHandler), Box<dyn std::error::Error>> {
-    #[cfg(feature = "text-widgets")]
     let spec = PickerSpec::ColorStudio {
-        value: INITIAL,
-        palette: &PALETTE,
-    };
-    #[cfg(not(feature = "text-widgets"))]
-    let spec = PickerSpec::Color {
         value: INITIAL,
         palette: &PALETTE,
     };
@@ -78,7 +71,6 @@ pub fn mount(
         widgets.mount_picker(scene, root, spec)?
     };
     let layout = MeasuredLayout::measure(&picker.layout())?;
-    #[cfg(feature = "text-widgets")]
     let layout = if root.is_some() {
         let items = [
             ("Lantern sketch", "Image"),
@@ -171,7 +163,6 @@ pub fn mount(
             {
                 match widgets.preview_picker_color(scene, picker.node, color) {
                     Ok(_) => {}
-                    #[cfg(feature = "text-widgets")]
                     Err(WidgetError::Text(pixelui::text::TextError::CompositionActive)) => {}
                     Err(error) => return Err(error),
                 }

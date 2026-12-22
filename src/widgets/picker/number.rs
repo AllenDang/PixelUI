@@ -129,7 +129,6 @@ impl Builder<'_> {
         self.widgets.label_field(self.scene, field, Some(caption))?;
         let (minus, less) = self.control(Part::NumberStep(false), "−", button(), 32, 28)?;
         let (plus, more) = self.control(Part::NumberStep(true), "+", button(), 32, 28)?;
-        #[cfg(feature = "accessibility")]
         {
             self.widgets
                 .set_accessible_name(self.scene, minus.node, "Decrease".into())?;
@@ -298,7 +297,6 @@ impl Widgets {
         true
     }
 
-    #[cfg(feature = "accessibility")]
     pub(in crate::widgets) fn number_ax_spec(&self, field: NodeId) -> Option<&NumberInputSpec> {
         let &(node, Part::NumberField) = self.picker_parts.get(&field)? else {
             return None;

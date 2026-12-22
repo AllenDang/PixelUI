@@ -34,11 +34,9 @@ pub struct List {
     multiple: Option<super::row_selection::RowSelection>,
     directory: Option<Box<super::list_rows::ListDirectory>>,
     pub(super) scroll: ScrollView,
-    #[cfg(feature = "text-widgets")]
     pub(super) search: Option<NodeId>,
     row_height: u16,
     reorderable: bool,
-    #[cfg(feature = "accessibility")]
     pub(super) activate_on_ax_click: bool,
 }
 
@@ -56,11 +54,9 @@ impl List {
             multiple: None,
             directory: None,
             scroll: ScrollView::default(),
-            #[cfg(feature = "text-widgets")]
             search: None,
             row_height: row_height_logical,
             reorderable: false,
-            #[cfg(feature = "accessibility")]
             activate_on_ax_click: false,
         })
     }
@@ -80,15 +76,12 @@ impl List {
     /// single-select row, matching a pointer click or keyboard Enter.
     /// Arrows still only select. Multiple selection still toggles on Click.
     pub fn with_ax_click_activation(self) -> Self {
-        #[cfg(feature = "accessibility")]
         {
             Self {
                 activate_on_ax_click: true,
                 ..self
             }
         }
-        #[cfg(not(feature = "accessibility"))]
-        self
     }
 
     /// Label by the stable source index carried in list messages, not display position.
@@ -212,7 +205,6 @@ impl List {
         self.multiple.is_some()
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(super) fn item_count(&self) -> usize {
         (0..self.labels.len())
             .filter_map(|i| self.source_at(i))
@@ -320,20 +312,14 @@ impl Widgets {
     }
 
     pub(super) fn is_select_chip_list(&self, _node: NodeId) -> bool {
-        #[cfg(feature = "text-widgets")]
         {
             matches!(
                 self.select_parts.get(&_node),
                 Some((_, super::select::Part::Chips))
             )
         }
-        #[cfg(not(feature = "text-widgets"))]
-        {
-            false
-        }
     }
 
-    #[cfg(feature = "text-widgets")]
     pub(super) fn keep_asset_list_cursor(
         &mut self,
         scene: &mut Scene,

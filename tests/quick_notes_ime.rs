@@ -1,10 +1,5 @@
 //! Run the real Quick Notes callback with an offscreen retained AX/IME driver.
-#![cfg(all(
-    target_os = "macos",
-    feature = "macos-native-shell-experiment",
-    feature = "desktop-services",
-    feature = "accessibility"
-))]
+#![cfg(target_os = "macos")]
 
 #[path = "../examples/quick_notes.rs"]
 mod recipe;
@@ -81,7 +76,7 @@ fn quick_notes_routes_idle_add_and_both_keys_without_submitting_a_live_mark() {
         .unwrap();
     assert_eq!(frame.text_node(), Some(draft));
     assert!(frame.commit("草稿"));
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
     let (add, bounds) = frame
         .accessibility_tree()
@@ -130,13 +125,17 @@ fn quick_notes_routes_idle_add_and_both_keys_without_submitting_a_live_mark() {
         }
     };
     for mark in ["候選", ""] {
-        frame.appkit_mark(mark, None, None).unwrap();
+        if mark.is_empty() {
+            assert!(frame.begin_preedit());
+        } else {
+            frame.preedit(mark, None);
+        }
         assert!(frame.editor().unwrap().is_composing());
         frame.accessibility_action(click());
-        host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+        host.dispatch_pending(&mut frame, None, &mut NoClipboard)
             .unwrap();
         pointer_click(&mut frame);
-        host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+        host.dispatch_pending(&mut frame, None, &mut NoClipboard)
             .unwrap();
         assert_eq!(frame.text_node(), Some(draft));
         assert_eq!(frame.editor().unwrap().text(), "草稿");
@@ -144,10 +143,10 @@ fn quick_notes_routes_idle_add_and_both_keys_without_submitting_a_live_mark() {
         assert_eq!(frame.editor().unwrap().display().marked, mark);
         assert!(app.borrow().notes.is_empty());
         assert_eq!(children(&mut frame), 0);
-        assert!(frame.appkit_cancel());
+        assert!(frame.cancel_preedit());
     }
     pointer_click(&mut frame);
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
     assert_eq!(frame.editor().unwrap().text(), "");
     assert_eq!(app.borrow().list, list);
@@ -167,17 +166,22 @@ fn quick_notes_routes_idle_add_and_both_keys_without_submitting_a_live_mark() {
     .enumerate()
     {
         assert!(frame.commit(text));
-        host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+        host.dispatch_pending(&mut frame, None, &mut NoClipboard)
             .unwrap();
         let press = |host: &mut NativeDesktopHost,
                      frame: &mut pixelui::desktop::NativeWidgetFrame| {
             for phase in [Phase::Pressed, Phase::Released] {
                 frame.input(Input::Key { key, phase }, false).unwrap();
-                host.dispatch_appkit(frame, None, &mut NoClipboard).unwrap();
+                host.dispatch_pending(frame, None, &mut NoClipboard)
+                    .unwrap();
             }
         };
         for mark in ["候選", ""] {
-            frame.appkit_mark(mark, None, None).unwrap();
+            if mark.is_empty() {
+                assert!(frame.begin_preedit());
+            } else {
+                frame.preedit(mark, None);
+            }
             press(&mut host, &mut frame);
             assert_eq!(frame.text_node(), Some(draft));
             let editor = frame.editor().unwrap();
@@ -187,7 +191,7 @@ fn quick_notes_routes_idle_add_and_both_keys_without_submitting_a_live_mark() {
             assert_eq!(control_messages.borrow().len(), index + 1);
             assert_eq!(app.borrow().notes.len(), index + 1);
             assert_eq!(children(&mut frame), index + 1);
-            assert!(frame.appkit_cancel());
+            assert!(frame.cancel_preedit());
         }
         press(&mut host, &mut frame);
         assert_eq!(
@@ -210,7 +214,7 @@ fn quick_notes_routes_idle_add_and_both_keys_without_submitting_a_live_mark() {
     }
 
     assert!(frame.commit("辅助功能笔记"));
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
     let tree = frame.accessibility_tree().unwrap();
     let field = tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap();
@@ -233,16 +237,16 @@ fn quick_notes_routes_idle_add_and_both_keys_without_submitting_a_live_mark() {
         target_node: label,
         ..click()
     });
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
     assert_eq!(control_messages.borrow().len(), 3);
     assert_eq!(frame.editor().unwrap().text(), "辅助功能笔记");
     assert_eq!(children(&mut frame), 3);
 
     frame.accessibility_action(click());
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
-    host.dispatch_appkit(&mut frame, None, &mut NoClipboard)
+    host.dispatch_pending(&mut frame, None, &mut NoClipboard)
         .unwrap();
     assert_eq!(control_messages.borrow().as_slice(), [pointer_add; 4]);
     assert_eq!(frame.text_node(), Some(draft));

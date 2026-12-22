@@ -29,31 +29,14 @@ impl Iterator for NativeInitialFrames {
 
 impl ExactSizeIterator for NativeInitialFrames {}
 
-#[cfg(target_os = "linux")]
-#[derive(Default)]
-pub struct NativeX11SystemClipboard(Option<arboard::Clipboard>);
-
-#[cfg(target_os = "linux")]
-impl TextClipboard for NativeX11SystemClipboard {
-    type Error = DesktopError;
-
-    fn read_text(&mut self) -> Result<Option<String>, Self::Error> {
-        services::SystemClipboard(&mut self.0).read_text()
-    }
-
-    fn write_text(&mut self, text: &str) -> Result<(), Self::Error> {
-        services::SystemClipboard(&mut self.0).write_text(text)
-    }
-}
-
 #[cfg(target_os = "macos")]
-pub struct AppKitOutcome {
+pub struct OffscreenOutcome {
     pub window: Option<Box<NativeWidgetFrame>>,
-    pub sheet: Option<(DialogId, FileDialog)>,
+    pub dialog: Option<(DialogId, FileDialog)>,
 }
 
 #[cfg(target_os = "macos")]
-enum AppKitDispatch {
+enum OffscreenDispatch {
     Pending(Option<FileEvent>),
     Complete(DialogId, FileChoice),
 }
@@ -95,76 +78,59 @@ impl NativeDesktopHost {
         ))
     }
 
-    #[cfg(target_os = "macos")]
-    pub fn appkit_windows(
-        windows: Vec<WidgetWindow>,
-        handler: Box<DesktopCallback>,
-    ) -> Result<(Self, impl ExactSizeIterator<Item = Box<NativeWidgetFrame>>), SceneAppError> {
-        Self::initial_windows(windows, handler)
-    }
-
-    /// The shell retains the parent through the synchronous native chooser.
-    #[cfg(target_os = "linux")]
-    pub fn choose_file(
-        request: FileDialog,
-        parent: &(impl raw_window_handle::HasWindowHandle + raw_window_handle::HasDisplayHandle),
-    ) -> FileChoice {
-        request.choose(parent)
-    }
-
     /// Consumes only a pending event, not raw native input. A requested window
     /// is returned as validated retained data so the shell can attach it later.
     #[cfg(target_os = "linux")]
-    pub fn dispatch_x11(
+    pub fn dispatch_with_clipboard(
         &mut self,
         frame: &mut NativeWidgetFrame,
         file: Option<FileEvent>,
         clipboard: &mut dyn TextClipboard<Error = DesktopError>,
         choose: impl FnOnce(FileDialog) -> (FileChoice, bool),
     ) -> Result<Option<Box<NativeWidgetFrame>>, SceneAppError> {
-        self.dispatch_wayland(frame, file, Some(clipboard), choose)
+        self.dispatch_with_chooser(frame, file, Some(clipboard), choose)
     }
 
     #[cfg(target_os = "macos")]
-    pub fn dispatch_appkit(
+    pub fn dispatch_pending(
         &mut self,
         frame: &mut NativeWidgetFrame,
         file: Option<FileEvent>,
         clipboard: &mut dyn TextClipboard<Error = DesktopError>,
-    ) -> Result<AppKitOutcome, SceneAppError> {
-        self.deliver_appkit(frame, AppKitDispatch::Pending(file), clipboard)
+    ) -> Result<OffscreenOutcome, SceneAppError> {
+        self.deliver_pending(frame, OffscreenDispatch::Pending(file), clipboard)
     }
 
     #[cfg(target_os = "macos")]
-    pub fn complete_appkit(
+    pub fn complete_dialog(
         &mut self,
         frame: &mut NativeWidgetFrame,
         id: DialogId,
         choice: FileChoice,
         clipboard: &mut dyn TextClipboard<Error = DesktopError>,
     ) -> Result<Option<Box<NativeWidgetFrame>>, SceneAppError> {
-        self.deliver_appkit(frame, AppKitDispatch::Complete(id, choice), clipboard)
+        self.deliver_pending(frame, OffscreenDispatch::Complete(id, choice), clipboard)
             .map(|outcome| outcome.window)
     }
 
     #[cfg(target_os = "macos")]
-    fn deliver_appkit(
+    fn deliver_pending(
         &mut self,
         frame: &mut NativeWidgetFrame,
-        source: AppKitDispatch,
+        source: OffscreenDispatch,
         clipboard: &mut dyn TextClipboard<Error = DesktopError>,
-    ) -> Result<AppKitOutcome, SceneAppError> {
+    ) -> Result<OffscreenOutcome, SceneAppError> {
         let previous = frame.text_node();
-        let epoch = frame.appkit_text_epoch();
+        let focus_version = frame.model.scene.focus_version();
         let handler = if frame.initial_callback {
             &mut self.initial_handler
         } else {
             &mut frame.handler
         };
         let Some(handler) = handler.as_mut() else {
-            return Ok(AppKitOutcome {
+            return Ok(OffscreenOutcome {
                 window: None,
-                sheet: None,
+                dialog: None,
             });
         };
         let mut access = Self::access(
@@ -176,12 +142,12 @@ impl NativeDesktopHost {
             },
         );
         let event = match source {
-            AppKitDispatch::Pending(file) => {
+            OffscreenDispatch::Pending(file) => {
                 frame
                     .widgets
                     .desktop_event(&mut frame.model.scene, file, &mut access, true)
             }
-            AppKitDispatch::Complete(id, choice) => {
+            OffscreenDispatch::Complete(id, choice) => {
                 access.can_request = false;
                 Some(DesktopEvent::DialogComplete { id, choice })
             }
@@ -195,21 +161,21 @@ impl NativeDesktopHost {
             );
             if let Some(node) = previous
                 && previous == frame.text_node()
-                && epoch != frame.appkit_text_epoch()
+                && focus_version != frame.model.scene.focus_version()
             {
                 frame.widgets.cancel_text(&mut frame.model.scene, node);
             }
             frame.cancel_previous_mark(previous);
             result.map_err(SceneAppError::Desktop)?;
         }
-        Ok(AppKitOutcome {
+        Ok(OffscreenOutcome {
             window: Self::make_child(access.new_window),
-            sheet: access.dialog,
+            dialog: access.dialog,
         })
     }
 
     #[cfg(target_os = "linux")]
-    pub fn dispatch_wayland(
+    pub fn dispatch_with_chooser(
         &mut self,
         frame: &mut NativeWidgetFrame,
         file: Option<FileEvent>,

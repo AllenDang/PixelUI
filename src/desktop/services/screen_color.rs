@@ -16,7 +16,7 @@ pub(in crate::desktop) struct ScreenAccess {
     pub(in crate::desktop) request: Option<DialogId>,
 }
 
-#[cfg(any(test, all(target_os = "macos", feature = "screen-color")))]
+#[cfg(any(test, target_os = "macos"))]
 fn opaque_srgb(rgb: [f64; 3]) -> ScreenColorChoice {
     if !rgb.iter().all(|value| value.is_finite()) {
         return ScreenColorChoice::NoSelection;
@@ -30,7 +30,7 @@ fn opaque_srgb(rgb: [f64; 3]) -> ScreenColorChoice {
     })
 }
 
-#[cfg(all(target_os = "macos", feature = "screen-color"))]
+#[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub(in crate::desktop) mod macos {
     use super::{DialogId, ScreenColorChoice, opaque_srgb};

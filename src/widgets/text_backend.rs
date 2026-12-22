@@ -3,17 +3,14 @@
 #[path = "text_backend/cosmic.rs"]
 mod engine;
 
-#[cfg(feature = "text-widgets")]
 pub(super) use engine::EditorText;
 pub(super) use engine::FontEngine;
 
-#[cfg(feature = "text-widgets")]
 use crate::{
     scene::{PointPx, RectPx, Rgba},
     text::ByteRange,
 };
 
-#[cfg(feature = "text-widgets")]
 pub(super) struct EditorInk {
     pub(super) origin: PointPx,
     pub(super) viewport: RectPx,

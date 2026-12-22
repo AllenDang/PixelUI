@@ -25,8 +25,6 @@ pub struct TextField {
     pub(crate) submit: Option<NodeId>,
     icon: Option<IconStyle>,
     session: Option<ImeSession>,
-    #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
-    appkit_replacement: Option<ByteRange>,
     scroll: (i32, i32),
     follow: bool,
 }
@@ -41,8 +39,6 @@ impl TextField {
             submit: None,
             icon: None,
             session: None,
-            #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
-            appkit_replacement: None,
             scroll: (0, 0),
             follow: true,
         })
@@ -169,37 +165,11 @@ impl TextField {
         self.follow = true;
     }
 
-    #[cfg(all(target_os = "linux", feature = "linux-native-shell-experiment"))]
-    pub(crate) fn commit_versioned(
-        &mut self,
-        value: &str,
-        range: crate::text::VersionedRange,
-    ) -> Result<bool, TextError> {
-        // Native surrounding edits are only allowed on context-enabled fields.
-        if !self.editor.permits_surrounding() {
-            return Err(TextError::ContextUnavailable);
-        }
-        if self.editor.revision() != range.revision {
-            return Err(TextError::StaleRevision);
-        }
-        let had_session = self.composing();
-        let session = self.session().ok_or(TextError::CounterExhausted)?;
-        let changed = self.editor.commit_ime(session, value, Some(range));
-        if changed.is_ok() || !had_session {
-            self.cancel();
-        }
-        changed
-    }
-
     pub(crate) fn composing(&self) -> bool {
         self.session.is_some()
     }
 
     pub(crate) fn cancel(&mut self) -> bool {
-        #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
-        {
-            self.appkit_replacement = None;
-        }
         if let Some(session) = self.session.take() {
             let _ = self.editor.cancel_ime(session);
             self.follow = true;
@@ -209,29 +179,13 @@ impl TextField {
         }
     }
 
-    #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
-    pub(crate) fn appkit_transaction<T>(
-        &mut self,
-        action: impl FnOnce(&mut crate::text::appkit::Borrowed<'_>) -> Result<T, TextError>,
-    ) -> Result<T, TextError> {
-        let mut client = crate::text::appkit::Borrowed {
-            editor: &mut self.editor,
-            session: &mut self.session,
-            replacement: &mut self.appkit_replacement,
-        };
-        let result = action(&mut client)?;
-        self.follow = true;
-        Ok(result)
-    }
-
-    fn session(&mut self) -> Option<ImeSession> {
+    pub(crate) fn session(&mut self) -> Option<ImeSession> {
         if self.session.is_none() {
             self.session = self.editor.begin_ime().ok();
         }
         self.session
     }
 
-    #[cfg(feature = "desktop-services")]
     pub(crate) fn clipboard<C: crate::text::TextClipboard>(
         &mut self,
         action: crate::text::ClipboardAction,
@@ -739,30 +693,6 @@ impl TextLayout<'_> {
 
     pub(super) fn anchor(&self, clip: RectPx) -> Option<RectPx> {
         self.candidate?.intersect(self.area)?.intersect(clip)
-    }
-
-    #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
-    pub(super) fn first_fragment(
-        &self,
-        range: crate::text::Utf16Range,
-        clip: RectPx,
-    ) -> Option<(RectPx, crate::text::Utf16Range)> {
-        let (area, actual) = self.text.first_fragment(range)?;
-        let rect = self.place(area);
-        let clip = self.area.intersect(clip)?;
-        // Insertion points and newline-only ranges are zero-width rectangles.
-        let visible = if rect.left == rect.right {
-            let top = rect.top.max(clip.top);
-            let bottom = rect.bottom.min(clip.bottom);
-            (top < bottom && (clip.left..=clip.right).contains(&rect.left)).then_some(RectPx {
-                top,
-                bottom,
-                ..rect
-            })?
-        } else {
-            rect.intersect(clip)?
-        };
-        Some((visible, actual))
     }
 
     pub(super) fn offset(&self) -> (i32, i32) {

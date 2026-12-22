@@ -1,5 +1,3 @@
-#![cfg(feature = "widgets")]
-
 use pixelui::{
     controls::{ButtonStyle, ControlAction, ControlChange, ControlId, ControlKind, ControlSpec},
     raster::{ExtentPx, Pixel},

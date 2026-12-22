@@ -79,26 +79,27 @@ fn submitted_buffer_oracle_detects_a_bad_word_after_successful_cpu_paint() {
             OracleFrame::Native {
                 words: &words,
                 stride,
-                bgra: false,
             },
         )
         .unwrap();
 
     // The CPU oracle still passes, but mutating the acquired buffer simulates
     // a conversion or buffer-age repair defect before a successful submission.
-    words[2 * stride + 1] ^= 0x0001_0000;
-    let result = Oracle::default().compare(
-        &fixture,
-        id,
-        OracleFrame::Native {
-            words: &words,
-            stride,
-            bgra: false,
-        },
-    );
-    assert!(
-        matches!(result, Err(SceneAppError::Benchmark(message)) if message.contains("pixel (1,2)"))
-    );
+    for bad_bits in [0x0001_0000, 0xff00_0000] {
+        words[2 * stride + 1] ^= bad_bits;
+        let result = Oracle::default().compare(
+            &fixture,
+            id,
+            OracleFrame::Native {
+                words: &words,
+                stride,
+            },
+        );
+        assert!(
+            matches!(result, Err(SceneAppError::Benchmark(message)) if message.contains("pixel (1,2)"))
+        );
+        words[2 * stride + 1] ^= bad_bits;
+    }
     Oracle::default()
         .compare(&fixture, id, OracleFrame::Rgba(&pixels))
         .unwrap();

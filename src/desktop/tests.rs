@@ -108,7 +108,6 @@ fn quiet_raster_reclaims_once_and_a_later_repaint_restores_the_frame() {
         &mut panel.pixels,
         extent,
         bounds,
-        #[cfg(feature = "widgets")]
         None,
     )
     .unwrap();

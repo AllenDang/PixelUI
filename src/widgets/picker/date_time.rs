@@ -108,7 +108,6 @@ impl Builder<'_> {
             .collect();
         let list = List::from_rows(22, rows)?.with_ax_click_activation();
         let (node, leaf) = self.leaf(Widget::List(list), 58, 168)?;
-        #[cfg(feature = "accessibility")]
         self.widgets
             .set_accessible_name(self.scene, node, _name.into())?;
         self.parts.push((node, part));
@@ -133,7 +132,6 @@ impl Widgets {
             self.period_list_message(scene, editor, node, row);
             return None;
         }
-        #[cfg(feature = "text-widgets")]
         if let Some(&(editor, part @ (Part::FontFamily | Part::FontFace))) =
             self.picker_parts.get(&node)
         {

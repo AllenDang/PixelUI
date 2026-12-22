@@ -363,27 +363,18 @@ fn reference(source: &[[u8; 4]], x: usize, y: usize, id: u64) -> u32 {
 
 enum OracleFrame<'a> {
     Rgba(&'a [Pixel]),
-    Native {
-        words: &'a [u32],
-        stride: usize,
-        bgra: bool,
-    },
+    Native { words: &'a [u32], stride: usize },
 }
 
 impl OracleFrame<'_> {
     fn sample(&self, x: usize, y: usize, width: usize, expected: u32) -> (u32, u32) {
         match self {
             Self::Rgba(pixels) => (u32::from_le_bytes(pixels[y * width + x].rgba()), expected),
-            Self::Native {
-                words,
-                stride,
-                bgra,
-            } => {
+            Self::Native { words, stride } => {
                 let [red, green, blue, _] = expected.to_le_bytes();
-                let alpha = if *bgra { 255 } else { 0 };
                 (
                     words[y * stride + x],
-                    u32::from_be_bytes([alpha, red, green, blue]),
+                    u32::from_be_bytes([0, red, green, blue]),
                 )
             }
         }
@@ -604,17 +595,12 @@ impl Benchmark {
         frame: Option<Frame>,
         words: &[u32],
         stride: usize,
-        bgra: bool,
     ) -> Result<(), SceneAppError> {
         if let Some(frame) = frame.filter(|frame| frame.verify) {
             self.oracle.compare(
                 &self.fixture,
                 frame.id,
-                OracleFrame::Native {
-                    words,
-                    stride,
-                    bgra,
-                },
+                OracleFrame::Native { words, stride },
             )?;
         }
         Ok(())

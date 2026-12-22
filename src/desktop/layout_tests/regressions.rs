@@ -250,14 +250,7 @@ fn runtime_overlay_cannot_place_an_outer_leaf_before_admission() {
     assert!(!scene.has_damage());
 }
 
-#[cfg(any(
-    all(target_os = "macos", feature = "macos-native-shell-experiment"),
-    all(
-        target_os = "linux",
-        target_env = "gnu",
-        feature = "linux-native-shell-experiment"
-    )
-))]
+#[cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
 #[test]
 fn failed_native_arrangement_blocks_input_and_submit_until_a_good_resize() {
     let (mut window, [_, _, child]) = scroll_flow_window();
@@ -314,13 +307,10 @@ fn failed_native_arrangement_blocks_input_and_submit_until_a_good_resize() {
             .unwrap();
         assert_eq!(submitted, Some(extent(100)));
         frame.input(tab, false).unwrap();
-        #[cfg(feature = "accessibility")]
         assert_eq!(
             frame.accessibility_tree().unwrap().focus != accesskit::NodeId(0),
             expected
         );
-        #[cfg(not(feature = "accessibility"))]
-        let _ = expected;
     };
     recover(false, &[true], true);
     recover(true, &[], true);

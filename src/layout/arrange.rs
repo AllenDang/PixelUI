@@ -35,7 +35,6 @@ impl Measured {
                     ),
                 };
                 let sizes = split::lengths(length, divider, *minimum, geometry.shares[*share]);
-                #[cfg(feature = "widgets")]
                 if let Some(metrics) = geometry.watches[*share].metrics.get() {
                     // The inverse drag mapping may probe any reachable edge,
                     // not only the one placed in this arrangement.

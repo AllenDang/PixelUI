@@ -283,7 +283,6 @@ fn open_dropdown_flips_and_rescales_without_losing_option_focus() {
     assert_eq!(scene.focus(), Some(first));
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn accesskit_uses_combo_and_menu_radio_semantics_and_shared_actions() {
     use accesskit::{Action, ActionRequest, NodeId as AxId, Role, TreeId};

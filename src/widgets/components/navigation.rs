@@ -323,7 +323,6 @@ impl Pagination {
             let focused_page = focus.and_then(page_for);
             let modal_page = modal_return.and_then(page_for);
             let last = self.page_count - 1;
-            #[cfg(feature = "accessibility")]
             if let PaginationMode::Numbered { siblings } = self.mode {
                 // Retire queued actions before publishing any new slot bindings.
                 for (slot, item) in
@@ -461,7 +460,6 @@ impl PageSlot {
         let interactive = match item {
             PageItem::Page(page) => {
                 widgets.set_label(scene, self.button.node, (page + 1).to_string())?;
-                #[cfg(feature = "accessibility")]
                 widgets.set_accessible_name(
                     scene,
                     self.button.node,
@@ -472,7 +470,6 @@ impl PageSlot {
             PageItem::Current(page) => {
                 widgets.set_label(scene, self.passive, (page + 1).to_string())?;
                 widgets.set_text_role(scene, self.passive, TextRole::Heading)?;
-                #[cfg(feature = "accessibility")]
                 widgets.set_accessible_name(
                     scene,
                     self.passive,
@@ -483,7 +480,6 @@ impl PageSlot {
             PageItem::Gap => {
                 widgets.set_label(scene, self.passive, "…".into())?;
                 widgets.set_text_role(scene, self.passive, TextRole::Hint)?;
-                #[cfg(feature = "accessibility")]
                 widgets.set_accessible_name(scene, self.passive, "Pages omitted".into())?;
                 false
             }
@@ -547,7 +543,6 @@ pub enum StepState {
 
 struct Step {
     node: NodeId,
-    #[cfg(feature = "accessibility")]
     title: String,
     icon: Option<IconStyle>,
     content: Vec<Leaf>,
@@ -579,7 +574,6 @@ impl Steps {
             .map(|(index, item)| {
                 let title = format!("{}. {}", index + 1, item.title);
                 Widgets::check_label(&title)?;
-                #[cfg(feature = "accessibility")]
                 Widgets::check_label(&step_name(&title, StepState::Upcoming))?;
                 if let Some(description) = item.description {
                     Widgets::check_label(description)?;
@@ -637,7 +631,6 @@ impl Steps {
             }
             steps.push(Step {
                 node,
-                #[cfg(feature = "accessibility")]
                 title,
                 icon: item.icon,
                 content,
@@ -707,7 +700,6 @@ impl Steps {
                     TextRole::Ui
                 },
             )?;
-            #[cfg(feature = "accessibility")]
             widgets.set_accessible_name(scene, step.node, step_name(&step.title, state))?;
             step.state = Some(state);
         }
@@ -763,7 +755,6 @@ impl Steps {
     }
 }
 
-#[cfg(feature = "accessibility")]
 fn step_name(title: &str, state: StepState) -> String {
     let status = match state {
         StepState::Done => "done",

@@ -8,8 +8,6 @@ impl Panel {
         event: WindowEvent,
         clipboard: bool,
     ) -> Result<(), SceneAppError> {
-        #[cfg(not(feature = "widgets"))]
-        let _ = clipboard;
         #[cfg(feature = "perf-tools")]
         if let Some(bench) = &mut self.benchmark {
             match event {
@@ -26,9 +24,8 @@ impl Panel {
         }
         let surface = self
             .native
-            .as_mut()
+            .as_ref()
             .expect("events are routed by a live window ID");
-        #[cfg(feature = "text-widgets")]
         let was_redraw = matches!(event, WindowEvent::RedrawRequested);
         let input = match event {
             WindowEvent::Resized(size) => {
@@ -48,14 +45,6 @@ impl Panel {
                 None
             }
             WindowEvent::Occluded(value) => {
-                if surface.set_occluded(value) {
-                    self.damage.invalidate();
-                    self.painted_scale = None;
-                    if !value {
-                        surface.window().request_redraw();
-                    }
-                }
-                #[cfg(feature = "widgets")]
                 if let Some(state) = &mut self.widgets {
                     state.occluded = value;
                 }
@@ -117,42 +106,28 @@ impl Panel {
                 is_synthetic: false,
                 ..
             } => {
-                #[cfg(feature = "widgets")]
-                {
-                    let shortcut = command_key(&event, self.modifiers);
-                    self.keyboard_input(
-                        event.logical_key,
-                        event.text.as_deref(),
-                        event.state,
-                        event.repeat,
-                        shortcut,
-                        clipboard,
-                    )
-                }
-                #[cfg(not(feature = "widgets"))]
-                normalize_key(event.logical_key, self.modifiers, event.repeat).map(|key| {
-                    Input::Key {
-                        key,
-                        phase: phase(event.state),
-                    }
-                })
+                let shortcut = command_key(&event, self.modifiers);
+                self.keyboard_input(
+                    event.logical_key,
+                    event.text.as_deref(),
+                    event.state,
+                    event.repeat,
+                    shortcut,
+                    clipboard,
+                )
             }
-            #[cfg(feature = "text-widgets")]
             WindowEvent::Ime(event) => {
                 self.editor_ime(event);
                 None
             }
-            #[cfg(feature = "desktop-services")]
             WindowEvent::HoveredFile(path) => {
                 self.file_event = Some(FileEvent::Hovered(path));
                 None
             }
-            #[cfg(feature = "desktop-services")]
             WindowEvent::DroppedFile(path) => {
                 self.file_event = Some(FileEvent::Dropped(path));
                 None
             }
-            #[cfg(feature = "desktop-services")]
             WindowEvent::HoveredFileCancelled => {
                 self.file_event = Some(FileEvent::HoverEnded);
                 None
@@ -162,7 +137,6 @@ impl Panel {
         if let Some(input) = input {
             self.apply_input(input)?;
         }
-        #[cfg(feature = "text-widgets")]
         {
             self.sync_text_focus();
             if was_redraw || self.model.scene.has_damage() {
@@ -179,7 +153,6 @@ impl Panel {
         Ok(())
     }
 
-    #[cfg(feature = "widgets")]
     pub(super) fn keyboard_input(
         &mut self,
         key: NativeKey,
@@ -189,9 +162,6 @@ impl Panel {
         shortcut: Option<crate::input::Shortcut>,
         clipboard: bool,
     ) -> Option<Input> {
-        #[cfg(not(feature = "text-widgets"))]
-        let _ = (text, clipboard);
-        #[cfg(feature = "text-widgets")]
         if self.editor_key(&key, text, state, repeat, shortcut, clipboard) {
             return None;
         }
@@ -208,7 +178,6 @@ impl Panel {
     }
 
     pub(super) fn apply_input(&mut self, input: Input) -> Result<(), SceneAppError> {
-        #[cfg(feature = "widgets")]
         let scale = self
             .native
             .as_ref()
@@ -216,15 +185,11 @@ impl Panel {
         let redraw = dispatch_input(
             &mut self.model.scene,
             &mut self.input,
-            #[cfg(feature = "widgets")]
             self.widgets.as_mut(),
             input,
-            #[cfg(feature = "widgets")]
             scale,
-            #[cfg(feature = "text-widgets")]
             self.modifiers.shift_key(),
         )?;
-        #[cfg(feature = "widgets")]
         let redraw = {
             self.reconcile_model_input();
             redraw || self.frame_pending()
@@ -240,12 +205,11 @@ impl Panel {
 pub(super) fn dispatch_input(
     scene: &mut Scene,
     input_state: &mut InputState,
-    #[cfg(feature = "widgets")] mut widgets: Option<&mut WidgetPanel>,
+    mut widgets: Option<&mut WidgetPanel>,
     input: Input,
-    #[cfg(feature = "widgets")] scale: f64,
-    #[cfg(feature = "text-widgets")] extend: bool,
+    scale: f64,
+    extend: bool,
 ) -> Result<bool, SceneAppError> {
-    #[cfg(feature = "widgets")]
     if input_state.focused()
         && let Input::Key {
             key: Key::Tab(direction),
@@ -259,7 +223,6 @@ pub(super) fn dispatch_input(
     {
         return Ok(true);
     }
-    #[cfg(feature = "widgets")]
     let routing = input_state.apply_with_hits(
         scene,
         input,
@@ -274,18 +237,13 @@ pub(super) fn dispatch_input(
                 .is_none_or(|state| state.widgets.custom_hit(fill, point, scale))
         },
     );
-    #[cfg(not(feature = "widgets"))]
-    let routing = input_state.apply(scene, input);
     let redraw = routing.focus_changed;
-    #[cfg(feature = "widgets")]
     let redraw = if let Some(state) = widgets {
-        #[cfg(all(feature = "text-widgets", feature = "desktop-services"))]
         if matches!(input, Input::WindowFocused { focused: false }) {
             state.cut = None;
         }
         if input_state.focused() || matches!(input, Input::WindowFocused { .. }) {
             let pointer = input_state.pointer();
-            #[cfg(feature = "text-widgets")]
             let input = state.editor_wheel(scene, input, routing.target, scale);
             if let Some(message) = state
                 .widgets
@@ -296,7 +254,6 @@ pub(super) fn dispatch_input(
                 // release before the application drains the semantic event.
                 state.pending = Some(message);
             }
-            #[cfg(feature = "text-widgets")]
             state.editor_pointer(scene, input, routing, pointer, scale, extend);
         } else {
             state.pending = None;
@@ -315,7 +272,6 @@ fn phase(state: ElementState) -> Phase {
     }
 }
 
-#[cfg(feature = "widgets")]
 fn command_key(
     event: &winit::event::KeyEvent,
     modifiers: ModifiersState,

@@ -125,7 +125,6 @@ pub(super) struct Select {
     selected: Vec<RowKey>,
     draft: Vec<RowKey>,
     pub(super) palette: Option<Shortcut>,
-    #[cfg(feature = "time-zones")]
     pub(super) time_zone: bool,
 }
 
@@ -443,7 +442,6 @@ impl Widgets {
                 draft: selected.clone(),
                 selected,
                 palette,
-                #[cfg(feature = "time-zones")]
                 time_zone: false,
             };
             let opener = self.bind_select_button(
@@ -461,7 +459,6 @@ impl Widgets {
                 .with_ax_click_activation();
             view.search = spec.searchable.then_some(query);
             self.bind_managed(scene, list, Widget::List(view))?;
-            #[cfg(feature = "accessibility")]
             if palette.is_some() {
                 self.set_accessible_name(scene, query, "Search commands".into())?;
                 self.set_accessible_name(scene, list, "Commands".into())?;
@@ -497,7 +494,6 @@ impl Widgets {
                 let mut view = List::from_rows(22, Vec::new())?.with_ax_click_activation();
                 view.search = spec.searchable.then_some(query);
                 self.bind_managed(scene, bar.chips, Widget::List(view))?;
-                #[cfg(feature = "accessibility")]
                 self.set_accessible_name(scene, bar.chips, "Selected values".into())?;
                 guards.push(self.bind_select_button(
                     scene,
@@ -653,7 +649,6 @@ impl Widgets {
     ) -> Result<(), WidgetError> {
         let options = Options::new(rows)?;
         self.with_select(scene, node, |widgets, scene, select| {
-            #[cfg(feature = "time-zones")]
             if select.time_zone {
                 return Err(WidgetError::InvalidSelect);
             }
@@ -864,7 +859,6 @@ impl Widgets {
                 self.forget_icons(node);
                 self.select_parts.remove(&node);
                 self.text_roles.remove(&node);
-                #[cfg(feature = "accessibility")]
                 self.accessible_names.remove(&node);
             }
         }

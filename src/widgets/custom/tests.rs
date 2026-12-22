@@ -421,7 +421,6 @@ fn wheel_only_bubbles_when_the_custom_primitive_ignores_it() {
     assert_eq!(scene.widget_bounds(child).unwrap().top, top - 11);
 }
 
-#[cfg(feature = "accessibility")]
 #[test]
 fn ax_revalidates_live_scope_and_semantics_before_dispatch() {
     use accesskit::{Action, ActionRequest, NodeId as AxId, Role, TreeId};
