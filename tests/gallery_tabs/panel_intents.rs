@@ -51,7 +51,7 @@ fn drawing_pick_pan_and_palette_commit_cancel_reach_the_real_panel() {
             1.25,
         )
         .unwrap();
-    app.click(Role::Tab, "Drawing");
+    app.click(Role::Tab, "Canvas");
     let canvas = app.bounds("Pixel canvas");
     let center = PointPx {
         x: ((canvas.x0 + canvas.x1) / 2.) as i32,
@@ -140,7 +140,7 @@ fn studio_plane_and_keyboard_keep_alpha_and_synchronize_the_hex_draft() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Drawing");
+    app.click(Role::Tab, "Canvas");
     app.click(Role::ComboBox, "Color");
     app.capture("color-open-desktop");
     let sliders: Vec<_> = app
@@ -197,7 +197,7 @@ fn color_hex_previews_only_complete_values_and_commits_through_apply_or_enter() 
             1.25,
         )
         .unwrap();
-    app.click(Role::Tab, "Drawing");
+    app.click(Role::Tab, "Canvas");
     let open = |app: &mut Gallery| {
         app.click(Role::ComboBox, "Color");
         scroll_color_popup(app);
@@ -307,7 +307,7 @@ fn color_format_and_opacity_share_one_draft_without_committing_invalid_rgba() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Drawing");
+    app.click(Role::Tab, "Canvas");
     app.click(Role::ComboBox, "Color");
     app.click(Role::Button, "Color format: Hex");
     assert_eq!(color_entry(&mut app, "RGBA"), "197, 93, 61, 255");
@@ -389,7 +389,7 @@ fn color_popup_tab_scrolls_to_exact_entry_without_a_mouse_wheel() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Drawing");
+    app.click(Role::Tab, "Canvas");
     app.click(Role::ComboBox, "Color");
     let focus = |app: &mut Gallery| {
         let tree = app.frame.accessibility_tree().unwrap();
@@ -435,7 +435,7 @@ fn desktop_submenu_cancel_preserves_snap_then_accept_resets_it() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Desktop");
+    app.open_workspace("Interface", "Menus");
     app.click(Role::Button, "Commands…");
     app.click(Role::MenuItemCheckBox, "Snap");
     assert!(app.has("Snap ON"));
@@ -635,7 +635,7 @@ fn settings_sheet_distinguishes_apply_from_escape() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Desktop");
+    app.open_workspace("Interface", "Menus");
     app.click(Role::Button, "Settings");
     assert!(app.has("Workspace preferences"));
     app.click(Role::Button, "Apply");
@@ -664,7 +664,7 @@ fn outline_selection_and_keyboard_expansion_update_the_real_inspector() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Data");
+    app.open_workspace("Data", "Tables & Trees");
     let row = |app: &mut Gallery, label| {
         app.frame
             .accessibility_tree()
@@ -720,7 +720,7 @@ fn searchable_selects_commit_keyboard_and_ax_choices_without_losing_hidden_tags(
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Text");
+    app.open_workspace("Inputs", "Text & Forms");
     app.click(Role::ComboBox, "Brush preset");
     assert!(app.has("Drawing tools"));
     assert!(
@@ -834,7 +834,7 @@ fn editable_combo_uses_catalog_results_for_strict_mode_and_saves_free_text_expli
             1.25,
         )
         .unwrap();
-    app.click(Role::Tab, "Text");
+    app.open_workspace("Inputs", "Text & Forms");
     let field = |app: &mut Gallery, label: &str| {
         let tree = app.frame.accessibility_tree().unwrap();
         tree.nodes
@@ -921,7 +921,7 @@ fn font_picker_filters_catalog_and_only_apply_changes_the_saved_font() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Text");
+    app.open_workspace("Inputs", "Text & Forms");
     let saved = app.combo_value("Font");
     let set = |app: &mut Gallery, name, role, data| {
         let tree = app.frame.accessibility_tree().unwrap();
@@ -999,7 +999,7 @@ fn asset_picker_keeps_hidden_picks_and_supports_list_grid_apply_and_cancel() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Drawing");
+    app.click(Role::Tab, "Canvas");
     app.click(Role::ComboBox, "Choose assets");
     app.click(Role::ListBoxOption, "Cloud brush");
     app.click(Role::Button, "Show grid");
@@ -1088,7 +1088,7 @@ fn tree_picker_keeps_ancestors_in_search_and_cascade_commits_the_full_path() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Data");
+    app.open_workspace("Data", "Tables & Trees");
     app.click(Role::ComboBox, "Tree pick");
     app.click(Role::TreeItem, "Project");
     assert!(
@@ -1401,7 +1401,7 @@ fn command_palette_filters_keywords_and_invokes_once_per_open() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Text");
+    app.open_workspace("Inputs", "Text & Forms");
     let opener = Key::Command(Shortcut::new('K', false).unwrap());
     app.press(opener);
     assert!(app.has("Search commands"));
@@ -1453,7 +1453,7 @@ fn symbol_picker_keeps_unicode_sequences_intact_and_leaves_ime_and_undo_to_the_e
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Text");
+    app.open_workspace("Inputs", "Text & Forms");
     app.click(Role::SearchInput, "Search");
     let initial = app.frame.editor().unwrap().text().to_string();
     let trigger = "Insert symbol into search";
@@ -1519,7 +1519,7 @@ fn shortcut_recorder_suppresses_commands_rejects_conflicts_and_clears_binding() 
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Text");
+    app.open_workspace("Inputs", "Text & Forms");
     let primary = if cfg!(target_os = "macos") {
         "Cmd"
     } else {
@@ -1609,7 +1609,7 @@ fn gradient_preview_is_private_and_stop_edits_apply_atomically() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Drawing");
+    app.click(Role::Tab, "Canvas");
     assert_eq!(app.combo_value("Gradient"), "2 stops");
     app.click(Role::ComboBox, "Gradient");
     app.click(Role::Button, "Add stop");

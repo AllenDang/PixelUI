@@ -31,6 +31,8 @@ pub mod text_editing;
 #[path = "panels/desktop_text_forms.rs"]
 pub mod text_forms;
 
+#[path = "gallery/catalog.rs"]
+mod catalog;
 #[path = "gallery/nodes.rs"]
 pub mod gallery_nodes;
 #[path = "gallery/workspace.rs"]
@@ -41,7 +43,7 @@ use pixelui::desktop::{
 };
 use pixelui::layout::MeasuredLayout;
 use pixelui::scene::{NodeId, Scene};
-use pixelui::widgets::{PageId, WidgetError, WidgetMessage, Widgets};
+use pixelui::widgets::{WidgetError, WidgetMessage, Widgets};
 use std::error::Error;
 use workspace::workspace;
 
@@ -62,6 +64,7 @@ type Mount<H> =
 enum Panel {
     Widget(Mount<WidgetHandler>),
     Desktop(Mount<DesktopHandler>),
+    Services(Mount<DesktopHandler>),
 }
 
 impl Panel {
@@ -76,7 +79,7 @@ impl Panel {
                 let (layout, handle) = mount(scene, widgets, Some(clip))?;
                 Ok((layout, widget_events(handle)))
             }
-            Self::Desktop(mount) => mount(scene, widgets, Some(clip)),
+            Self::Desktop(mount) | Self::Services(mount) => mount(scene, widgets, Some(clip)),
         }
     }
 }
@@ -90,137 +93,6 @@ fn widget_events(mut handle: WidgetHandler) -> DesktopHandler {
     })
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Category {
-    Controls,
-    Text,
-    Data,
-    Navigation,
-    Drawing,
-    Desktop,
-    Layout,
-    Components,
-}
-
-impl Category {
-    const ALL: [Self; 8] = [
-        Self::Controls,
-        Self::Text,
-        Self::Data,
-        Self::Navigation,
-        Self::Drawing,
-        Self::Desktop,
-        Self::Layout,
-        Self::Components,
-    ];
-
-    fn label(self) -> &'static str {
-        match self {
-            Self::Controls => "Controls",
-            Self::Text => "Text",
-            Self::Data => "Data",
-            Self::Navigation => "Navigation",
-            Self::Drawing => "Drawing",
-            Self::Desktop => "Desktop",
-            Self::Layout => "Layout",
-            Self::Components => "Components",
-        }
-    }
-
-    fn page(self) -> PageId {
-        PageId(self as u32)
-    }
-}
-
-struct Entry {
-    key: &'static str,
-    category: Category,
-    label: &'static str,
-    panel: Panel,
-}
-
-const ENTRIES: &[Entry] = &[
-    Entry {
-        key: "indicators",
-        category: Category::Controls,
-        label: "CONTROLS",
-        panel: Panel::Widget(indicators::mount),
-    },
-    Entry {
-        key: "commands",
-        category: Category::Desktop,
-        label: "COMMANDS",
-        panel: Panel::Widget(commands::mount),
-    },
-    Entry {
-        key: "calendar",
-        category: Category::Controls,
-        label: "CALENDAR & TIME",
-        panel: Panel::Widget(calendar::mount),
-    },
-    Entry {
-        key: "color",
-        category: Category::Drawing,
-        label: "COLOR MIXER",
-        panel: Panel::Widget(color::mount),
-    },
-    Entry {
-        key: "text_editing",
-        category: Category::Text,
-        label: "TEXT & COMPOSITION",
-        panel: Panel::Desktop(text_editing::mount),
-    },
-    Entry {
-        key: "text_forms",
-        category: Category::Text,
-        label: "SEARCH & FORMS",
-        panel: Panel::Desktop(text_forms::mount),
-    },
-    Entry {
-        key: "navigation",
-        category: Category::Navigation,
-        label: "TABS & FORMS",
-        panel: Panel::Widget(navigation::mount),
-    },
-    Entry {
-        key: "table",
-        category: Category::Data,
-        label: "TABLES",
-        panel: Panel::Widget(table::mount),
-    },
-    Entry {
-        key: "outline",
-        category: Category::Data,
-        label: "OUTLINE",
-        panel: Panel::Widget(outline::mount),
-    },
-    Entry {
-        key: "scroll_grid",
-        category: Category::Navigation,
-        label: "TILES & SCROLL",
-        panel: Panel::Widget(scroll_grid::mount),
-    },
-    Entry {
-        key: "pixel_canvas",
-        category: Category::Drawing,
-        label: "PIXEL CANVAS & IMAGE",
-        panel: Panel::Widget(pixel_canvas::mount),
-    },
-    Entry {
-        key: "services",
-        category: Category::Desktop,
-        label: "CLIPBOARD & FILES",
-        panel: Panel::Desktop(services::mount),
-    },
-    Entry {
-        key: "composites",
-        category: Category::Components,
-        label: "RETAINED COMPOSITES",
-        panel: Panel::Widget(composites::mount),
-    },
-];
-const ADD_LAYOUT_LAB: bool = true;
-
 pub fn main() -> Result<(), Box<dyn Error>> {
     let (window, handler) = build()?;
     run_desktop_windows(vec![window], handler)?;
@@ -228,10 +100,5 @@ pub fn main() -> Result<(), Box<dyn Error>> {
 }
 
 pub fn build() -> Result<(WidgetWindow, DesktopHandler), Box<dyn Error>> {
-    workspace(
-        ENTRIES,
-        "PixelUI — Gallery",
-        "CINDER DESK / COMPONENT GALLERY",
-        ADD_LAYOUT_LAB,
-    )
+    workspace(catalog::CATEGORIES)
 }

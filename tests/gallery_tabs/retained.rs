@@ -113,6 +113,11 @@ impl Gallery {
         }
     }
 
+    fn open_workspace(&mut self, category: &str, workspace: &str) {
+        self.click(Role::Tab, category);
+        self.click(Role::Tab, workspace);
+    }
+
     fn click(&mut self, role: Role, name: &str) {
         let bounds = self
             .nodes()

@@ -60,7 +60,7 @@ fn navigation_wheel_moves_both_axes_of_the_same_clipped_scroll_area() {
         height: 350,
     };
     app.frame.resize(size, 1.).unwrap();
-    app.click(Role::Tab, "Navigation");
+    app.open_workspace("Data", "Tiles & Scroll");
     assert_eq!(scroll_offsets(&mut app), (0., 0.));
     let viewport = two_axis_view(&mut app).1.bounds().unwrap();
     let label = app.bounds(ORIGIN);
@@ -118,7 +118,7 @@ fn navigation_arrow_and_ax_line_scroll_move_the_same_clipped_content() {
     let prepare = || {
         let mut app = Gallery::new();
         app.frame.resize(size, 1.25).unwrap();
-        app.click(Role::Tab, "Navigation");
+        app.open_workspace("Data", "Tiles & Scroll");
         let (id, view) = two_axis_view(&mut app);
         let bounds = view.bounds().unwrap();
         app.click_at(PointPx {
@@ -183,7 +183,7 @@ fn commands_gallery() -> Gallery {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Desktop");
+    app.open_workspace("Interface", "Menus");
     app
 }
 
@@ -275,7 +275,7 @@ fn navigation_moves_the_selected_file_to_the_end_without_changing_its_identity()
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Navigation");
+    app.open_workspace("Interface", "Tabs & Pages");
     app.click(Role::Button, "Open details");
     let files = |app: &mut Gallery| {
         let tree = app.frame.accessibility_tree().unwrap();
@@ -347,7 +347,7 @@ fn settings_form_keeps_advanced_controls_grouped_and_preserves_their_values() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Navigation");
+    app.open_workspace("Interface", "Tabs & Pages");
     app.click(Role::Tab, "Settings");
     let snapshot = |app: &mut Gallery| {
         let tree = app.frame.accessibility_tree().unwrap();

@@ -182,11 +182,19 @@ To dry-run both packages before the font is on crates.io, use a disposable check
 cargo run --locked --release --features text-widgets,desktop-services,accessibility --example gallery
 ```
 
-Eight tabs group the interactive component sections and the layout lab. Each page fills its available width and height; tables, trees, the drawing canvas, and the multiline editor get additional room instead of making every control taller. At narrow sizes the tab strip wraps, and panels below their usable width or height can be scrolled. Page state survives a tab switch.
+Choose a category, then a workspace when the category has more than one:
 
-In **Components**, try pagination and watch the steps change, open the disclosure sections, choose two dates inline, drag or resize the inspector, and show a toast. In **Desktop → Commands**, open Workspace or View, then switch menus with the pointer or Left/Right arrows.
+| Category | Workspaces and demos |
+|---|---|
+| **Inputs** | **Controls** has buttons, feedback and date/time pickers; **Text & Forms** has text editing, IME, search and form controls. |
+| **Data** | **Tables & Trees** puts the table beside the outline inspector; **Tiles & Scroll** gives the tile grid and two-axis viewport the full width. |
+| **Interface** | **Tabs & Pages** demos nested navigation and disclosure; **Menus** has the toolbar, menu bar and dialogs; **Layout** has live layout specimens; **Patterns** combines components in an asset workspace. |
+| **Canvas** | Pixel canvas and image tools beside the color mixer. |
+| **Desktop** | Native clipboard, file dialogs and drops, and screen color sampling where supported. |
 
-The **Layout** tab compares `Row`, `Column`, `Strip`, `Grid`, `Flow`, `Layer`, and `Split` using visible `Leaf` boxes. Shrink the window to see `Flow` wrap while `Grid` keeps its column count, compare the `Strip` widths, toggle the front layer, or drag the split divider. Click a tab or focus it with Tab and press Enter.
+The Gallery remembers each category's last workspace and keeps the demos' state when you switch. Click a tab, or focus it with Tab and press Enter. Tab rows can wrap at narrow widths, and individual panes scroll without making the navigation scroll away.
+
+In **Interface → Layout**, shrink the window to compare `Flow` wrapping with fixed-column `Grid` or drag the split divider. In **Interface → Patterns**, try pagination, disclosure, the movable inspector, and the toast together.
 
 The shared implementations live in [`examples/panels/`](../examples/panels/). Append `,pixel-font-zh-hans` for the optional face.
 

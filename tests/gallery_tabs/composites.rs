@@ -3,10 +3,10 @@ use super::*;
 #[test]
 fn composites_tab_routes_navigation_disclosure_and_calendar_changes() {
     let mut app = Gallery::new();
-    assert!(!app.has("RETAINED COMPOSITES"));
-    app.click(Role::Tab, "Components");
+    assert!(!app.has("Asset Workspace"));
+    app.open_workspace("Interface", "Patterns");
     for label in [
-        "RETAINED COMPOSITES",
+        "Asset Workspace",
         "Ready",
         "Retained controls. Tab moves focus.",
         "Tab",
@@ -50,9 +50,9 @@ fn composites_tab_routes_navigation_disclosure_and_calendar_changes() {
     assert!(app.has("2026-06-01 – 2026-06-04"));
     app.capture("composites-interactions");
 
-    app.click(Role::Tab, "Controls");
+    app.click(Role::Tab, "Inputs");
     assert!(!app.has("Move panel: Inspector"));
-    app.click(Role::Tab, "Components");
+    app.click(Role::Tab, "Interface");
     for label in ["3. Save, current", "Indexed PNG", "Range: 6 / 1 to 6 / 4"] {
         assert!(app.has(label), "lost {label} after switching tabs");
     }
@@ -61,7 +61,7 @@ fn composites_tab_routes_navigation_disclosure_and_calendar_changes() {
 #[test]
 fn composites_inspector_moves_and_toast_announces() {
     let mut app = Gallery::new();
-    app.click(Role::Tab, "Components");
+    app.open_workspace("Interface", "Patterns");
     app.capture("composites");
     let name = "Move panel: Inspector";
     let title = app.bounds(name);
@@ -106,7 +106,7 @@ fn narrow_components_scroll_to_the_inline_calendar() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Components");
+    app.open_workspace("Interface", "Patterns");
     assert!(!app.has("Calendar range"));
     let pane = app.bounds("Scroll area");
     app.send(Input::PointerMoved {
@@ -128,7 +128,7 @@ fn narrow_components_scroll_to_the_inline_calendar() {
 #[test]
 fn command_menu_bar_switches_headings_and_reuses_snap_action() {
     let mut app = Gallery::new();
-    app.click(Role::Tab, "Desktop");
+    app.open_workspace("Interface", "Menus");
     app.click(Role::Button, "Workspace");
     assert!(
         app.nodes()

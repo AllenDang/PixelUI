@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn category_clicks_show_two_sections_without_remounting_or_opening_windows() {
+fn category_and_workspace_switches_preserve_the_instances() {
     let mut app = Gallery::new();
     app.capture("controls");
     assert_eq!(app.combo_value("Date"), "2026-12-15");
@@ -11,31 +11,46 @@ fn category_clicks_show_two_sections_without_remounting_or_opening_windows() {
     app.click(Role::Button, "Next");
     assert!(app.has("2027-01"));
     app.press(Key::Escape);
-    app.click(Role::Tab, "Text");
-    assert!(!app.has("CONTROLS"));
+    app.click(Role::Tab, "Text & Forms");
+    assert!(!app.has("Values & Status"));
     app.click(Role::TextInput, "Text field");
     assert!(app.frame.type_character('界'));
     let text = app.frame.editor().unwrap().text().to_owned();
     app.click(Role::Tab, "Data");
     assert!(app.frame.editor().is_none());
-    app.click(Role::Tab, "Text");
+    app.click(Role::Tab, "Inputs");
+    assert!(app.has("Text Editing & IME"));
     app.click(Role::TextInput, "Text field");
     assert_eq!(app.frame.editor().unwrap().text(), text);
 
     let pages = [
-        ("Text", ["TEXT & COMPOSITION", "SEARCH & FORMS"]),
-        ("Data", ["TABLES", "OUTLINE"]),
-        ("Navigation", ["TABS & FORMS", "TILES & SCROLL"]),
-        ("Drawing", ["COLOR MIXER", "PIXEL CANVAS & IMAGE"]),
-        ("Desktop", ["COMMANDS", "CLIPBOARD & FILES"]),
-        ("Controls", ["CONTROLS", "CALENDAR & TIME"]),
+        (
+            "Inputs",
+            Some("Controls"),
+            ["Values & Status", "Date & Time Pickers"],
+        ),
+        (
+            "Inputs",
+            Some("Text & Forms"),
+            ["Text Editing & IME", "Search & Forms"],
+        ),
+        (
+            "Data",
+            Some("Tables & Trees"),
+            ["Data Table", "Tree & Inspector"],
+        ),
+        ("Canvas", None, ["Pixel Canvas & Image", "Color Mixer"]),
     ];
-    for (tab, cards) in pages {
-        app.click(Role::Tab, tab);
+    for (category, workspace, cards) in pages {
+        app.click(Role::Tab, category);
+        if let Some(tab) = workspace {
+            app.click(Role::Tab, tab);
+        }
+        let tab = workspace.unwrap_or(category);
         app.capture(&tab.to_ascii_lowercase());
-        for (other, titles) in pages {
+        for (_, _, titles) in pages {
             for title in titles {
-                assert_eq!(app.has(title), other == tab, "{tab}: {title}");
+                assert_eq!(app.has(title), cards.contains(&title), "{tab}: {title}");
             }
         }
         let cards: Vec<_> = app
@@ -51,6 +66,7 @@ fn category_clicks_show_two_sections_without_remounting_or_opening_windows() {
         assert_eq!(cards[0].y0, cards[1].y0, "{tab}");
         assert_eq!(cards[1].x0 - cards[0].x1, 8., "{tab}");
     }
+    app.open_workspace("Inputs", "Controls");
     assert_eq!(app.combo_value("Date"), "2026-12-15");
     app.click(Role::ComboBox, "Date");
     assert!(app.has("2026-12"));
@@ -60,7 +76,7 @@ fn category_clicks_show_two_sections_without_remounting_or_opening_windows() {
 fn layout_tab_reflows_and_keeps_live_split_and_layer_state() {
     let mut app = Gallery::new();
     assert!(!app.has("Flow · Wraps"));
-    app.click(Role::Tab, "Layout");
+    app.open_workspace("Interface", "Layout");
     app.capture("layout-wide");
     for title in [
         "Row · Horizontal",
@@ -125,9 +141,9 @@ fn layout_tab_reflows_and_keeps_live_split_and_layer_state() {
     let dragged = app.bounds("LEFT PANE");
     assert!(dragged.width() > pane.width());
 
-    app.click(Role::Tab, "Drawing");
+    app.click(Role::Tab, "Canvas");
     assert!(!app.has("LEFT PANE"));
-    app.click(Role::Tab, "Layout");
+    app.click(Role::Tab, "Interface");
     assert_eq!(app.bounds("LEFT PANE"), dragged);
     assert!(!app.has("FRONT"));
     app.frame
@@ -145,7 +161,7 @@ fn layout_tab_reflows_and_keeps_live_split_and_layer_state() {
 }
 
 #[test]
-fn desktop_shares_one_menu_across_primary_click_keyboard_and_context_click() {
+fn interface_shares_one_menu_across_primary_click_keyboard_and_context_click() {
     let mut app = Gallery::new();
     app.frame
         .resize(
@@ -156,8 +172,8 @@ fn desktop_shares_one_menu_across_primary_click_keyboard_and_context_click() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Desktop");
-    assert!(app.bounds("Open…").height() >= 30. && app.bounds("Save as…").width() >= 85.);
+    app.open_workspace("Interface", "Menus");
+    assert!(!app.has("Open…"));
     assert!(!app.has("RIGHT-CLICK FOR COMMANDS"));
     app.capture("desktop-compact");
     app.click(Role::Button, "Commands…");
@@ -189,7 +205,7 @@ fn desktop_shares_one_menu_across_primary_click_keyboard_and_context_click() {
 #[test]
 fn panes_fill_the_window_and_expensive_views_grow_without_losing_editor_state() {
     let mut app = Gallery::new();
-    app.click(Role::Tab, "Data");
+    app.open_workspace("Data", "Tables & Trees");
     let original = app.bounds("Table");
     app.frame
         .resize(
@@ -225,11 +241,11 @@ fn panes_fill_the_window_and_expensive_views_grow_without_losing_editor_state() 
             .all(|node| node.scroll_x_max().unwrap_or(0.) == 0.)
     );
 
-    app.click(Role::Tab, "Drawing");
+    app.click(Role::Tab, "Canvas");
     app.capture("drawing-wide");
     let canvas = app.bounds("Pixel canvas");
     assert!(canvas.width() > 324. && canvas.height() > 450.);
-    app.click(Role::Tab, "Text");
+    app.open_workspace("Inputs", "Text & Forms");
     app.click(Role::TextInput, "Text field");
     assert!(app.frame.type_character('界'));
     let saved = app.frame.editor().unwrap().text().to_owned();
@@ -256,7 +272,7 @@ fn panes_fill_the_window_and_expensive_views_grow_without_losing_editor_state() 
     assert_eq!(app.frame.editor().unwrap().text(), saved);
     let narrow_notes = notes(&mut app);
     assert!(narrow_notes.height() < 190. && narrow_notes.y1 <= 342.);
-    assert!(app.bounds("Layout").y0 > app.bounds("Controls").y0);
+    assert!(app.bounds("Text & Forms").y0 > app.bounds("Inputs").y0);
     assert!(
         app.nodes()
             .iter()
@@ -398,7 +414,7 @@ fn export_format_keeps_the_committed_choice_on_a_disabled_click_and_escape() {
 }
 
 #[test]
-fn narrow_navigation_keeps_inner_tabs_and_the_two_axis_demo_reachable() {
+fn narrow_workspaces_keep_nested_tabs_and_two_axis_scroll_reachable() {
     let mut app = Gallery::new();
     app.frame
         .resize(
@@ -409,19 +425,24 @@ fn narrow_navigation_keeps_inner_tabs_and_the_two_axis_demo_reachable() {
             1.,
         )
         .unwrap();
-    app.click(Role::Tab, "Navigation");
+    app.open_workspace("Data", "Tiles & Scroll");
+    assert!(!app.has("Open details"));
     app.click(Role::GridCell, "Tile 0000");
     assert!(app.has("Selected tile 0000"));
     assert!(app.has("2D scroll · Drag bars"));
     assert!(app.nodes().iter().any(|n| n.role() == Role::ScrollView
         && n.scroll_x_max().unwrap_or(0.) > 0.
         && n.scroll_y_max().unwrap_or(0.) > 0.));
+    app.open_workspace("Interface", "Tabs & Pages");
+    assert!(!app.has("Tile 0000"));
     app.click(Role::Tab, "Settings");
     app.capture("navigation-narrow-settings");
     assert!(app.has("Advanced settings"));
-    app.click(Role::Tab, "Drawing");
-    app.click(Role::Tab, "Navigation");
-    assert!(app.has("Selected tile 0000") && app.has("Advanced settings"));
+    app.click(Role::Tab, "Canvas");
+    app.click(Role::Tab, "Data");
+    assert!(app.has("Selected tile 0000") && !app.has("Open details"));
+    app.click(Role::Tab, "Interface");
+    assert!(app.has("Advanced settings") && !app.has("Tile 0000"));
 }
 
 #[test]
@@ -437,10 +458,10 @@ fn drawing_prioritizes_the_canvas_without_clipping_palette_actions() {
                 scale,
             )
             .unwrap();
-        app.click(Role::Tab, "Drawing");
+        app.click(Role::Tab, "Canvas");
         let canvas = app.bounds("Pixel canvas");
         let trigger = app.bounds("Color");
-        assert!(canvas.width() >= 115. * scale && canvas.x0 > trigger.x1);
+        assert!(canvas.width() >= 115. * scale && trigger.x0 > canvas.x1);
         assert!(!app.has("Apply") && !app.has("Hue"));
         let panes: Vec<_> = app
             .nodes()
@@ -472,18 +493,14 @@ fn drawing_prioritizes_the_canvas_without_clipping_palette_actions() {
 }
 
 #[test]
-fn keyboard_focus_and_overlay_stay_in_the_active_workspace() {
+fn overlays_and_toolbar_overflow_stay_in_the_active_workspace() {
     let mut app = Gallery::new();
-    app.press(Key::Tab(FocusDirection::Forward));
-    app.press(Key::Tab(FocusDirection::Forward));
-    app.press(Key::Enter);
-    assert!(app.has("TEXT & COMPOSITION"));
-    app.click(Role::Tab, "Desktop");
+    app.open_workspace("Interface", "Menus");
     assert!(!app.has("More >"));
     app.frame
         .resize(
             ExtentPx {
-                width: 520,
+                width: 270,
                 height: 478,
             },
             1.,
@@ -498,11 +515,6 @@ fn keyboard_focus_and_overlay_stay_in_the_active_workspace() {
     assert!(app.has("SNAP: Cmd/Ctrl+G"));
     app.press(Key::Escape);
     assert!(!app.has("SNAP: Cmd/Ctrl+G"));
-    app.click(Role::Tab, "Drawing");
-    app.click(Role::Button, "MENU  >");
-    app.capture("canvas-menu");
-    assert!(app.has("OPEN DIALOG"));
-    app.press(Key::Escape);
     app.frame
         .resize(
             ExtentPx {
@@ -512,7 +524,12 @@ fn keyboard_focus_and_overlay_stay_in_the_active_workspace() {
             1.25,
         )
         .unwrap();
-    app.click(Role::Tab, "Navigation");
+    app.click(Role::Tab, "Canvas");
+    app.click(Role::Button, "MENU  >");
+    app.capture("canvas-menu");
+    assert!(app.has("OPEN DIALOG"));
+    app.press(Key::Escape);
+    app.open_workspace("Data", "Tiles & Scroll");
     app.capture("narrow");
-    assert!(app.has("TILES & SCROLL"));
+    assert!(app.has("Tile Grid & 2D Scroll"));
 }

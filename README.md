@@ -49,9 +49,9 @@ cargo run --locked --release --features text-widgets,desktop-services,accessibil
 cargo run --locked --features widgets --example components
 ```
 
-In the Gallery, open **Date & time** under **Controls → Calendar & Time**, **Color** under **Drawing → Color Mixer**, or either searchable picker under **Text → Search & Forms**.
+The Gallery groups demos under **Inputs**, **Data**, **Interface**, **Canvas**, and **Desktop**. Find date and time pickers under **Inputs → Controls**, and search and editing demos under **Inputs → Text & Forms**.
 
-Open **Components** to try the new composites, including the inline date range, floating inspector, and toasts. The in-window menu bar is under **Desktop → Commands**.
+Try the asset workspace in **Interface → Patterns**, the in-window menu bar in **Interface → Menus**, or pixel editing and color tools in **Canvas**. See the [Gallery guide](docs/BUILD.md#run-the-complete-gallery) for the full map.
 
 The Gallery shows [built-in and custom monochrome icons](docs/WIDGET_RUNTIME_API.md#icons) on labels, controls, menus, and search fields.
 

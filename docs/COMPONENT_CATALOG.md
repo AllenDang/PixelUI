@@ -52,7 +52,7 @@ CPUI's immediate-mode API or a promise of identical options.
 | Floating panel | `widgets::components::floating`; drag or use arrow keys on its title and optional lower-right resize grip. |
 | Toast | `widgets::components::toast`; nonmodal and window-local, with timed or persistent notifications. |
 
-In the Gallery, open **Components** for breadcrumbs, pagination and steps, display widgets, disclosure and accordion, rich text, inline range selection, a floating inspector, and toasts. **Desktop → Commands** has the in-window menu bar, and **Navigation → Tabs & Forms** has the reorderable list. The same composites panel also runs on its own with `cargo run --locked --features widgets --example components`.
+In the Gallery, open **Interface → Patterns** for breadcrumbs, pagination and steps, display widgets, disclosure and accordion, rich text, inline range selection, a floating inspector, and toasts. **Interface → Menus** has the in-window menu bar, and **Interface → Tabs & Pages** has the reorderable list (open the details page). The same composites panel also runs on its own with `cargo run --locked --features widgets --example components`.
 
 ## Shared constraints
 

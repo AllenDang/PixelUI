@@ -14,7 +14,7 @@ fn gallery_builds_all_sections_in_one_compact_window() {
     let size = window.view.layout.as_ref().unwrap().preferred();
     assert_eq!(size.width, window.view.options.width);
     assert_eq!(size.height.max(475), window.view.options.height);
-    assert!(size.width <= 880 && size.height <= 500, "{size:?}");
+    assert!(size.width <= 880 && size.height <= 520, "{size:?}");
 }
 
 #[cfg(any(
