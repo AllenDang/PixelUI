@@ -59,6 +59,49 @@ fn composites_tab_routes_navigation_disclosure_and_calendar_changes() {
 }
 
 #[test]
+fn loading_preview_animates_only_while_visible() {
+    use std::time::Instant;
+
+    let mut app = Gallery::new();
+    app.open_workspace("Interface", "Patterns");
+    app.send(Input::PointerLeft);
+    let now = Instant::now();
+    assert_eq!(app.frame.tick(now, true), (None, false));
+
+    app.click(Role::DisclosureTriangle, "Loading preview");
+    app.send(Input::PointerLeft);
+    let (deadline, dirty) = app.frame.tick(now, true);
+    let deadline = deadline.expect("expanded loading preview must schedule a frame");
+    assert!(!dirty);
+    let bounds = app.bounds("Loading assets…");
+    let pixels = |app: &mut Gallery| {
+        let mut pixels = Vec::new();
+        app.frame
+            .submit(None, |extent, words, _| {
+                for y in bounds.y0 as usize..bounds.y1 as usize {
+                    let row = y * extent.width as usize;
+                    pixels.extend_from_slice(
+                        &words[row + bounds.x0 as usize..row + bounds.x1 as usize],
+                    );
+                }
+                Ok(())
+            })
+            .unwrap();
+        assert!(!pixels.is_empty(), "expected loading preview frame");
+        pixels
+    };
+    let first = pixels(&mut app);
+    assert_eq!(app.frame.tick(now, true), (Some(deadline), false));
+    assert!(app.frame.tick(deadline, true).1);
+    assert!(first != pixels(&mut app), "spinner pixels should advance");
+
+    app.click(Role::DisclosureTriangle, "Keyboard");
+    app.send(Input::PointerLeft);
+    assert!(!app.has("Loading assets…"));
+    assert_eq!(app.frame.tick(deadline, true), (None, false));
+}
+
+#[test]
 fn composites_inspector_moves_and_toast_announces() {
     let mut app = Gallery::new();
     app.open_workspace("Interface", "Patterns");

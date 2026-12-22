@@ -107,6 +107,38 @@ fn rich_text_preserves_utf8_and_combines_run_styles() {
 }
 
 #[test]
+fn small_styled_text_keeps_antialiasing_in_a_pixel_theme() {
+    let mut scene = Scene::new(VIEW).unwrap();
+    let id = node(&mut scene, VIEW, None);
+    let mut painter = TextPainter::new();
+    let mut render = |pixel_text| {
+        let mut widgets = Widgets::new(Theme {
+            text: BLUE,
+            font_size: 12,
+            pixel_text,
+            ..Theme::default()
+        })
+        .unwrap();
+        RichText::new([
+            TextRun::new("Retained ").bold(),
+            TextRun::new("controls. "),
+            TextRun::new("Tab").code(),
+            TextRun::new(" moves focus."),
+        ])
+        .unwrap()
+        .bind(&mut widgets, &mut scene, id)
+        .unwrap();
+        paint(&mut scene, &widgets, id, &mut painter, VIEW)
+    };
+    let smooth = render(false);
+    assert!(ink(&smooth).any(|(_, [_, _, _, alpha])| alpha < 255));
+    assert!(
+        render(true) == smooth,
+        "pixel text must not quantize styled runs"
+    );
+}
+
+#[test]
 fn rich_text_wraps_together_without_leaking_ink_or_layout_to_plain_labels() {
     let theme = Theme {
         text: BLUE,

@@ -17,7 +17,7 @@ mod tests;
 
 /// Snap to the same logical dots as the native Latin strike at integer DPI.
 /// Fractional DPI uses device pixels rather than unevenly sized dots.
-pub(in crate::widgets) fn dot(scale: f64) -> i32 {
+pub(super) fn dot(scale: f64) -> i32 {
     let integer = scale.round();
     if (1. ..=8.).contains(&integer) && (scale - integer).abs() < 0.001 {
         integer as i32

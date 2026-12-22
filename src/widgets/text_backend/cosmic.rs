@@ -16,7 +16,6 @@ use crate::{
 mod labels;
 #[path = "cosmic/pixel.rs"]
 mod pixel;
-pub(in crate::widgets) use pixel::dot as pixel_dot;
 
 pub(in crate::widgets) struct FontEngine {
     pub(in crate::widgets) fonts: FontSystem,
@@ -63,7 +62,7 @@ impl FontEngine {
         layout: LabelLayout,
     ) {
         let (size, ink, pixel_text, scale) = style;
-        let dot = pixel_text.then(|| pixel_dot(scale));
+        let dot = pixel_text.then(|| pixel::dot(scale));
         let spec = labels::Spec::new(size, area, layout);
         if dot.is_some()
             && let Some(buffer) = self.label_cache.get(&mut self.fonts, text, spec)
@@ -135,7 +134,7 @@ impl FontEngine {
         spans: impl Iterator<Item = (&'a str, Attrs<'static>)> + Clone,
         area: RectPx,
         clip: RectPx,
-        (size, ink, align, dot): (f32, Rgba, LabelAlign, Option<i32>),
+        (size, ink, align): (f32, Rgba, LabelAlign),
     ) {
         let Some(clip) = area.intersect(clip) else {
             return;
@@ -157,7 +156,8 @@ impl FontEngine {
                 y: area.top,
             },
             clip,
-            (ink, true, dot),
+            // Keep the fractional coverage and spacing of small styled glyphs.
+            (ink, true, None),
         );
     }
 

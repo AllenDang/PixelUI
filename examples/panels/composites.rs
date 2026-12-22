@@ -163,6 +163,14 @@ pub(super) fn mount(
         "Arrow keys move between headers.",
     )?;
     let placeholder = skeleton(widgets, scene, Some(loading.content), EMPTY)?;
+    let spinner = node(scene, Some(loading.content), false, CLEAR)?;
+    widgets.bind(
+        scene,
+        spinner,
+        Widget::Spinner {
+            label: "Loading assets…".into(),
+        },
+    )?;
     // Layer each body over the same slot: a single-open accordion doesn't
     // need to reserve a separate blank row for each collapsed section.
     let accordion_bodies = [
@@ -170,6 +178,7 @@ pub(super) fn mount(
         leaf(hint, 320, 24),
         leaf(loading.content, 0, 0),
         leaf(placeholder, 320, 24),
+        leaf(spinner, 320, 24),
     ];
     let accordion_headers = [
         leaf(keyboard.trigger, 320, 26),

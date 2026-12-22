@@ -86,8 +86,8 @@ impl RunStyle {
 ///
 /// Text wraps to the node's width, with no built-in padding. The node's height
 /// clips overflow; allocate it in the scene like any other display element.
-/// All runs use the theme's UI font size but always use shaped lettering,
-/// regardless of the theme's pixel-text setting.
+/// All runs use the theme's UI font size and keep antialiased, shaped lettering
+/// even when the theme uses pixel text for ordinary labels.
 #[derive(Clone, Debug)]
 pub struct RichText {
     text: String,
@@ -162,17 +162,13 @@ impl CustomWidget for RichText {
             .runs
             .iter()
             .map(|(range, style)| (&self.text[range.clone()], style.attrs()));
-        let dot = paint
-            .theme
-            .pixel_text
-            .then(|| crate::widgets::text_backend::pixel_dot(paint.scale()));
         paint.text.backend.draw_rich_text(
             paint.canvas,
             &self.text,
             spans,
             bounds,
             clip,
-            (size, ink, self.align, dot),
+            (size, ink, self.align),
         );
     }
 
