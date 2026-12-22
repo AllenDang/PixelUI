@@ -13,7 +13,7 @@ Use Rust 1.95 or later. Add [pixelui](https://crates.io/crates/pixelui) to your 
 
 ```toml
 [dependencies]
-pixelui = "0.3"
+pixelui = "0.4"
 ```
 
 Put this in `src/main.rs` and run `cargo run` on your desktop:
@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 This opens a native window. Widgets and editable text with IME need no Cargo feature flags. [Quick Notes](examples/quick_notes.rs) shows a complete app with editable text.
 
-If you are updating an existing checkout or path dependency, remove the old PixelUI feature names from your manifest. `perf-tools` is the only remaining Cargo feature, and is only for diagnostics.
+When upgrading from PixelUI 0.3, remove the old PixelUI feature names from your manifest. `perf-tools` is the only remaining Cargo feature, and is only for diagnostics.
 
 ## Find the grammar in a Cargo project
 
