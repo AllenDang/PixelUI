@@ -134,6 +134,7 @@ pub(super) fn workspace(
                 "text_forms" => size.width.min(150),
                 "indicators" | "navigation" | "scroll_grid" => size.width.min(172),
                 "commands" | "services" => size.width.min(176),
+                "composites" => size.width.min(320),
                 _ => size.width.min(224),
             };
             let area = ScrollArea::new(clip, inner).with_width_reflow(minimum);
@@ -155,11 +156,11 @@ pub(super) fn workspace(
             if entry.key == "pixel_canvas" {
                 canvas_slot = Some(columns.len());
             }
-            // Text forms scroll independently; added demos should not enlarge every page.
-            let preferred_height = if entry.key == "text_forms" {
-                size.height.min(380)
-            } else {
-                size.height
+            // Keep tall demos scrollable without enlarging every page.
+            let preferred_height = match entry.key {
+                "text_forms" => size.height.min(380),
+                "composites" => size.height.min(365),
+                _ => size.height,
             };
             columns.push([
                 leaf(title, size.width, 25),

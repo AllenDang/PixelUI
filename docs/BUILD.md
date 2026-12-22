@@ -182,11 +182,13 @@ To dry-run both packages before the font is on crates.io, use a disposable check
 cargo run --locked --release --features text-widgets,desktop-services,accessibility --example gallery
 ```
 
-Six tabs group the 12 component sections. Each page fills its available width and height; tables, trees, the drawing canvas, and the multiline editor get additional room instead of making every control taller. At narrow sizes the tab strip wraps, and panels below their usable width or height can be scrolled. Page state survives a tab switch.
+Eight tabs group the interactive component sections and the layout lab. Each page fills its available width and height; tables, trees, the drawing canvas, and the multiline editor get additional room instead of making every control taller. At narrow sizes the tab strip wraps, and panels below their usable width or height can be scrolled. Page state survives a tab switch.
+
+In **Components**, try pagination and watch the steps change, open the disclosure sections, choose two dates inline, drag or resize the inspector, and show a toast. In **Desktop → Commands**, open Workspace or View, then switch menus with the pointer or Left/Right arrows.
 
 The **Layout** tab compares `Row`, `Column`, `Strip`, `Grid`, `Flow`, `Layer`, and `Split` using visible `Leaf` boxes. Shrink the window to see `Flow` wrap while `Grid` keeps its column count, compare the `Strip` widths, toggle the front layer, or drag the split divider. Click a tab or focus it with Tab and press Enter.
 
-The shared implementations live in [`examples/panels/`](../examples/panels/). `python3 tools/gallery_source.py` emits the tabbed Gallery as one Rust file independently of the GBNF. Append `,pixel-font-zh-hans` for the optional face. The multi-window launcher is the private `gallery_windows` probe.
+The shared implementations live in [`examples/panels/`](../examples/panels/). Append `,pixel-font-zh-hans` for the optional face.
 
 ## Reproduce `pan-v1` and the Q01 size comparison
 

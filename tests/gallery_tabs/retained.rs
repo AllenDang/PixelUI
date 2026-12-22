@@ -182,6 +182,7 @@ impl TextClipboard for NoClipboard {
 }
 
 mod clipboard_intents;
+mod composites;
 mod navigation_intents;
 mod panel_intents;
 mod visuals;

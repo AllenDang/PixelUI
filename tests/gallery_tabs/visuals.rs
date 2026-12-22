@@ -1,6 +1,6 @@
 use super::*;
 
-const PAGES: [&str; 7] = [
+const PAGES: [&str; 8] = [
     "Controls",
     "Text",
     "Data",
@@ -8,6 +8,7 @@ const PAGES: [&str; 7] = [
     "Drawing",
     "Desktop",
     "Layout",
+    "Components",
 ];
 
 #[test]
@@ -89,11 +90,17 @@ fn three_viewports_and_dpi_scales_keep_primary_work_reachable() {
                         dimensions("Commands…", 97., 26.);
                         dimensions("Open…", 85., 28.);
                         dimensions("Save as…", 85., 28.);
+                        dimensions("Workspace", 96., 26.);
+                        dimensions("View", 58., 26.);
                     }
                     "Layout" => {
                         dimensions("Resize to wrap · Drag the divider", 390., 21.);
                         dimensions("Show front layer", 150., 24.);
                         dimensions("Pane divider", 17., 30.);
+                    }
+                    "Components" => {
+                        dimensions("RETAINED COMPOSITES", 300., 15.);
+                        dimensions("Asset details", 300., 24.);
                     }
                     _ => unreachable!(),
                 }

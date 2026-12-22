@@ -39,7 +39,7 @@ pub fn build() -> Result<(WidgetWindow, DemoHandler), Box<dyn std::error::Error>
         WidgetWindow {
             view: super::panel_support::view(
                 "PixelUI — Commands",
-                [390, 250],
+                [390, 280],
                 scene,
                 layout,
                 theme.workspace,
@@ -177,6 +177,42 @@ pub fn mount(
         .collect();
     app.layout(overflow, OverlayPlacement::Anchor(more), &overflow_rows)?;
     app.widgets.bind_menu_button(app.scene, more, overflow)?;
+    // Both in-window headings route through the same commands as the toolbar.
+    let workspace_menu = app.add(
+        None,
+        button(ControlId(8009), "Workspace", ButtonStyle::Secondary),
+        true,
+    )?;
+    let view_menu = app.add(
+        None,
+        button(ControlId(8014), "View", ButtonStyle::Secondary),
+        true,
+    )?;
+    for (heading, commands) in [
+        (workspace_menu, &[RESET, SETTINGS][..]),
+        (view_menu, &[SNAP][..]),
+    ] {
+        let menu = app.add(None, Widget::Overlay(OverlayKind::Menu), false)?;
+        let rows = commands
+            .iter()
+            .map(|&id| {
+                Ok(leaf(
+                    app.add(Some(menu), Widget::CommandItem { id }, true)?,
+                    132,
+                    26,
+                ))
+            })
+            .collect::<Result<Vec<_>, WidgetError>>()?;
+        app.layout(menu, OverlayPlacement::Anchor(heading), &rows)?;
+        app.widgets.bind_menu_button(app.scene, heading, menu)?;
+    }
+    app.widgets
+        .bind_menu_bar(app.scene, &[workspace_menu, view_menu])?;
+    let headings = [leaf(workspace_menu, 100, 28), leaf(view_menu, 62, 28)];
+    let menu_bar = LayoutNode::Row {
+        children: &headings,
+        gap: 4,
+    };
     app.widgets.bind_toolbar(
         app.scene,
         ToolbarSpec {
@@ -273,6 +309,7 @@ pub fn mount(
             },
         ];
         let rows = [
+            menu_bar,
             LayoutNode::Layer {
                 children: &work_layers,
             },
@@ -285,6 +322,7 @@ pub fn mount(
         })?
     } else {
         let rows = [
+            menu_bar,
             leaf(bar, 295, 32),
             leaf(inspect, 295, 32),
             leaf(surface, 295, 108),

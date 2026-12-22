@@ -6,6 +6,8 @@ pub mod calendar;
 pub mod color;
 #[path = "panels/desktop_commands.rs"]
 pub mod commands;
+#[path = "panels/composites.rs"]
+mod composites;
 #[path = "panels/desktop_indicators.rs"]
 pub mod indicators;
 #[path = "panels/layout_lab.rs"]
@@ -97,10 +99,11 @@ enum Category {
     Drawing,
     Desktop,
     Layout,
+    Components,
 }
 
 impl Category {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Controls,
         Self::Text,
         Self::Data,
@@ -108,6 +111,7 @@ impl Category {
         Self::Drawing,
         Self::Desktop,
         Self::Layout,
+        Self::Components,
     ];
 
     fn label(self) -> &'static str {
@@ -119,6 +123,7 @@ impl Category {
             Self::Drawing => "Drawing",
             Self::Desktop => "Desktop",
             Self::Layout => "Layout",
+            Self::Components => "Components",
         }
     }
 
@@ -206,6 +211,12 @@ const ENTRIES: &[Entry] = &[
         category: Category::Desktop,
         label: "CLIPBOARD & FILES",
         panel: Panel::Desktop(services::mount),
+    },
+    Entry {
+        key: "composites",
+        category: Category::Components,
+        label: "RETAINED COMPOSITES",
+        panel: Panel::Widget(composites::mount),
     },
 ];
 const ADD_LAYOUT_LAB: bool = true;
