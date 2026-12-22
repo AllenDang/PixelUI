@@ -4,7 +4,7 @@
 # From a published package's own grammar, use version = "=0.3.0" instead of path.
 # seed-window: no features. guided-app and notes-app: ["text-widgets"].
 # chooser-app: ["desktop-services"]. Add "accessibility" for the native bridge.
-# "pixel-font-zh-hans" is optional, UI labels only; editors keep system shaping.
+# Pixel-themed labels use native Latin bitmaps or installed system fonts; editors keep system shaping.
 # Generate a lockfile once, then cargo check --locked; cargo run --locked --release.
 #
 # Use a starter for matching tasks; otherwise use compose-app and the indexed

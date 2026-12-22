@@ -537,7 +537,7 @@ impl TableView {
                     &label,
                     contents,
                     header_clip,
-                    (font, theme.text, theme.pixel_text),
+                    (font, theme.text, theme.pixel_text, scale),
                 );
                 if focused && self.keyboard_header == Some(index) {
                     pixel::focus(canvas, room, header_clip, scale, theme.text);
@@ -571,7 +571,7 @@ impl TableView {
                         value,
                         contents,
                         body_clip,
-                        (font, theme.text, theme.pixel_text),
+                        (font, theme.text, theme.pixel_text, scale),
                     );
                 }
             }

@@ -384,34 +384,37 @@ impl Widgets {
             return Err(WidgetError::InvalidList);
         };
         let old = list.directory.as_ref().ok_or(WidgetError::InvalidList)?;
-        for row in &rows {
-            Self::check_label(&row.label)?;
-        }
-        let unchanged = rows.len() == list.labels.len()
-            && rows.iter().enumerate().all(|(i, row)| {
-                let id = old.source_at(i).expect("live list row");
-                old.key(id) == Some(row.key)
-                    && old.kind(id) == Some(row.kind)
-                    && list.label(id) == Some(row.label.as_str())
-            });
-        if unchanged {
-            return Ok(false);
-        }
-        let (mut directory, labels) = super::list_rows::ListDirectory::new(rows)?;
-        directory.keep_source_ids(old)?;
-        let survives = |row| directory.kind(row) == Some(ListRowKind::Item);
-        list.selected = list.selected.filter(|&row| survives(row));
-        if let Some(selected) = &mut list.multiple {
-            let mut kept = super::row_selection::RowSelection::default();
-            for row in selected.iter().filter(|&row| survives(RowIndex(row))) {
-                kept.set(row, true);
-            }
-            *selected = kept;
-        }
         let (_, old_content, viewport) = list.dimensions(bounds, self.dropdown_scale);
         let offset = list.scroll.offset(old_content, viewport);
-        list.labels = labels;
-        list.directory = Some(Box::new(directory));
+        if old.matches_prefix(&list.labels, &rows) {
+            if rows.len() == list.labels.len() {
+                return Ok(false);
+            }
+            for row in &rows[list.labels.len()..] {
+                Self::check_label(&row.label)?;
+            }
+            list.directory
+                .as_mut()
+                .expect("checked keyed list")
+                .append_suffix(&mut list.labels, rows)?;
+        } else {
+            for row in &rows {
+                Self::check_label(&row.label)?;
+            }
+            let (mut directory, labels) = super::list_rows::ListDirectory::new(rows)?;
+            directory.keep_source_ids(old)?;
+            let survives = |row| directory.kind(row) == Some(ListRowKind::Item);
+            list.selected = list.selected.filter(|&row| survives(row));
+            if let Some(selected) = &mut list.multiple {
+                let mut kept = super::row_selection::RowSelection::default();
+                for row in selected.iter().filter(|&row| survives(RowIndex(row))) {
+                    kept.set(row, true);
+                }
+                *selected = kept;
+            }
+            list.labels = labels;
+            list.directory = Some(Box::new(directory));
+        }
         let (_, content, viewport) = list.dimensions(bounds, self.dropdown_scale);
         list.scroll.set_offset(offset, content, viewport);
         self.clear_list_press_for(scene, node);

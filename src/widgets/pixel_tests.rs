@@ -75,14 +75,14 @@ fn render(widgets: &Widgets, scene: &mut Scene, clip: RectPx, scale: f64) -> Vec
 }
 
 #[test]
-fn bitmap_labels_align_wrap_and_ellipsize_without_changing_dirty_tiles() {
+fn proportional_labels_align_wrap_and_ellipsize_without_changing_dirty_tiles() {
     let area = RectPx {
         left: 20,
         top: 15,
         right: 37,
-        bottom: 35,
+        bottom: 43,
     };
-    let draw = |text, area, align, overflow, clip| {
+    let draw = |text, align, overflow, clip| {
         let mut pixels = vec![Pixel::TRANSPARENT; (EXTENT.width * EXTENT.height) as usize];
         let mut canvas = Canvas::new(&mut pixels, EXTENT, EXTENT.width as usize).unwrap();
         assert!(bitmap::formatted(
@@ -90,54 +90,27 @@ fn bitmap_labels_align_wrap_and_ellipsize_without_changing_dirty_tiles() {
             text,
             area,
             clip,
-            (8., color(255, 255, 255)),
+            (10., color(255, 255, 255), 1.),
             LabelLayout { align, overflow }
         ));
         pixels
     };
+    let right = draw("é", LabelAlign::Right, LabelOverflow::Clip, VIEW);
+    assert!((area.top..area.bottom).all(|y| pixel_at(&right, area.left, y) == Pixel::TRANSPARENT));
+    assert!(
+        (area.top..area.bottom).any(|y| pixel_at(&right, area.right - 5, y) != Pixel::TRANSPARENT)
+    );
     assert_eq!(
-        draw(
-            "ABCDE",
-            area,
-            LabelAlign::Left,
-            LabelOverflow::Ellipsis,
-            VIEW
-        ),
-        draw("...", area, LabelAlign::Left, LabelOverflow::Clip, VIEW)
+        draw("é ABCD", LabelAlign::Left, LabelOverflow::Ellipsis, VIEW),
+        draw("é…", LabelAlign::Left, LabelOverflow::Clip, VIEW),
     );
-    let right = draw("…", area, LabelAlign::Right, LabelOverflow::Clip, VIEW);
-    assert_eq!(pixel_at(&right, area.left, 27), Pixel::TRANSPARENT);
-    assert_ne!(pixel_at(&right, area.right - 5, 27), Pixel::TRANSPARENT);
-    assert_eq!(
-        draw("A…B", area, LabelAlign::Left, LabelOverflow::Ellipsis, VIEW),
-        draw("A…B", area, LabelAlign::Left, LabelOverflow::Clip, VIEW),
-        "UTF-8 bytes must not make a three-glyph label overflow"
-    );
-    let wide = RectPx {
-        right: area.left + 23,
-        ..area
-    };
-    assert_eq!(
-        draw(
-            "…ABCD",
-            wide,
-            LabelAlign::Left,
-            LabelOverflow::Ellipsis,
-            VIEW
-        ),
-        draw("…...", wide, LabelAlign::Left, LabelOverflow::Clip, VIEW),
-        "ellipsizing may keep a multibyte prefix"
-    );
-    let wrapped = draw("…A&·BC", area, LabelAlign::Left, LabelOverflow::Wrap, VIEW);
-    assert_ne!(
-        pixel_at(&wrapped, area.left + 2, area.top + 13),
-        Pixel::TRANSPARENT
-    );
+    let wrapped = draw("éi WW", LabelAlign::Left, LabelOverflow::Wrap, VIEW);
     let tile = RectPx {
-        top: area.top + 8,
+        top: area.top + 14,
         ..area
     };
-    let partial = draw("…A&·BC", area, LabelAlign::Left, LabelOverflow::Wrap, tile);
+    let partial = draw("éi WW", LabelAlign::Left, LabelOverflow::Wrap, tile);
+    assert!(partial.iter().any(|&px| px != Pixel::TRANSPARENT));
     for y in tile.top..tile.bottom {
         for x in tile.left..tile.right {
             assert_eq!(pixel_at(&partial, x, y), pixel_at(&wrapped, x, y));
@@ -475,143 +448,87 @@ fn pixel_bevel_preserves_grid_notches_and_partial_repaint() {
 }
 
 #[test]
-fn pixel_font_has_unblended_square_cells_and_defers_cjk_as_one_run() {
-    let theme = Theme::default();
-    let ink = Pixel::from_straight(theme.text);
+fn native_latin_strikes_keep_proportions_hard_edges_and_stable_damage() {
     let area = RectPx {
         left: 4,
-        right: 44,
         top: 4,
-        bottom: 18,
-    };
-    let mut pixels = vec![Pixel::TRANSPARENT; (EXTENT.width * EXTENT.height) as usize];
-    let mut canvas = Canvas::new(&mut pixels, EXTENT, EXTENT.width as usize).unwrap();
-    assert!(!bitmap::line(
-        &mut canvas,
-        "&…橋AB",
-        area,
-        VIEW,
-        16.,
-        theme.text
-    ));
-    assert!(bitmap::line(&mut canvas, "A", area, VIEW, 16., theme.text));
-    // A has 18 occupied glyph cells; at this scale each cell is a 2×2 square.
-    assert_eq!(pixels.iter().filter(|&&pixel| pixel == ink).count(), 72);
-    assert!(
-        pixels
-            .iter()
-            .all(|&pixel| pixel == ink || pixel == Pixel::TRANSPARENT)
-    );
-    for y in (4..18).step_by(2) {
-        for x in (4..14).step_by(2) {
-            let cell = pixel_at(&pixels, x, y);
-            assert_eq!(
-                [
-                    pixel_at(&pixels, x + 1, y),
-                    pixel_at(&pixels, x, y + 1),
-                    pixel_at(&pixels, x + 1, y + 1)
-                ],
-                [cell; 3]
-            );
-        }
-    }
-}
-
-#[test]
-fn common_gallery_punctuation_uses_fixed_pitch_pixel_glyphs() {
-    let area = RectPx {
-        left: 4,
-        right: 76,
-        top: 4,
-        bottom: 11,
-    };
-    let ink = color(255, 255, 255);
-    let text = "&*…·–—×A";
-    let draw = |clip| {
-        let mut pixels = vec![Pixel::TRANSPARENT; (EXTENT.width * EXTENT.height) as usize];
-        let mut canvas = Canvas::new(&mut pixels, EXTENT, EXTENT.width as usize).unwrap();
-        assert!(bitmap::line(&mut canvas, text, area, clip, 8., ink));
-        pixels
-    };
-    let full = draw(VIEW);
-    for (index, ch) in text.chars().enumerate() {
-        let x = area.left + index as i32 * 6;
-        assert!(
-            (area.top..area.bottom).any(|y| {
-                (x..x + 5).any(|x| pixel_at(&full, x, y) == Pixel::from_straight(ink))
-            }),
-            "{ch} should have ink in its own cell"
-        );
-        assert!((area.top..area.bottom).all(|y| pixel_at(&full, x + 5, y) == Pixel::TRANSPARENT));
-    }
-    let clip = RectPx {
-        left: 29,
-        right: 49,
-        ..area
-    };
-    let partial = draw(clip);
-    for y in area.top..area.bottom {
-        for x in area.left..area.right {
-            let expected = if clip.contains(PointPx { x, y }) {
-                pixel_at(&full, x, y)
-            } else {
-                Pixel::TRANSPARENT
-            };
-            assert_eq!(pixel_at(&partial, x, y), expected);
-        }
-    }
-}
-
-#[test]
-fn compact_pixels_use_snapped_edges_without_blending_or_clip_drift() {
-    let theme = Theme::default();
-    let ink = Pixel::from_straight(theme.text);
-    let area = RectPx {
-        left: 4,
-        right: 100,
-        top: 4,
+        right: 160,
         bottom: 36,
     };
-    let damage = RectPx {
-        left: 10,
-        right: 22,
-        top: 7,
-        bottom: 30,
+    let ink = Theme::default().text;
+    let solid = Pixel::from_straight(ink);
+    let draw = |text, size, scale, area, clip| {
+        let mut pixels = vec![Pixel::TRANSPARENT; (EXTENT.width * EXTENT.height) as usize];
+        let mut canvas = Canvas::new(&mut pixels, EXTENT, EXTENT.width as usize).unwrap();
+        let supported = bitmap::formatted(
+            &mut canvas,
+            text,
+            area,
+            clip,
+            (size * scale as f32, ink, scale),
+            LabelLayout::default(),
+        );
+        (supported, pixels)
     };
-    for scale in [1., 1.25, 2.] {
-        let draw = |clip| {
-            let mut pixels = vec![Pixel::TRANSPARENT; (EXTENT.width * EXTENT.height) as usize];
-            let mut canvas = Canvas::new(&mut pixels, EXTENT, EXTENT.width as usize).unwrap();
-            assert!(bitmap::line(
-                &mut canvas,
-                "FF",
-                area,
-                clip,
-                f32::from(theme.font_size) * scale,
-                theme.text
-            ));
-            pixels
+    for (size, cap_height) in [(10., 7), (12., 9)] {
+        let native_area = RectPx {
+            bottom: area.top + size as i32 + 4,
+            ..area
         };
-        let full = draw(VIEW);
-        let partial = draw(damage);
-        let ink_rows = (area.top..area.bottom)
-            .filter(|&y| pixel_at(&full, area.left, y) == ink)
+        let (_, native) = draw("A", size, 1., native_area, VIEW);
+        let ink_rows = (native_area.top..native_area.bottom)
+            .filter(|&y| (area.left..area.right).any(|x| pixel_at(&native, x, y) == solid))
             .count();
-        let char_height = (12. * scale * 7. / 8.).round() as usize;
-        assert_eq!(ink_rows, char_height);
-        for y in 0..VIEW.bottom {
-            for x in 0..VIEW.right {
-                let px = pixel_at(&full, x, y);
-                assert!(px == ink || px == Pixel::TRANSPARENT);
-                let expected = if damage.contains(PointPx { x, y }) {
-                    px
-                } else {
-                    Pixel::TRANSPARENT
-                };
-                assert_eq!(pixel_at(&partial, x, y), expected);
+        assert_eq!(ink_rows, cap_height);
+        let double_area = RectPx {
+            bottom: area.top + 2 * (size as i32 + 4),
+            ..area
+        };
+        let (_, double) = draw("A", size, 2., double_area, VIEW);
+        for y in 0..native_area.bottom - area.top {
+            for x in 0..12 {
+                let dot = pixel_at(&native, area.left + x, area.top + y);
+                for (dx, dy) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                    assert_eq!(
+                        pixel_at(&double, area.left + 2 * x + dx, area.top + 2 * y + dy),
+                        dot
+                    );
+                }
             }
         }
+        for scale in [1., 1.25, 2.] {
+            let damage = RectPx {
+                left: 10,
+                top: 7,
+                right: 63,
+                bottom: 29,
+            };
+            let (supported, full) = draw("Wi · ⌘K → é", size, scale, area, VIEW);
+            let (_, partial) = draw("Wi · ⌘K → é", size, scale, area, damage);
+            assert!(supported && partial.contains(&solid));
+            for y in 0..VIEW.bottom {
+                for x in 0..VIEW.right {
+                    let pixel = pixel_at(&full, x, y);
+                    assert!(pixel == solid || pixel == Pixel::TRANSPARENT);
+                    assert_eq!(
+                        pixel_at(&partial, x, y),
+                        if damage.contains(PointPx { x, y }) {
+                            pixel
+                        } else {
+                            Pixel::TRANSPARENT
+                        }
+                    );
+                }
+            }
+        }
+        assert_ne!(
+            draw("iii", size, 1., area, VIEW).1,
+            draw("WWW", size, 1., area, VIEW).1
+        );
     }
+    let (supported, pixels) = draw("Save 中文", 12., 1., area, VIEW);
+    assert!(!supported);
+    assert!(pixels.iter().all(|&px| px == Pixel::TRANSPARENT));
 }
 
 #[test]
@@ -679,8 +596,8 @@ fn text_role_changes_paint_metrics_and_invalidates_without_changing_bounds() {
         .unwrap();
     assert_eq!(scene.take_damage(), Some(AREA));
     let body = widgets.text_theme(node);
-    assert_eq!(body.font_size, theme.font_size + 2);
-    assert!(!body.pixel_text);
+    assert_eq!(body.font_size, theme.font_size);
+    assert_eq!(body.pixel_text, theme.pixel_text);
     assert_eq!(scene.widget_bounds(node), Some(AREA));
     widgets
         .set_text_role(&mut scene, node, TextRole::Body)
@@ -691,6 +608,16 @@ fn text_role_changes_paint_metrics_and_invalidates_without_changing_bounds() {
         .unwrap();
     assert_eq!(widgets.text_theme(node).font_size, theme.font_size);
     assert_eq!(scene.take_damage(), Some(AREA));
+    for (role, ink) in [
+        (TextRole::Hint, theme.muted_text),
+        (TextRole::Heading, theme.text),
+    ] {
+        widgets.set_text_role(&mut scene, node, role).unwrap();
+        let styled = widgets.text_theme(node);
+        assert_eq!(styled.font_size, theme.font_size);
+        assert_eq!(styled.text, ink);
+        assert!(styled.pixel_text);
+    }
 }
 
 #[test]

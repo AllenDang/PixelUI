@@ -162,13 +162,17 @@ impl CustomWidget for RichText {
             .runs
             .iter()
             .map(|(range, style)| (&self.text[range.clone()], style.attrs()));
+        let dot = paint
+            .theme
+            .pixel_text
+            .then(|| crate::widgets::text_backend::pixel_dot(paint.scale()));
         paint.text.backend.draw_rich_text(
             paint.canvas,
             &self.text,
             spans,
             bounds,
             clip,
-            (size, ink, self.align),
+            (size, ink, self.align, dot),
         );
     }
 

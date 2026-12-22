@@ -382,7 +382,7 @@ impl VirtualGrid {
                     glyph,
                     RectPx { bottom, ..contents },
                     clip,
-                    (font * 1.85, theme.text, false),
+                    (font * 1.85, theme.text, false, scale),
                 );
                 contents.top = bottom;
             }
@@ -401,7 +401,7 @@ impl VirtualGrid {
                 &item.label,
                 contents,
                 clip,
-                (font, theme.text, theme.pixel_text),
+                (font, theme.text, theme.pixel_text, scale),
             );
         }
     }

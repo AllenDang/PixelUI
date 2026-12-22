@@ -96,8 +96,7 @@ impl EditorText {
             })
     }
 
-    // The opt-in bitmap/CJK feature keeps its portable shaping backend even
-    // under the AppKit shell. Query the same runs that drive its highlights.
+    // Under the AppKit shell, query the same shaped runs used for highlights.
     #[cfg(all(target_os = "macos", feature = "macos-native-shell-experiment"))]
     pub(in crate::widgets) fn first_fragment(
         &self,

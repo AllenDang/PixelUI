@@ -1,5 +1,6 @@
 use super::*;
 use crate::raster::Pixel;
+use crate::widgets::LabelOverflow;
 
 #[test]
 fn clipped_mixed_script_glyphs_match_the_upstream_pixel_callback() {
@@ -33,10 +34,10 @@ fn clipped_mixed_script_glyphs_match_the_upstream_pixel_callback() {
         alpha: 179,
     });
     let mut engine = FontEngine::new();
-    for (overflow, font, pixel_text) in [
-        (LabelOverflow::Wrap, 16., false),
-        (LabelOverflow::Ellipsis, 22.5, true),
-        (LabelLayout::default().overflow, 13.75, true),
+    for (overflow, font) in [
+        (LabelOverflow::Wrap, 16.),
+        (LabelOverflow::Ellipsis, 22.5),
+        (LabelLayout::default().overflow, 13.75),
     ] {
         let layout = LabelLayout {
             align: LabelAlign::Right,
@@ -49,7 +50,7 @@ fn clipped_mixed_script_glyphs_match_the_upstream_pixel_callback() {
             "é سلام 前橋後 서울 😀 · ABC 👩🏽‍💻",
             area,
             clip,
-            (font, ink, pixel_text),
+            (font, ink, false, 1.),
             layout,
         );
         let offset_y = if overflow == LabelOverflow::Wrap {
@@ -83,5 +84,59 @@ fn clipped_mixed_script_glyphs_match_the_upstream_pixel_callback() {
         );
         assert!(expected.iter().any(|&p| p != under), "{overflow:?}");
         assert_eq!(actual, expected, "{overflow:?}");
+    }
+}
+
+#[test]
+fn cached_pixel_label_matches_uncached_at_new_positions_and_widths() {
+    let extent = ExtentPx {
+        width: 180,
+        height: 52,
+    };
+    let mut engine = FontEngine::new();
+    let text = "火光 · 한글 · Settings";
+    let make_rect = |left, top, width, height| RectPx {
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+    };
+    for layout in [
+        LabelLayout::default(),
+        LabelLayout {
+            align: LabelAlign::Right,
+            overflow: LabelOverflow::Ellipsis,
+        },
+    ] {
+        for (x, y, width, color) in [(0, 0, 100, 230), (9, 8, 53, 200), (4, 11, 100, 210)] {
+            let area = make_rect(x, y, width, 32);
+            let clip = make_rect(x + 3, y + 6, width - 4, 24);
+            let ink = Rgba {
+                red: color,
+                green: 150,
+                blue: 88,
+                alpha: 255,
+            };
+            let mut expected = vec![Pixel::TRANSPARENT; 180 * 52];
+            let mut actual = expected.clone();
+            engine.draw_shaped_label(
+                &mut Canvas::new(&mut expected, extent, 180).unwrap(),
+                text,
+                area,
+                clip,
+                (15., ink, Attrs::new(), Some(1)),
+                layout,
+            );
+            engine.draw_label(
+                &mut Canvas::new(&mut actual, extent, 180).unwrap(),
+                text,
+                area,
+                clip,
+                (15., ink, true, 1.25),
+                layout,
+            );
+            assert!(expected.iter().any(|&px| px != Pixel::TRANSPARENT));
+            assert_eq!(actual, expected);
+        }
     }
 }

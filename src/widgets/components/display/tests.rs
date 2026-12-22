@@ -178,16 +178,13 @@ fn avatar_group_paints_the_entire_two_digit_count_in_a_42_by_24_leaf() {
     .unwrap();
     let mut painter = TextPainter::new();
     let frame = render_with_painter(&mut scene, &widgets, VIEW, &mut painter);
-    let row = painter.backend.label.layout_runs().next().unwrap();
-    assert_eq!(row.text, "+10");
-    assert!(row.line_w <= 16.);
-    assert_eq!(
-        row.glyphs
-            .iter()
-            .map(|glyph| &row.text[glyph.start..glyph.end])
-            .collect::<Vec<_>>(),
-        ["+", "1", "0"]
-    );
+    for (symbol, columns, rows) in [('+', 22..27, 5), ('1', 29..32, 7), ('0', 33..37, 7)] {
+        let ink = Pixel::from_straight(widgets.theme.text);
+        let ink_rows = (4..20)
+            .filter(|&y| columns.clone().any(|x| pixel(&frame, x, y) == ink))
+            .count();
+        assert_eq!(ink_rows, rows, "missing bitmap {symbol}");
+    }
     let background = Pixel::from_straight(widgets.theme.surface);
     // Unlike the old two one-pixel periods, the count has visible ink over
     // several rows on both sides of the overflow circle's center.

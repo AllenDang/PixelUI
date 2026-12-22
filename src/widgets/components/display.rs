@@ -540,31 +540,30 @@ fn paint_face(paint: &mut CustomPaint<'_, '_>, square: RectPx, face: &Face) {
                 .min(area.right.abs_diff(area.left) as f32 / (text.chars().count() as f32 * 0.8));
             let theme = paint.theme;
             let is_count = matches!(face, Face::OverflowCount(_));
-            #[cfg(not(feature = "pixel-font-zh-hans"))]
             if theme.pixel_text
-                && (!is_count || crate::widgets::bitmap::fits(text, area, size))
+                && (!is_count || crate::widgets::bitmap::fits(text, area, size, paint.scale()))
                 && crate::widgets::bitmap::formatted(
                     paint.canvas,
                     text,
                     area,
                     clip,
-                    (size, theme.text),
+                    (size, theme.text, paint.scale),
                     layout,
                 )
             {
                 return;
             }
-            let (size, pixel_text) = if is_count {
-                fit_overflow_count(paint, text, area, preferred, size)
+            let size = if is_count {
+                fit_overflow_count(paint, text, area, preferred)
             } else {
-                (size, theme.pixel_text)
+                size
             };
             paint.text.backend.draw_label(
                 paint.canvas,
                 text,
                 area,
                 clip,
-                (size, theme.text, pixel_text),
+                (size, theme.text, theme.pixel_text, paint.scale),
                 layout,
             );
         }
@@ -576,29 +575,20 @@ fn fit_overflow_count(
     text: &str,
     area: RectPx,
     preferred: f32,
-    _pixel_size: f32,
-) -> (f32, bool) {
+) -> f32 {
     let width = area.right.abs_diff(area.left) as f32;
     let height = area.bottom.abs_diff(area.top) as f32;
     let backend = &mut paint.text.backend;
-    #[cfg(feature = "pixel-font-zh-hans")]
-    if paint.theme.pixel_text
-        && _pixel_size * 1.22 <= height
-        && backend.shaped_label_width(text, _pixel_size, true) <= width
-    {
-        return (_pixel_size, true);
-    }
     // Try a narrower system face before falling back to ellipsis. Don't
     // shrink the count below a size at which the digits can still be read.
     const MIN_FONT_PX: f32 = 8.;
     let preferred = preferred.min(height / 1.22).clamp(MIN_FONT_PX, 512.);
-    let advance = backend.shaped_label_width(text, preferred, false);
-    let font = if advance > width {
+    let advance = backend.shaped_label_width(text, preferred);
+    if advance > width {
         (preferred * (width - 1.).max(0.) / advance).max(MIN_FONT_PX)
     } else {
         preferred
-    };
-    (font, false)
+    }
 }
 
 #[cfg(test)]

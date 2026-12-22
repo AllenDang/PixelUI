@@ -14,8 +14,8 @@ pub struct Theme {
     pub disabled: Rgba,
     pub font_size: u16,
     pub padding: u16,
-    /// Pixel lettering: built-in 5×7 Latin letters and UI punctuation, or
-    /// Fusion Pixel for Latin and Han when `pixel-font-zh-hans` is enabled.
+    /// Use native Latin bitmaps or paint installed system glyphs on the pixel grid.
+    /// Editable text and color emoji retain their original rendering.
     pub pixel_text: bool,
 }
 

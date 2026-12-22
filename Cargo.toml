@@ -10,12 +10,10 @@ readme = "README.md"
 autoexamples = false
 autotests = false
 # Keep CI, fixtures, and private tooling in the repository, not the published crate.
-exclude = ["/.github/", "/crates/", "/tests/", "/tools/"]
+exclude = ["/.github/", "/tests/", "/tools/"]
 
 [workspace]
 members = ["tests"]
-# Keep the resource out of ordinary workspace builds as well as the core .crate archive.
-exclude = ["crates/pixelui-font-zh-hans"]
 
 [features]
 # Compatibility with the original standalone IME diagnostic; current probes use their own feature.
@@ -28,7 +26,6 @@ screen-color = ["desktop-services", "dep:objc2", "dep:objc2-app-kit", "dep:objc2
 appkit-client = ["text-edit", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
 desktop-services = ["widgets", "text-edit", "dep:arboard", "dep:raw-window-handle", "dep:rfd", "dep:rustix", "dep:smithay-client-toolkit", "dep:wayland-client"]
 accessibility = ["widgets", "dep:accesskit", "dep:accesskit_winit"]
-pixel-font-zh-hans = ["widgets", "dep:pixelui-font-zh-hans", "dep:unicode-script"]
 perf-tools = ["text-widgets", "desktop-services", "accessibility"]
 # Internal shell comparisons do not select a different shaping engine.
 linux-native-shell-experiment = ["text-widgets"]
@@ -47,8 +44,6 @@ raw-window-handle = { version = "0.6.2", optional = true }
 rfd = { version = "0.18.0", optional = true }
 accesskit = { version = "0.25.2", optional = true }
 accesskit_winit = { version = "0.34.3", optional = true, default-features = false, features = ["rwh_06"] }
-pixelui-font-zh-hans = { version = "0.1.0", path = "crates/pixelui-font-zh-hans", optional = true }
-unicode-script = { version = "0.5.9", optional = true }
 jiff = { version = "0.2.39", optional = true, default-features = false, features = ["alloc"] }
 jiff-tzdb = { version = "=0.1.9", optional = true }
 

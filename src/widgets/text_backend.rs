@@ -5,7 +5,7 @@ mod engine;
 
 #[cfg(feature = "text-widgets")]
 pub(super) use engine::EditorText;
-pub(super) use engine::FontEngine;
+pub(super) use engine::{FontEngine, pixel_dot};
 
 #[cfg(feature = "text-widgets")]
 use crate::{

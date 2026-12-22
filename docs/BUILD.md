@@ -150,31 +150,24 @@ Run `python3 tools/check_headless_probes.py` to check the standalone panel sourc
 
 The editable Gallery is split into its panel catalog (`examples/gallery.rs`), workspace layout (`examples/gallery/workspace.rs`), node helpers and independent `examples/panels/` modules. It is not embedded in the grammar. In the library, `src/desktop/` separates the event loop, native input, and presentation; `src/widgets/` separates registry types, input, state, and painting; `src/layout/` separates measurement and arrangement.
 
-### Optional Simplified Chinese pixel font
+### Pixel lettering and system fonts
+
+The default pixel theme uses the native 12px [Fusion Pixel Latin subset](../src/widgets/fonts/README.md) for labels, hints, and titles. A native 10px strike is also available through a smaller theme size. Labels with other characters use installed system fonts for shaping, fallback, and bidirectional layout; monochrome glyphs are painted as single-bit masks. For mixed labels the entire string is shaped together rather than splitting clusters or bidirectional runs.
+
+At integer display scales each mask dot is a square block; at fractional scales fallback glyphs use device pixels. The painter caches the final monochrome spans without retaining a grayscale copy; the cache is limited to 4,096 entries and 1 MiB of span data per text painter. No CJK, Arabic or other large font is bundled. If the system lacks a font for a script, install one locally. Font previews, editable text, IME, and color emoji keep their usual rendering.
+
+Short, unwrapped plain pixel labels also reuse their shaped layout (up to 192 labels, 96 UTF-8 bytes each per painter). Color, position, and damage do not invalidate this relative layout. Rich text, font previews, and editors keep separate layout paths.
+
+System glyphs enter the mask cache on demand, without guessing which scripts an application needs. The fixed-budget cache gives reused entries a second chance before eviction; one-off traffic is not promoted merely because it arrived recently. The eviction sweep is bounded per victim.
+
+### Publish and redistribute
+
+Release distributions that include the Latin subsets should include their `OFL.txt` and inherited `LICENSES/` notices. Verify the crate before publishing:
 
 ```sh
-cargo run --locked --release --features text-widgets,desktop-services,accessibility,pixel-font-zh-hans --example gallery
-```
-
-Without `pixel-font-zh-hans`, the built-in 5×7 glyphs cover Latin UI lettering and common punctuation such as `&`, `…`, and `·`. A label containing an unsupported character is shaped as a whole with system fonts.
-
-`pixel-font-zh-hans` implies `widgets`; neither `widgets` nor the default build implies it. With the feature on, pixel-themed labels containing Latin or Han characters, including ASCII-only English and numbers, prefer the same Fusion Pixel 12px proportional `zh-Hans` face. Missing glyphs can use system faces. This setting is intended for Simplified Chinese UI; a Han character alone does not identify its language. It does not change editable text, native IME, or OS chrome.
-
-The dependency-free [resource crate](../crates/pixelui-font-zh-hans/README.md) holds the only bundled face and its OFL notices. The core source archive and feature-off binaries omit the font. Include the resource crate's `OFL.txt` and `LICENSES/` in font-enabled binary distributions. For a registry release, publish the resource crate before `pixelui`.
-
-### Publish the crates
-
-Use a clean checkout and verify each package before uploading. Publish the optional font first only if its required version is not already on crates.io. If it is already available, skip the first two commands.
-
-```sh
-cargo publish --dry-run --manifest-path crates/pixelui-font-zh-hans/Cargo.toml
-cargo publish --manifest-path crates/pixelui-font-zh-hans/Cargo.toml
-# Wait until the font version is available in the crates.io index.
 cargo publish --dry-run --locked -p pixelui
 cargo publish --locked -p pixelui
 ```
-
-To dry-run both packages before the font is on crates.io, use a disposable checkout. In its root `[workspace]`, remove the `exclude` entry and add `"crates/pixelui-font-zh-hans"` to `members`. Then run `cargo publish --dry-run --all-features --locked --allow-dirty -p pixelui-font-zh-hans -p pixelui`. Do not commit that workspace change.
 
 ## Run the complete Gallery
 
@@ -196,7 +189,7 @@ The Gallery remembers each category's last workspace and keeps the demos' state 
 
 In **Interface → Layout**, shrink the window to compare `Flow` wrapping with fixed-column `Grid` or drag the split divider. In **Interface → Patterns**, try pagination, disclosure, the movable inspector, and the toast together.
 
-The shared implementations live in [`examples/panels/`](../examples/panels/). Append `,pixel-font-zh-hans` for the optional face.
+The shared implementations live in [`examples/panels/`](../examples/panels/).
 
 ## Reproduce `pan-v1` and the Q01 size comparison
 

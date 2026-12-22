@@ -2,40 +2,48 @@
 //! callers retain the document, mask projection, interaction and scroll state.
 
 use cosmic_text::{
-    Align, Attrs, BidiParagraphs, BorrowedWithFontSystem, Buffer, Color, Ellipsize,
-    EllipsizeHeightLimit, FontSystem, Metrics, PhysicalGlyph, Shaping, SwashCache, SwashContent,
-    Wrap,
+    Align, Attrs, BidiParagraphs, BorrowedWithFontSystem, Buffer, Color, Ellipsize, FontSystem,
+    Metrics, PhysicalGlyph, Shaping, SwashCache, SwashContent, Wrap,
 };
 
-use crate::widgets::{LabelAlign, LabelLayout, LabelOverflow};
+use crate::widgets::{LabelAlign, LabelLayout};
 use crate::{
     raster::{Canvas, ExtentPx, glyphs::GlyphPixels},
     scene::{PointPx, RectPx, Rgba},
 };
 
+#[path = "cosmic/labels.rs"]
+mod labels;
+#[path = "cosmic/pixel.rs"]
+mod pixel;
+pub(in crate::widgets) use pixel::dot as pixel_dot;
+
 pub(in crate::widgets) struct FontEngine {
     pub(in crate::widgets) fonts: FontSystem,
     pub(in crate::widgets) label: Buffer,
     cache: SwashCache,
+    pixel_cache: pixel::GlyphCache,
+    label_cache: labels::LayoutCache,
 }
 
 impl FontEngine {
     pub(in crate::widgets) fn new() -> Self {
-        #[cfg(feature = "pixel-font-zh-hans")]
-        let mut fonts = crate::widgets::optional_font::font_system();
-        #[cfg(not(feature = "pixel-font-zh-hans"))]
+        // The same system font database serves shaped labels and editable text.
         let mut fonts = FontSystem::new();
         let label = Buffer::new(&mut fonts, Metrics::new(16., 20.));
         Self {
             fonts,
             label,
             cache: SwashCache::new(),
+            pixel_cache: pixel::GlyphCache::default(),
+            label_cache: labels::LayoutCache::default(),
         }
     }
 
     #[cfg(target_os = "macos")]
     pub(in crate::widgets) fn trim_raster_cache(&mut self) {
         self.cache = SwashCache::new();
+        // The hard-edged cache is already bounded; keep it warm between redraws.
     }
 
     #[cfg(test)]
@@ -51,25 +59,40 @@ impl FontEngine {
         text: &str,
         area: RectPx,
         clip: RectPx,
-        style: (f32, Rgba, bool),
+        style: (f32, Rgba, bool, f64),
         layout: LabelLayout,
     ) {
-        let (size, ink, _pixel_text) = style;
-        let attrs = Attrs::new();
-        #[cfg(feature = "pixel-font-zh-hans")]
-        let attrs = crate::widgets::optional_font::label_attrs(attrs, text, _pixel_text);
-        self.draw_shaped_label(canvas, text, area, clip, (size, ink, attrs), layout);
+        let (size, ink, pixel_text, scale) = style;
+        let dot = pixel_text.then(|| pixel_dot(scale));
+        let spec = labels::Spec::new(size, area, layout);
+        if dot.is_some()
+            && let Some(buffer) = self.label_cache.get(&mut self.fonts, text, spec)
+        {
+            let paint = GlyphPaint {
+                canvas,
+                fonts: &mut self.fonts,
+                cache: &mut self.cache,
+                origin: PointPx {
+                    x: area.left,
+                    y: area.top.saturating_add(spec.offset_y(area)),
+                },
+                clip,
+            };
+            paint.buffer(buffer, &mut self.pixel_cache, (ink, false, dot));
+            return;
+        }
+        self.draw_shaped_label(
+            canvas,
+            text,
+            area,
+            clip,
+            (size, ink, Attrs::new(), dot),
+            layout,
+        );
     }
 
-    pub(in crate::widgets) fn shaped_label_width(
-        &mut self,
-        text: &str,
-        size: f32,
-        _pixel_text: bool,
-    ) -> f32 {
+    pub(in crate::widgets) fn shaped_label_width(&mut self, text: &str, size: f32) -> f32 {
         let attrs = Attrs::new();
-        #[cfg(feature = "pixel-font-zh-hans")]
-        let attrs = crate::widgets::optional_font::label_attrs(attrs, text, _pixel_text);
         let font = size.clamp(1., 512.);
         let mut buffer = self.label.borrow_with(&mut self.fonts);
         buffer.set_metrics_and_size(Metrics::new(font, font * 1.22), None, None);
@@ -89,43 +112,19 @@ impl FontEngine {
         text: &str,
         area: RectPx,
         clip: RectPx,
-        (size, ink, attrs): (f32, Rgba, Attrs<'_>),
+        (size, ink, attrs, dot): (f32, Rgba, Attrs<'_>, Option<i32>),
         layout: LabelLayout,
     ) {
-        let mut buffer = self.label.borrow_with(&mut self.fonts);
-        let font = size.clamp(1., 512.);
-        let line_height = font * 1.22;
-        let wraps = layout.overflow == LabelOverflow::Wrap;
-        let width =
-            (layout != LabelLayout::default()).then_some(area.right.abs_diff(area.left) as f32);
-        let available = area.bottom.abs_diff(area.top);
-        buffer.set_metrics_and_size(
-            Metrics::new(font, line_height),
-            width,
-            wraps.then_some(available as f32),
-        );
-        buffer.set_wrap(if wraps { Wrap::WordOrGlyph } else { Wrap::None });
-        buffer.set_ellipsize(if layout.overflow == LabelOverflow::Ellipsis {
-            Ellipsize::End(EllipsizeHeightLimit::Lines(1))
-        } else {
-            Ellipsize::None
-        });
-        let align = width.map(|_| alignment(layout.align));
-        buffer.set_text(text, &attrs, Shaping::Advanced, align);
-        let offset_y = if wraps {
-            0
-        } else {
-            (available.saturating_sub(line_height.ceil() as u32) / 2) as i32
-        };
+        let spec = labels::Spec::new(size, area, layout);
+        spec.shape(&mut self.label, &mut self.fonts, text, &attrs);
         self.paint_label_buffer(
             canvas,
             PointPx {
                 x: area.left,
-                y: area.top.saturating_add(offset_y),
+                y: area.top.saturating_add(spec.offset_y(area)),
             },
             clip,
-            ink,
-            false,
+            (ink, false, dot),
         );
     }
 
@@ -136,7 +135,7 @@ impl FontEngine {
         spans: impl Iterator<Item = (&'a str, Attrs<'static>)> + Clone,
         area: RectPx,
         clip: RectPx,
-        (size, ink, align): (f32, Rgba, LabelAlign),
+        (size, ink, align, dot): (f32, Rgba, LabelAlign, Option<i32>),
     ) {
         let Some(clip) = area.intersect(clip) else {
             return;
@@ -158,8 +157,7 @@ impl FontEngine {
                 y: area.top,
             },
             clip,
-            ink,
-            true,
+            (ink, true, dot),
         );
     }
 
@@ -168,23 +166,37 @@ impl FontEngine {
         canvas: &mut Canvas<'_>,
         origin: PointPx,
         clip: RectPx,
-        ink: Rgba,
-        respect_ink_alpha: bool,
+        style: (Rgba, bool, Option<i32>),
     ) {
         self.label.shape_until_scroll(&mut self.fonts, false);
-        let mut paint = GlyphPaint {
+        GlyphPaint {
             canvas,
             fonts: &mut self.fonts,
             cache: &mut self.cache,
             origin,
             clip,
-        };
+        }
+        .buffer(&self.label, &mut self.pixel_cache, style);
+    }
+}
+
+impl GlyphPaint<'_, '_> {
+    fn buffer(
+        mut self,
+        buffer: &Buffer,
+        pixel_cache: &mut pixel::GlyphCache,
+        (ink, respect_ink_alpha, dot): (Rgba, bool, Option<i32>),
+    ) {
         let color = rgba(ink);
-        for run in self.label.layout_runs() {
+        for run in buffer.layout_runs() {
             for glyph in run.glyphs {
                 let color = glyph.color_opt.unwrap_or(color);
                 let opacity = if respect_ink_alpha { color.a() } else { 255 };
-                paint.glyph(glyph.physical((0., run.line_y), 1.), color, opacity);
+                if let Some(dot) = dot {
+                    self.pixel_glyph(pixel_cache, glyph, run.line_y, dot, color, opacity);
+                } else {
+                    self.glyph(glyph.physical((0., run.line_y), 1.), color, opacity);
+                }
             }
         }
     }

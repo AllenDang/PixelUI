@@ -43,11 +43,11 @@ pub enum TextRole {
     /// Use the theme unchanged, including its pixel-lettering preference.
     #[default]
     Ui,
-    /// A slightly larger section title in the theme's lettering.
+    /// A section title, slightly larger in a non-pixel theme.
     Heading,
-    /// Larger shaped text for content, including multilingual rows and editors.
+    /// Content, including multilingual rows and editors.
     Body,
-    /// Shaped secondary text in the theme's muted color at the normal UI size.
+    /// Secondary text at the normal UI size, in the theme's muted color.
     Hint,
 }
 
@@ -92,17 +92,21 @@ impl Widgets {
 
     pub(crate) fn text_theme(&self, node: NodeId) -> Theme {
         let mut theme = self.theme;
-        match self.text_roles.get(&node).copied().unwrap_or_default() {
-            TextRole::Ui => {}
-            TextRole::Heading => theme.font_size = (theme.font_size + 2).min(256),
-            TextRole::Body => {
+        let Some(&role) = self.text_roles.get(&node) else {
+            return theme;
+        };
+        let pixel_labels = theme.pixel_text;
+        #[cfg(feature = "text-widgets")]
+        let pixel_labels =
+            pixel_labels && !matches!(self.by_node.get(&node), Some(Widget::TextField(_)));
+        match role {
+            TextRole::Heading | TextRole::Body if !pixel_labels => {
                 theme.font_size = (theme.font_size + 2).min(256);
-                theme.pixel_text = false;
             }
             TextRole::Hint => {
                 theme.text = theme.muted_text;
-                theme.pixel_text = false;
             }
+            _ => {}
         }
         theme
     }

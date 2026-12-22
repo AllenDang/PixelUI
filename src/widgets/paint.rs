@@ -33,7 +33,7 @@ impl TextPainter {
         text: &str,
         area: RectPx,
         clip: RectPx,
-        style: (f32, Rgba, bool),
+        style: (f32, Rgba, bool, f64),
     ) {
         self.label_text(canvas, text, area, clip, style, LabelLayout::default());
     }
@@ -44,7 +44,7 @@ impl TextPainter {
         text: &str,
         area: RectPx,
         clip: RectPx,
-        style: (f32, Rgba, bool),
+        style: (f32, Rgba, bool, f64),
         layout: LabelLayout,
     ) {
         let Some(clip) = area.intersect(clip) else {
@@ -53,10 +53,9 @@ impl TextPainter {
         if text.is_empty() {
             return;
         }
-        #[cfg(not(feature = "pixel-font-zh-hans"))]
-        let (size, ink, bitmap) = style;
-        #[cfg(not(feature = "pixel-font-zh-hans"))]
-        if bitmap && super::bitmap::formatted(canvas, text, area, clip, (size, ink), layout) {
+        let (size, ink, bitmap, scale) = style;
+        if bitmap && super::bitmap::formatted(canvas, text, area, clip, (size, ink, scale), layout)
+        {
             return;
         }
         self.backend
@@ -80,7 +79,7 @@ fn shaped_label_wraps_and_leaves_no_layout_state_in_a_following_label() {
     };
     let mut pixels = vec![Pixel::TRANSPARENT; 6600];
     let mut canvas = Canvas::new(&mut pixels, extent, 66).unwrap();
-    let style = (12., color(225, 195, 255), false);
+    let style = (12., color(225, 195, 255), false, 1.);
     let text = "A VERY LONG LINE OF TEXT";
     painter.label_text(
         &mut canvas,
@@ -234,7 +233,7 @@ impl Widgets {
             right: bounds.right.saturating_sub(pad),
             ..bounds
         };
-        let typography = |ink| (font, ink, theme.pixel_text);
+        let typography = |ink| (font, ink, theme.pixel_text, scale);
         let node_icon = self.icons.get(&item.node).copied();
         let paint_icon = |canvas: &mut Canvas<'_>, area, clip, appearance, icon_only| {
             node_icon.map_or(area, |icon| {
@@ -268,7 +267,7 @@ impl Widgets {
                             label,
                             area,
                             clip,
-                            (f32::from(size) * scale as f32, theme.text, attrs),
+                            (f32::from(size) * scale as f32, theme.text, attrs, None),
                             layout,
                         );
                     }
@@ -832,153 +831,5 @@ impl Widgets {
     ) {
         // Cream corner brackets are keyboard focus; the amber bar is selection.
         pixel::focus(canvas, bounds, clip, scale, self.theme.text);
-    }
-}
-
-#[cfg(all(test, feature = "pixel-font-zh-hans"))]
-mod optional_font_tests {
-    use super::*;
-    use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, fontdb};
-
-    fn embedded_face(painter: &TextPainter) -> fontdb::ID {
-        painter
-            .backend
-            .fonts
-            .db()
-            .query(&fontdb::Query {
-                families: &[Family::Name(pixelui_font_zh_hans::FAMILY)],
-                ..fontdb::Query::default()
-            })
-            .expect("bundled family must be registered")
-    }
-
-    #[test]
-    fn english_and_han_labels_share_the_embedded_face_and_line_metrics() {
-        let mut painter = TextPainter::new();
-        let embedded = embedded_face(&painter);
-        let extent = ExtentPx {
-            width: 128,
-            height: 40,
-        };
-        let area = RectPx {
-            left: 0,
-            top: 0,
-            right: 128,
-            bottom: 40,
-        };
-        let theme = Theme::default();
-        for scale in [1., 1.25, 2.] {
-            let mut reference = None;
-            for label in ["Action", "网格", "100%"] {
-                let mut pixels = vec![Pixel::TRANSPARENT; 128 * 40];
-                let mut canvas = Canvas::new(&mut pixels, extent, 128).unwrap();
-                painter.line(
-                    &mut canvas,
-                    label,
-                    area,
-                    area,
-                    (
-                        f32::from(theme.font_size) * scale,
-                        theme.text,
-                        theme.pixel_text,
-                    ),
-                );
-                assert!(
-                    pixels.iter().any(|&pixel| pixel != Pixel::TRANSPARENT),
-                    "{label} at {scale}×"
-                );
-                let run = painter
-                    .backend
-                    .label
-                    .layout_runs()
-                    .next()
-                    .expect("label was shaped");
-                assert!(!run.glyphs.is_empty());
-                assert!(
-                    run.glyphs
-                        .iter()
-                        .all(|g| g.font_id == embedded && g.glyph_id != 0),
-                    "{label} at {scale}×"
-                );
-                let metrics = (run.line_y, run.line_height);
-                assert_eq!(
-                    *reference.get_or_insert(metrics),
-                    metrics,
-                    "{label} at {scale}×"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn cinder_han_label_uses_embedded_face_with_system_fallback() {
-        let mut painter = TextPainter::new();
-        let embedded = embedded_face(&painter);
-        // Alef is absent from this release of Fusion Pixel but present on desktops with
-        // Hebrew fonts. The Han glyph must come from the embedded face on any host.
-        let label = "网Aא";
-        let size = ExtentPx {
-            width: 96,
-            height: 32,
-        };
-        let area = RectPx {
-            left: 0,
-            top: 0,
-            right: 96,
-            bottom: 32,
-        };
-        let damage = RectPx {
-            left: 4,
-            right: 14,
-            ..area
-        };
-        let mut draw = |clip| {
-            let mut pixels = vec![Pixel::TRANSPARENT; 96 * 32];
-            let mut canvas = Canvas::new(&mut pixels, size, 96).unwrap();
-            painter.line(
-                &mut canvas,
-                label,
-                area,
-                clip,
-                (12., Theme::default().text, true),
-            );
-            pixels
-        };
-        let full = draw(area);
-        let partial = draw(damage);
-        assert!(partial.iter().any(|&px| px != Pixel::TRANSPARENT));
-        for (i, px) in partial.into_iter().enumerate() {
-            let x = (i % 96) as i32;
-            assert_eq!(
-                px,
-                if (damage.left..damage.right).contains(&x) {
-                    full[i]
-                } else {
-                    Pixel::TRANSPARENT
-                }
-            );
-        }
-        let glyphs = painter.backend.label.layout_runs().next().unwrap().glyphs;
-        assert!(
-            glyphs
-                .iter()
-                .any(|g| g.start == 0 && g.font_id == embedded && g.glyph_id != 0)
-        );
-
-        let mut system = FontSystem::new();
-        let mut baseline = Buffer::new(&mut system, Metrics::new(12., 15.));
-        baseline
-            .borrow_with(&mut system)
-            .set_text("א", &Attrs::new(), Shaping::Advanced, None);
-        if baseline
-            .layout_runs()
-            .any(|run| run.glyphs.iter().any(|g| g.glyph_id != 0))
-        {
-            assert!(
-                glyphs
-                    .iter()
-                    .any(|g| g.start == "网A".len() && g.font_id != embedded && g.glyph_id != 0)
-            );
-        }
     }
 }

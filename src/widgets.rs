@@ -14,7 +14,6 @@ use crate::{
 
 #[cfg(feature = "accessibility")]
 mod a11y;
-#[cfg(any(not(feature = "pixel-font-zh-hans"), test))]
 mod bitmap;
 mod calendar;
 pub use calendar::{CivilDate, CivilError, CivilMonth, CivilTime, Weekday};
@@ -49,8 +48,6 @@ mod metadata;
 use crate::node_map::NodeMap;
 pub use list_rows::{ListRow, ListRowKind};
 use metadata::Metadata;
-#[cfg(feature = "pixel-font-zh-hans")]
-mod optional_font;
 mod outline;
 pub use outline::{
     OutlineAction, OutlineChange, OutlineError, OutlineItem, OutlineModel, OutlineRow,

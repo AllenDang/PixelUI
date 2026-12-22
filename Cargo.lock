@@ -1654,21 +1654,15 @@ dependencies = [
  "objc2-foundation 0.2.2",
  "objc2-io-surface",
  "objc2-quartz-core 0.3.2",
- "pixelui-font-zh-hans",
  "raw-window-handle",
  "rfd",
  "rustix 1.1.6",
  "smithay-client-toolkit",
  "softbuffer",
- "unicode-script",
  "unicode-segmentation",
  "wayland-client",
  "winit",
 ]
-
-[[package]]
-name = "pixelui-font-zh-hans"
-version = "0.1.0"
 
 [[package]]
 name = "pixelui-integration-tests"

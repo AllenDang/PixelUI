@@ -8,7 +8,61 @@ pub(crate) enum GlyphPixels<'a> {
     StraightRgba(&'a [u8]),
 }
 
+/// Repeated solid runs of one ink, clipped to both the caller and the canvas.
+pub(crate) struct SpanInk<'a> {
+    pixels: &'a mut [Pixel],
+    clip: RectPx,
+    stride: usize,
+    ink: Pixel,
+    opaque: bool,
+}
+
+impl SpanInk<'_> {
+    pub(crate) fn clip(&self) -> RectPx {
+        self.clip
+    }
+
+    #[inline]
+    pub(crate) fn fill(&mut self, left: i32, top: i32, right: i32, bottom: i32) {
+        let left = left.max(self.clip.left);
+        let right = right.min(self.clip.right);
+        let top = top.max(self.clip.top);
+        let bottom = bottom.min(self.clip.bottom);
+        if left >= right || top >= bottom {
+            return;
+        }
+        let width = (right - left) as usize;
+        let left = left as usize;
+        if self.opaque {
+            for y in top..bottom {
+                let start = y as usize * self.stride + left;
+                self.pixels[start..start + width].fill(self.ink);
+            }
+        } else {
+            for y in top..bottom {
+                let start = y as usize * self.stride + left;
+                for dest in &mut self.pixels[start..start + width] {
+                    *dest = self.ink.over(*dest);
+                }
+            }
+        }
+    }
+}
+
 impl Canvas<'_> {
+    pub(crate) fn span_ink(&mut self, clip: RectPx, ink: Rgba) -> Option<SpanInk<'_>> {
+        if ink.alpha == 0 {
+            return None;
+        }
+        Some(SpanInk {
+            pixels: self.pixels,
+            clip: clip.intersect(self.layout.bounds)?,
+            stride: self.layout.stride,
+            ink: Pixel::from_straight(ink),
+            opaque: ink.alpha == 255,
+        })
+    }
+
     pub(crate) fn composite_glyph(
         &mut self,
         origin: PointPx,
@@ -103,6 +157,66 @@ fn blend(dest: &mut Pixel, color: Rgba) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn batched_spans_match_individual_fills_and_respect_padding() {
+        let rect = |left, top, right, bottom| RectPx {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        let bounds = rect(2, 1, 9, 5);
+        let clip = rect(1, 2, 8, 6);
+        let areas = [rect(-4, -2, 6, 3), rect(4, 2, 20, 4), rect(5, 3, 7, 8)];
+        for alpha in [0, 1, 128, 255] {
+            let color = Rgba {
+                red: 223,
+                green: 105,
+                blue: 37,
+                alpha,
+            };
+            let mut actual = [Pixel::TRANSPARENT; 13 * 7];
+            let mut expected = actual;
+            let extent = ExtentPx {
+                width: 11,
+                height: 7,
+            };
+            let mut canvas = Canvas::new(&mut actual, extent, 13).unwrap();
+            canvas.layout.bounds = bounds;
+            if let Some(mut ink) = canvas.span_ink(clip, color) {
+                for r in areas {
+                    ink.fill(r.left, r.top, r.right, r.bottom);
+                }
+            }
+            let mut oracle = Canvas::new(&mut expected, extent, 13).unwrap();
+            oracle.layout.bounds = bounds;
+            for r in areas {
+                if let Some(part) = r.intersect(clip) {
+                    oracle.fill(part, color);
+                }
+            }
+            assert_eq!(actual, expected);
+        }
+
+        let mut row = [Pixel::TRANSPARENT; 2];
+        let extent = ExtentPx {
+            width: 2,
+            height: 1,
+        };
+        let mut canvas = Canvas::new(&mut row, extent, usize::MAX).unwrap();
+        let ink = Rgba {
+            red: 255,
+            green: 255,
+            blue: 255,
+            alpha: 255,
+        };
+        canvas
+            .span_ink(rect(0, 0, 2, 1), ink)
+            .unwrap()
+            .fill(1, 0, 2, 1);
+        assert_eq!(row, [Pixel::TRANSPARENT, Pixel::from_straight(ink)]);
+    }
 
     #[test]
     fn glyph_opacity_modulates_masks_and_color_images() {

@@ -218,7 +218,7 @@ impl OutlineView {
         let (theme, icons) = style;
         pixel::fill(canvas, bounds, clip, theme.surface);
         let font = f32::from(theme.font_size) * scale as f32;
-        let style = (font, theme.text, theme.pixel_text);
+        let style = (font, theme.text, theme.pixel_text, scale);
         for (_, row, band) in self.rows(bounds, clip, scale) {
             if row.selected {
                 pixel::fill(canvas, band, clip, theme.pressed);
