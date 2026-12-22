@@ -1,7 +1,0 @@
-{
-  "request": "Make a quick notes window. Add or Enter should append the committed draft to an initially empty list, clear the field and allow another note. Do not submit a live IME mark.",
-  "title": "快速记录",
-  "size": [454, 362],
-  "draft_label": "备忘",
-  "add_label": "加入列表"
-}
