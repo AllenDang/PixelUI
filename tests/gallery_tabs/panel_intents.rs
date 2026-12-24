@@ -489,6 +489,7 @@ fn calendar_time_controls_update_the_selected_date_readout_without_changing_the_
             1.,
         )
         .unwrap();
+    app.click(Role::Tab, "Inputs");
     assert_eq!(app.combo_value("Date"), "2026-12-15");
     assert_eq!(app.combo_value("Time"), "09:00");
     assert!(!app.has("Hr") && !app.has("Next"));
@@ -544,6 +545,7 @@ fn date_time_popup_uses_one_draft_and_commits_the_pair_once() {
             1.,
         )
         .unwrap();
+    app.click(Role::Tab, "Inputs");
     assert_eq!(app.combo_value("Date & time"), "2026-12-15 09:00");
     assert!(!app.has("Hours"));
     let action = |app: &mut Gallery, node, action| {
@@ -1163,6 +1165,7 @@ fn ranges_enforce_bounds_and_commit_one_ordered_pair_while_periods_keep_their_ty
             1.,
         )
         .unwrap();
+    app.click(Role::Tab, "Inputs");
     app.click(Role::ComboBox, "Date range");
     assert!(
         app.nodes()
@@ -1266,6 +1269,7 @@ fn number_entry_checks_precision_clamps_steps_and_normalizes_only_on_submit() {
             1.,
         )
         .unwrap();
+    app.click(Role::Tab, "Inputs");
     app.click(Role::SpinButton, "Stroke width");
     let query = app
         .frame
@@ -1334,6 +1338,7 @@ fn range_slider_keeps_both_handles_reachable_and_drag_never_crosses() {
             1.25,
         )
         .unwrap();
+    app.click(Role::Tab, "Inputs");
     let grip = app.bounds("Export levels lower");
     app.click_at(PointPx {
         x: ((grip.x0 + grip.x1) / 2.) as i32,
@@ -1573,6 +1578,7 @@ fn time_zone_picker_searches_regions_without_changing_the_civil_time() {
             1.,
         )
         .unwrap();
+    app.click(Role::Tab, "Inputs");
     let civil = app.combo_value("Date & time");
     assert_eq!(app.combo_value("Time zone"), "Europe/London");
     app.click(Role::ComboBox, "Time zone");
@@ -1697,6 +1703,7 @@ fn editable_civil_fields_enforce_limits_and_commit_a_single_pair() {
             1.,
         )
         .unwrap();
+    app.click(Role::Tab, "Inputs");
     let replace = |app: &mut Gallery, label: &str, text: &str| {
         let id = app
             .frame

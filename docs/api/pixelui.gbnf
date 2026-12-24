@@ -1799,6 +1799,7 @@ hex ::= (
 #const fn scale(&self)->f64
 #fn blit_nearest(&mut self,source:&Pixmap<'_>,destination:RectPx)
 #fn blit_nine_slice(&mut self,source:&Pixmap<'_>,destination:RectPx,insets:SliceInsetsPx)->Result<(),RasterError>
+#fn button_face(&mut self,pressed:bool,enabled:bool)
 #fn fill(&mut self,area:RectPx,color:Rgba)
 #@w::CustomResponse||
 #Changed
@@ -2090,6 +2091,12 @@ hex ::= (
 #Ui
 #impl @default
 #@w::Theme||
+#const MIST:Rgba # cool chrome gray
+#const OAT:Rgba # warm panel gray
+#const SAGE:Rgba # muted tool gray
+#const FOCUS:Rgba # reserved for focus outlines
+#const WARNING:Rgba # reserved for small warning indicators
+#const fn bitmap_studio()->Theme # default retro studio palette
 #impl @default
 #@w::ToolbarItem||
 #impl Clone, Copy, Debug
@@ -2196,6 +2203,7 @@ hex ::= (
 #TableSorted{node:NodeId,sort:TableSort}
 #impl @value
 #@w::Widgets||
+#const PIXEL_STUDIO_SCALE:f64=1.5
 #fn set_accessible_name(&mut self,scene:&mut Scene,node:NodeId,name:String)->Result<(),WidgetError>
 #fn asset_picker_keys(&self,scene:&Scene,node:NodeId)->Option<&[RowKey]>
 #fn bind_search_suggestions(&mut self,scene:&Scene,field:NodeId,list:NodeId)->Result<(),WidgetError>

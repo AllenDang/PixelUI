@@ -189,6 +189,13 @@ pub struct Widgets {
 }
 
 impl Widgets {
+    /// Logical magnification of the pixel studio UI, independent of canvas zoom.
+    pub const PIXEL_STUDIO_SCALE: f64 = 1.5;
+
+    fn control_scale(&self, scale: f64) -> f64 {
+        scale * Self::PIXEL_STUDIO_SCALE
+    }
+
     pub fn new(theme: Theme) -> Result<Self, WidgetError> {
         if !(1..=256).contains(&theme.font_size) {
             return Err(WidgetError::InvalidTheme);

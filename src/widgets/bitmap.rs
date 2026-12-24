@@ -1,4 +1,4 @@
-//! Native proportional Latin strikes. Unsupported labels go to the shaper intact.
+//! Native Latin strikes. Unsupported labels go to the shaper intact.
 
 use crate::{
     raster::{Canvas, glyphs::SpanInk},
@@ -13,6 +13,12 @@ const TEN: &[[u8; RECORD]] = include_bytes!("fonts/pixelui-latin-10.bin")
     .as_chunks::<RECORD>()
     .0;
 const TWELVE: &[[u8; RECORD]] = include_bytes!("fonts/pixelui-latin-12.bin")
+    .as_chunks::<RECORD>()
+    .0;
+const ASEPRITE: &[[u8; RECORD]] = include_bytes!("fonts/aseprite_font.bin")
+    .as_chunks::<RECORD>()
+    .0;
+const ASEPRITE_MINI: &[[u8; RECORD]] = include_bytes!("fonts/aseprite_mini.bin")
     .as_chunks::<RECORD>()
     .0;
 const SUBPIXELS: i64 = 256;
@@ -39,13 +45,24 @@ impl Strike {
         }
     }
 
+    fn studio(scale: f64, mini: bool) -> Self {
+        Self {
+            data: if mini { ASEPRITE_MINI } else { ASEPRITE },
+            line_height: if mini { 5 } else { 7 },
+            // Aseprite scales sprite fonts in whole-pixel blocks. Round the
+            // pitch before placing glyphs so identical stems stay identical.
+            pitch: scale.round().clamp(1., 64.) as i64 * SUBPIXELS,
+        }
+    }
+
     fn snap(&self, dots: i64) -> i64 {
         (dots * self.pitch + SUBPIXELS / 2).div_euclid(SUBPIXELS)
     }
 
     fn glyph(&self, ch: char) -> Option<&'static [u8; RECORD]> {
         if (' '..='~').contains(&ch) {
-            return Some(&self.data[ch as usize - ' ' as usize]);
+            let glyph = &self.data[ch as usize - ' ' as usize];
+            return (glyph[2] != 0).then_some(glyph);
         }
         let code = u16::try_from(u32::from(ch)).ok()?;
         let index = self
@@ -74,11 +91,21 @@ impl Strike {
 }
 
 pub(super) fn fits(text: &str, area: RectPx, font_px: f32, scale: f64) -> bool {
-    let strike = Strike::new(font_px, scale);
-    strike
-        .width(text)
-        .is_some_and(|dots| strike.snap(dots) <= i64::from(area.right) - i64::from(area.left))
-        && strike.snap(strike.line_height) <= i64::from(area.bottom) - i64::from(area.top)
+    [
+        Strike::studio(f64::from(font_px) / 8., false),
+        Strike::new(font_px, scale),
+    ]
+    .into_iter()
+    .find_map(|strike| {
+        Some((
+            strike.snap(strike.width(text)?),
+            strike.snap(strike.line_height),
+        ))
+    })
+    .is_some_and(|(width, height)| {
+        width <= i64::from(area.right) - i64::from(area.left)
+            && height <= i64::from(area.bottom) - i64::from(area.top)
+    })
 }
 
 pub(super) fn formatted(
@@ -89,7 +116,111 @@ pub(super) fn formatted(
     (font_px, ink, scale): (f32, Rgba, f64),
     layout: LabelLayout,
 ) -> bool {
-    let strike = Strike::new(font_px, scale);
+    draw(
+        canvas,
+        text,
+        area,
+        clip,
+        ink,
+        layout,
+        Strike::new(font_px, scale),
+    )
+}
+
+pub(super) fn studio_formatted(
+    canvas: &mut Canvas<'_>,
+    text: &str,
+    area: RectPx,
+    clip: RectPx,
+    (ink, scale, mini): (Rgba, f64, bool),
+    layout: LabelLayout,
+) -> bool {
+    draw(
+        canvas,
+        text,
+        area,
+        clip,
+        ink,
+        layout,
+        Strike::studio(scale, mini),
+    )
+}
+
+/// The exact native metrics used when a shaped caption contains bitmap glyphs.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct StudioType {
+    dot: i32,
+    mini: bool,
+}
+
+impl StudioType {
+    pub(super) fn new(scale: f64, mini: bool) -> Self {
+        Self {
+            dot: Strike::studio(scale, mini).snap(1) as i32,
+            mini,
+        }
+    }
+
+    fn strike(self) -> Strike {
+        Strike::studio(f64::from(self.dot), self.mini)
+    }
+
+    pub(super) fn dot(self) -> i32 {
+        self.dot
+    }
+
+    pub(super) fn height(self) -> i32 {
+        let strike = self.strike();
+        strike.snap(strike.line_height) as i32
+    }
+
+    pub(super) fn baseline(self) -> i32 {
+        self.height() - if self.mini { 0 } else { self.dot }
+    }
+
+    pub(super) fn advance(self, ch: char) -> Option<i32> {
+        let strike = self.strike();
+        Some(strike.snap(i64::from(strike.glyph(ch)?[2])) as i32)
+    }
+
+    pub(super) fn paint_glyph(
+        self,
+        canvas: &mut Canvas<'_>,
+        ch: char,
+        x: i32,
+        y: i32,
+        clip: RectPx,
+        ink: Rgba,
+    ) {
+        let Some(advance) = self.advance(ch) else {
+            return;
+        };
+        draw(
+            canvas,
+            ch.encode_utf8(&mut [0; 4]),
+            RectPx {
+                left: x,
+                top: y,
+                right: x.saturating_add(advance),
+                bottom: y.saturating_add(self.height()),
+            },
+            clip,
+            ink,
+            LabelLayout::default(),
+            self.strike(),
+        );
+    }
+}
+
+fn draw(
+    canvas: &mut Canvas<'_>,
+    text: &str,
+    area: RectPx,
+    clip: RectPx,
+    ink: Rgba,
+    layout: LabelLayout,
+    strike: Strike,
+) -> bool {
     let Some(text_dots) = strike.width(text) else {
         return false;
     };
@@ -186,4 +317,63 @@ pub(super) fn formatted(
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::raster::{ExtentPx, Pixel};
+
+    #[test]
+    fn aseprite_reference_glyphs_expand_into_exact_binary_blocks() {
+        let sample: [(&str, bool, &[&str]); 2] = [
+            (
+                "H",
+                false,
+                &[
+                    "#..#.", "#..#.", "####.", "#..#.", "#..#.", "#..#.", ".....",
+                ],
+            ),
+            ("O", true, &["####.", "#..#.", "#..#.", "#..#.", "####."]),
+        ];
+        let ink = super::super::color(0, 0, 0);
+        for (text, mini, rows) in sample {
+            for (scale, pixels_per_dot) in [(1., 1), (1.5, 2), (1.875, 2), (2., 2), (3., 3)] {
+                let edge = |dot: usize| dot as u32 * pixels_per_dot;
+                let extent = ExtentPx {
+                    width: edge(5),
+                    height: edge(rows.len()),
+                };
+                let mut frame = vec![Pixel::TRANSPARENT; (extent.width * extent.height) as usize];
+                let mut canvas = Canvas::new(&mut frame, extent, extent.width as usize).unwrap();
+                let area = extent.bounds().unwrap();
+                assert!(studio_formatted(
+                    &mut canvas,
+                    text,
+                    area,
+                    area,
+                    (ink, scale, mini),
+                    LabelLayout::default()
+                ));
+                for (row, mask) in rows.iter().enumerate() {
+                    for (col, dot) in mask.bytes().enumerate() {
+                        let expected = if dot == b'#' {
+                            Pixel::from_straight(ink)
+                        } else {
+                            Pixel::TRANSPARENT
+                        };
+                        for y in edge(row)..edge(row + 1) {
+                            for x in edge(col)..edge(col + 1) {
+                                assert_eq!(
+                                    frame[(y * extent.width + x) as usize],
+                                    expected,
+                                    "{text} at ({x},{y}), scale {scale}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

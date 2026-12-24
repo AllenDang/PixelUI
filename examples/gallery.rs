@@ -31,6 +31,8 @@ pub mod text_editing;
 #[path = "panels/desktop_text_forms.rs"]
 pub mod text_forms;
 
+#[path = "gallery/bitmap_studio.rs"]
+pub mod bitmap_studio;
 #[path = "gallery/catalog.rs"]
 mod catalog;
 #[path = "gallery/nodes.rs"]
@@ -49,7 +51,7 @@ use workspace::workspace;
 
 type WidgetHandler =
     Box<dyn FnMut(WidgetMessage, &mut Scene, &mut Widgets) -> Result<(), WidgetError>>;
-type DesktopHandler = Box<
+pub(crate) type DesktopHandler = Box<
     dyn FnMut(
         DesktopEvent,
         &mut Scene,

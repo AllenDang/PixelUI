@@ -70,7 +70,18 @@ pub fn mount(
             )?,
             100,
         ),
-    ] {
+    ]
+    .into_iter()
+    .chain(root.into_iter().flat_map(|_| {
+        [
+            ("UI TYPE / WORLD SCRIPTS", 24),
+            ("简体中文 · 繁體中文 · 日本語 · 한국어", 26),
+            ("Français · Русский · Ελληνικά · Tiếng Việt", 26),
+            ("العَرَبِيَّة · עִבְרִית · 123", 30),
+            ("हिन्दी · ภาษาไทย · বাংলা", 30),
+        ]
+        .map(|(text, height)| (Widget::Label { text: text.into() }, height))
+    })) {
         let editable = matches!(widget, Widget::TextField(_));
         let node = scene.insert(NodeSpec {
             parent: root,

@@ -88,7 +88,7 @@ fn clipped_mixed_script_glyphs_match_the_upstream_pixel_callback() {
 }
 
 #[test]
-fn cached_pixel_label_matches_uncached_at_new_positions_and_widths() {
+fn cached_shaped_label_matches_uncached_at_new_positions_and_widths() {
     let extent = ExtentPx {
         width: 180,
         height: 52,
@@ -124,7 +124,7 @@ fn cached_pixel_label_matches_uncached_at_new_positions_and_widths() {
                 text,
                 area,
                 clip,
-                (15., ink, Attrs::new(), Some(1)),
+                (15., ink, Attrs::new(), None),
                 layout,
             );
             engine.draw_label(

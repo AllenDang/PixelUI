@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn category_and_workspace_switches_preserve_the_instances() {
     let mut app = Gallery::new();
+    app.click(Role::Tab, "Inputs");
     app.capture("controls");
     assert_eq!(app.combo_value("Date"), "2026-12-15");
     assert!(!app.has("Next"));
@@ -205,6 +206,15 @@ fn interface_shares_one_menu_across_primary_click_keyboard_and_context_click() {
 #[test]
 fn panes_fill_the_window_and_expensive_views_grow_without_losing_editor_state() {
     let mut app = Gallery::new();
+    app.frame
+        .resize(
+            ExtentPx {
+                width: 826,
+                height: 475,
+            },
+            1.,
+        )
+        .unwrap();
     app.open_workspace("Data", "Tables & Trees");
     let original = app.bounds("Table");
     app.frame
@@ -305,6 +315,7 @@ fn calendar_keeps_date_choice_when_browsing_and_step_caps_accept_the_added_area(
             1.,
         )
         .unwrap();
+    app.click(Role::Tab, "Inputs");
     let selected_dates = |app: &mut Gallery| {
         app.nodes()
             .into_iter()
@@ -377,6 +388,7 @@ fn export_format_keeps_the_committed_choice_on_a_disabled_click_and_escape() {
             1.,
         )
         .unwrap();
+    app.click(Role::Tab, "Inputs");
     let format = |app: &mut Gallery| {
         app.nodes()
             .into_iter()

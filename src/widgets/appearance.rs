@@ -14,26 +14,42 @@ pub struct Theme {
     pub disabled: Rgba,
     pub font_size: u16,
     pub padding: u16,
-    /// Use native Latin bitmaps or paint installed system glyphs on the pixel grid.
-    /// Editable text and color emoji retain their original rendering.
+    /// Prefer native bitmap lettering. Mixed UI labels retain available bitmap
+    /// glyphs and optically match the shaped fallback. Editable text is unchanged.
     pub pixel_text: bool,
 }
 
 impl Default for Theme {
     fn default() -> Self {
+        Self::bitmap_studio()
+    }
+}
+
+impl Theme {
+    /// Cool chrome gray, warm panel gray, and tool gray for workspace composition.
+    pub const MIST: Rgba = color(215, 220, 222);
+    pub const OAT: Rgba = color(224, 222, 214);
+    pub const SAGE: Rgba = color(214, 222, 216);
+    /// Reserved for focus outlines; not a selection or button fill.
+    pub const FOCUS: Rgba = color(164, 255, 52);
+    /// Reserved for small warning indicators.
+    pub const WARNING: Rgba = color(255, 244, 48);
+
+    /// PixelUI's default retro studio palette.
+    pub const fn bitmap_studio() -> Self {
         Self {
             workspace: Rgb {
-                red: 49,
-                green: 40,
-                blue: 51,
+                red: 128,
+                green: 128,
+                blue: 128,
             },
-            text: color(255, 240, 219),
-            muted_text: color(221, 199, 191),
-            surface: color(103, 86, 104),
-            pressed: color(79, 62, 84),
-            accent: color(244, 176, 128),
-            track: color(139, 116, 137),
-            disabled: color(70, 60, 72),
+            text: color(0, 0, 0),
+            muted_text: color(87, 88, 89),
+            surface: color(255, 255, 255),
+            pressed: color(171, 181, 187),
+            accent: color(32, 32, 32),
+            track: color(128, 128, 128),
+            disabled: color(213, 213, 213),
             font_size: 12,
             padding: 7,
             pixel_text: true,

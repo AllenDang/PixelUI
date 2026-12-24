@@ -579,7 +579,7 @@ fn image_draw_uses_layout_even_when_an_ancestor_clips_it() {
             1.0,
             &mut Canvas::new(&mut pixels, extent, 4).unwrap(),
             &mut TextPainter::new(),
-            false,
+            (false, None),
         )
         .unwrap();
     assert_eq!(pixels, [Pixel::TRANSPARENT, Pixel::TRANSPARENT, blue, blue]);

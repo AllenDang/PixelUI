@@ -57,7 +57,7 @@ fn render_with_painter(
         if let Some(clip) = damage.intersect(item.bounds) {
             canvas.fill(clip, item.color);
             widgets
-                .paint(item, clip, 1., &mut canvas, text, false)
+                .paint(item, clip, 1., &mut canvas, text, (false, None))
                 .unwrap();
         }
     }

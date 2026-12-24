@@ -57,7 +57,7 @@ fn paint(
     let command = *scene.paint_commands().find(|item| item.node == id).unwrap();
     if let Some(clip) = damage.intersect(command.bounds) {
         widgets
-            .paint(&command, clip, 1., &mut canvas, painter, false)
+            .paint(&command, clip, 1., &mut canvas, painter, (false, None))
             .unwrap();
     }
     pixels

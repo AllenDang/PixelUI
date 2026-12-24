@@ -18,8 +18,14 @@ impl Gallery {
         Self::observing(|_| {})
     }
 
-    fn observing(mut observe: impl FnMut(&DesktopEvent) + 'static) -> Self {
-        let (window, mut handler) = gallery::build().unwrap();
+    fn observing(observe: impl FnMut(&DesktopEvent) + 'static) -> Self {
+        Self::mount(gallery::build().unwrap(), observe)
+    }
+
+    fn mount(
+        (window, mut handler): (pixelui::desktop::WidgetWindow, gallery::DesktopHandler),
+        mut observe: impl FnMut(&DesktopEvent) + 'static,
+    ) -> Self {
         let extent = ExtentPx {
             width: window.view.options.width,
             height: window.view.options.height,
@@ -190,5 +196,6 @@ mod clipboard_intents;
 mod composites;
 mod navigation_intents;
 mod panel_intents;
+mod studio;
 mod visuals;
 mod workspaces;

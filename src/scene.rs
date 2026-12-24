@@ -350,8 +350,13 @@ impl Scene {
 
     /// Returns the stable back-to-front paint sequence, rebuilt only after mutation.
     pub fn paint_commands(&mut self) -> impl ExactSizeIterator<Item = &FillRect> {
+        self.paint_view().1
+    }
+
+    /// Prepare paint order while retaining read-only access to the scene graph.
+    pub(crate) fn paint_view(&mut self) -> (&Self, impl ExactSizeIterator<Item = &FillRect>) {
         self.rebuild();
-        self.placed.iter().map(|node| &node.fill)
+        (self, self.placed.iter().map(|node| &node.fill))
     }
 
     /// The last painted hit-testable node whose clipped area contains the point.

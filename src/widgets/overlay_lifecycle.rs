@@ -35,6 +35,9 @@ impl Widgets {
         }
         self.refresh_modal_restore(scene);
         self.overlay = Some(node);
+        if let Some(heading) = self.menu_bar_heading(node) {
+            scene.invalidate_content(heading);
+        }
         self.hide_tooltip(scene);
         self.cancel_drag();
         self.set_pressed(scene, None);
@@ -117,6 +120,9 @@ impl Widgets {
             let heading = self
                 .overlay
                 .and_then(|active| self.menu_bar_heading(active));
+            if let Some(heading) = heading {
+                scene.invalidate_content(heading);
+            }
             let opener = scene.modal_opener();
             if let Some(active) = self.overlay.take() {
                 self.refresh_modal_restore(scene);
@@ -151,6 +157,9 @@ impl Widgets {
         if let Some(node) = self.overlay
             && scene.modal_root() != Some(node)
         {
+            if let Some(heading) = self.menu_bar_heading(node) {
+                scene.invalidate_content(heading);
+            }
             self.overlay = None;
             self.restore_toolbar_menu_focus(scene);
             let _ = scene.set_visible(node, false);

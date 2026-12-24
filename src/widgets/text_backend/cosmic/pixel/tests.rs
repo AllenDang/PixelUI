@@ -4,7 +4,7 @@ use crate::scene::RectPx;
 use crate::widgets::LabelLayout;
 use cosmic_text::{CacheKeyFlags, fontdb};
 
-const SPECIMEN: &str = "Open 中文 · 日本語 · 한글 · السَّلَام";
+const SPECIMEN: &str = "Open File - Masked";
 const INK: Rgba = Rgba {
     red: 240,
     green: 220,
@@ -13,7 +13,7 @@ const INK: Rgba = Rgba {
 };
 
 #[test]
-fn fallback_preserves_shaping_clipping_and_reuses_masks_across_scales() {
+fn ascii_pixel_fallback_preserves_clipping_and_reuses_masks_across_scales() {
     let mut engine = super::super::FontEngine::new();
     let ink = Pixel::from_straight(INK);
     let mut masks_at_1x = 0;

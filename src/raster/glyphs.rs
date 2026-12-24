@@ -5,6 +5,7 @@ use crate::scene::PointPx;
 pub(crate) enum GlyphPixels<'a> {
     // Swash uses the mask byte as alpha; optional opacity is applied separately.
     Coverage { samples: &'a [u8], color: Rgba },
+    StudioCoverage { samples: &'a [u8], color: Rgba },
     StraightRgba(&'a [u8]),
 }
 
@@ -90,7 +91,9 @@ impl Canvas<'_> {
             return;
         };
         let (data, bpp) = match pixels {
-            GlyphPixels::Coverage { samples, .. } => (samples, 1),
+            GlyphPixels::Coverage { samples, .. } | GlyphPixels::StudioCoverage { samples, .. } => {
+                (samples, 1)
+            }
             GlyphPixels::StraightRgba(samples) => (samples, 4),
         };
         let Some(stride) = (width as usize).checked_mul(bpp) else {
@@ -102,13 +105,21 @@ impl Canvas<'_> {
         let start = draw.top.abs_diff(area.top) as usize * stride
             + draw.left.abs_diff(area.left) as usize * bpp;
         let bytes = draw.right.abs_diff(draw.left) as usize * bpp;
+        let studio = matches!(pixels, GlyphPixels::StudioCoverage { .. });
         for (n, y) in (draw.top..draw.bottom).enumerate() {
             let offset = start + n * stride;
             let row = &data[offset..offset + bytes];
             let dest = &mut self.pixels[self.layout.span(y, draw)];
             match pixels {
-                GlyphPixels::Coverage { color, .. } => {
+                GlyphPixels::Coverage { color, .. } | GlyphPixels::StudioCoverage { color, .. } => {
                     for (pixel, &alpha) in dest.iter_mut().zip(row) {
+                        // A short coverage ramp gives system strokes the firmer
+                        // edge of the bitmap face without erasing small marks.
+                        let alpha = if studio {
+                            studio_coverage(alpha)
+                        } else {
+                            alpha
+                        };
                         blend(
                             pixel,
                             Rgba {
@@ -135,6 +146,16 @@ impl Canvas<'_> {
                 }
             }
         }
+    }
+}
+
+fn studio_coverage(alpha: u8) -> u8 {
+    match alpha {
+        0..=15 => 0,
+        16..=52 => 64,
+        53..=96 => 128,
+        97..=160 => 192,
+        _ => 255,
     }
 }
 

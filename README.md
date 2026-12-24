@@ -44,16 +44,18 @@ From this checkout, with Rust installed via `rustup`:
 # A small editable notes app
 cargo run --locked --example quick_notes
 
-# The interactive widget gallery
+# The component gallery, opening on Bitmap Studio
 cargo run --locked --release --example gallery
 
 # Retained composites: pagination, disclosure, rich text, floating panels, and toasts
 cargo run --locked --example components
 ```
 
-The Gallery groups demos under **Inputs**, **Data**, **Interface**, **Canvas**, and **Desktop**. Find date and time pickers under **Inputs → Controls**, and search and editing demos under **Inputs → Text & Forms**.
+The Gallery opens in [Bitmap Studio](docs/BUILD.md#bitmap-studio), a one-bit pixel editor inspired by Photoshop 1.0. Use the tabs in the same window to explore **Inputs**, **Data**, **Interface**, **Canvas**, and **Desktop**. Find date and time pickers under **Inputs → Controls**, and search and editing demos under **Inputs → Text & Forms**.
 
 Try the asset workspace in **Interface → Patterns**, the in-window menu bar in **Interface → Menus**, or pixel editing and color tools in **Canvas**. See the [Gallery guide](docs/BUILD.md#run-the-complete-gallery) for the full map.
+
+Bitmap Studio's beveled controls and Aseprite bitmap lettering are the default PixelUI look, not a separate window or theme option.
 
 The Gallery shows [built-in and custom monochrome icons](docs/WIDGET_RUNTIME_API.md#icons) on labels, controls, menus, and search fields.
 

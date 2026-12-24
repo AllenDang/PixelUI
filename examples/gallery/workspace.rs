@@ -2,12 +2,12 @@
 
 use super::catalog::{Category, Content, Pane};
 use super::gallery_nodes::{CLEAR, EMPTY, label, leaf};
-use super::{DesktopHandler, Panel, layout_lab, panel_support, widget_events};
+use super::{DesktopHandler, Panel, bitmap_studio, layout_lab, panel_support, widget_events};
 use panel_support::PanelNode;
 use pixelui::controls::{ControlId, ControlKind, ControlSpec, RadioGroup};
 use pixelui::desktop::{DesktopEvent, WidgetWindow};
 use pixelui::layout::{LayoutNode, MeasuredLayout, SplitPosition, StripAxis};
-use pixelui::scene::{NodeId, Rgba, Scene};
+use pixelui::scene::{NodeId, Scene};
 use pixelui::widgets::{
     GroupKind, LabelFormat, LabelLayout, LabelOverflow, ScrollArea, TextRole, Theme, Widget,
     WidgetError, Widgets,
@@ -18,24 +18,24 @@ const GAP: u32 = 8;
 const NAV_GAP: u32 = 3;
 const WORKSPACE_TAB_HEIGHT: u32 = 25;
 const SPACE: LayoutNode<'static> = LayoutNode::Layer { children: &[] };
-const SECTION_FACE: Rgba = Rgba {
-    red: 59,
-    green: 47,
-    blue: 66,
-    alpha: 255,
-};
+const SECTION_FACE: pixelui::scene::Rgba = Theme::OAT;
+pub const STUDIO_WINDOW_SIZE: [u32; 2] = [
+    bitmap_studio::STUDIO_SIZE[0] + 2 * GAP,
+    bitmap_studio::STUDIO_SIZE[1] + 75,
+];
 
 pub(super) fn workspace(
     categories: &[Category],
 ) -> Result<(WidgetWindow, DesktopHandler), Box<dyn Error>> {
     let theme = Theme::default();
     let (mut scene, mut widgets) = panel_support::setup(theme)?;
+    let desktop_face = bitmap_studio::desktop_surface(&mut scene, &mut widgets)?;
     let heading = label(
         &mut scene,
         &mut widgets,
         None,
         "PIXELUI / COMPONENT GALLERY",
-        theme.pressed,
+        Theme::MIST,
     )?;
     widgets.set_text_role(&mut scene, heading, TextRole::Heading)?;
 
@@ -71,6 +71,11 @@ pub(super) fn workspace(
     }
     for (category, &(category_tab, root)) in categories.iter().zip(&category_bar.pages) {
         if let [only] = category.workspaces {
+            if matches!(only.content, Content::BitmapStudio) {
+                secondary.push(Secondary::None);
+                pages.push((category_tab, None, root, &only.content));
+                continue;
+            }
             let hint = label(
                 &mut scene,
                 &mut widgets,
@@ -108,6 +113,7 @@ pub(super) fn workspace(
     let mut routes = Vec::new();
     let mut panes = Vec::new();
     let mut lab = None;
+    let mut studio_view = SPACE;
     for (category, tab, root, content) in pages {
         let mut route = Route {
             category,
@@ -118,6 +124,20 @@ pub(super) fn workspace(
         let (specs, canvas) = match content {
             Content::Panes(panes) => (*panes, false),
             Content::Canvas(panes) => (panes.as_slice(), true),
+            Content::BitmapStudio => {
+                let scroll = scene.panel_node(Some(root), EMPTY, [true, true, false], CLEAR)?;
+                let clip = scene.panel_node(Some(scroll), EMPTY, [true, false, false], CLEAR)?;
+                let (inner, handle) = bitmap_studio::mount(&mut scene, &mut widgets, clip)?;
+                let preferred = inner.preferred();
+                let area = ScrollArea::new(clip, inner)
+                    .with_width_reflow(preferred.width)
+                    .with_stretched_height();
+                widgets.bind(&scene, scroll, Widget::ScrollArea(Box::new(area)))?;
+                studio_view = leaf(scroll, 0, 0);
+                route.widgets.push(widget_events(handle));
+                routes.push(route);
+                continue;
+            }
             Content::LayoutLab => {
                 let (page_lab, handler) = layout_lab::Lab::mount(&mut scene, &mut widgets, root)?;
                 lab = Some((root, page_lab));
@@ -215,10 +235,24 @@ pub(super) fn workspace(
                 LayoutNode::Layer { children: &bodies },
                 LayoutNode::Layer { children: &page },
             ];
-            measure_gallery(heading, &category_bar.layers(), &roots, &browse, &layers)
+            measure_gallery(
+                [heading, desktop_face],
+                &category_bar.layers(),
+                &roots,
+                &browse,
+                &layers,
+                studio_view,
+            )
         })?
     } else {
-        measure_gallery(heading, &category_bar.layers(), &roots, &browse, &bodies)?
+        measure_gallery(
+            [heading, desktop_face],
+            &category_bar.layers(),
+            &roots,
+            &browse,
+            &bodies,
+            studio_view,
+        )?
     };
     category_bar.bind(&mut scene, &mut widgets)?;
     for bar in secondary {
@@ -231,7 +265,10 @@ pub(super) fn workspace(
     let window = WidgetWindow {
         view: panel_support::view(
             "PixelUI — Gallery",
-            [size.width, size.height.max(475)],
+            [
+                size.width.max(STUDIO_WINDOW_SIZE[0]),
+                size.height.max(STUDIO_WINDOW_SIZE[1]),
+            ],
             scene,
             layout,
             theme.workspace,
@@ -373,7 +410,8 @@ impl TabStrip {
         )?;
         let width = if compact {
             widgets.set_text_role(scene, node, TextRole::Hint)?;
-            (name.len() as u32 * 8 + 18).max(64)
+            // The Aseprite strike uses whole 2px dots at 1× display density.
+            (name.len() as u32 * 10 + 20).max(64)
         } else {
             (name.len() as u32 * 9 + 20).max(66)
         };
@@ -405,6 +443,7 @@ impl TabStrip {
 enum Secondary {
     Tabs(TabStrip),
     Hint(NodeId),
+    None,
 }
 
 impl Secondary {
@@ -412,16 +451,18 @@ impl Secondary {
         match self {
             Self::Tabs(tabs) => tabs.layers(),
             Self::Hint(node) => [leaf(*node, 0, WORKSPACE_TAB_HEIGHT), SPACE],
+            Self::None => [SPACE, SPACE],
         }
     }
 }
 
 fn measure_gallery(
-    heading: NodeId,
+    [heading, desktop_face]: [NodeId; 2],
     tabs: &[LayoutNode<'_>],
     roots: &[LayoutNode<'_>],
     browse: &[LayoutNode<'_>],
     bodies: &[LayoutNode<'_>],
+    studio_view: LayoutNode<'_>,
 ) -> Result<MeasuredLayout, pixelui::layout::LayoutError> {
     let content = [
         LayoutNode::Layer { children: browse },
@@ -435,6 +476,7 @@ fn measure_gallery(
             stretch_child: 1,
             gap: GAP,
         },
+        studio_view,
     ];
     let chrome = [
         leaf(heading, 0, 23),
@@ -463,11 +505,16 @@ fn measure_gallery(
         },
         SPACE,
     ];
-    MeasuredLayout::measure(&LayoutNode::Strip {
-        axis: StripAxis::Horizontal,
-        children: &row,
-        stretch_child: 1,
-        gap: GAP,
+    MeasuredLayout::measure(&LayoutNode::Layer {
+        children: &[
+            leaf(desktop_face, 0, 0),
+            LayoutNode::Strip {
+                axis: StripAxis::Horizontal,
+                stretch_child: 1,
+                gap: GAP,
+                children: &row,
+            },
+        ],
     })
 }
 

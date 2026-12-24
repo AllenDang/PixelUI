@@ -1,6 +1,6 @@
 use super::*;
 
-const CATEGORIES: [&str; 5] = ["Inputs", "Data", "Interface", "Canvas", "Desktop"];
+const CATEGORIES: [&str; 6] = ["Studio", "Inputs", "Data", "Interface", "Canvas", "Desktop"];
 const WORKSPACES: [(&str, Option<&str>); 10] = [
     ("Inputs", Some("Controls")),
     ("Inputs", Some("Text & Forms")),
@@ -13,6 +13,41 @@ const WORKSPACES: [(&str, Option<&str>); 10] = [
     ("Canvas", None),
     ("Desktop", None),
 ];
+
+#[test]
+fn canvas_asset_list_keeps_latin_digits_in_localized_rows() {
+    let mut app = Gallery::new();
+    app.click(Role::Tab, "Canvas");
+    for (scale, dot) in [(1., 2), (1.25, 2), (2., 3)] {
+        let width = (1120.0_f64 * scale).round() as u32;
+        let height = (680.0_f64 * scale).round() as u32;
+        app.frame.resize(ExtentPx { width, height }, scale).unwrap();
+        let rows = ["01  LANTERN", "06  火光", "07  紋様", "08  빛"].map(|text| app.bounds(text));
+        let mut frame = Vec::new();
+        app.frame
+            .submit(None, |_, words, _| {
+                frame.extend_from_slice(words);
+                Ok(())
+            })
+            .unwrap();
+        let first_digit = |b: accesskit::Rect| {
+            let pad = (7.0_f64 * scale).round() as usize;
+            let x = b.x0 as usize + pad;
+            let mut mask = Vec::new();
+            let y = b.y0 as usize + (b.height() as usize - 7 * dot) / 2;
+            for row in y..y + 7 * dot {
+                let at = row * width as usize + x;
+                mask.extend(frame[at..at + 4 * dot].iter().map(|p| p & 0xff_ffff == 0));
+            }
+            mask
+        };
+        let english = first_digit(rows[0]);
+        assert!(english.contains(&true));
+        for row in &rows[1..] {
+            assert_eq!(first_digit(*row), english, "source pixel grid at {scale}×");
+        }
+    }
+}
 
 #[test]
 fn three_viewports_and_dpi_scales_keep_primary_work_reachable() {
@@ -29,13 +64,14 @@ fn three_viewports_and_dpi_scales_keep_primary_work_reachable() {
                     scale,
                 )
                 .unwrap();
-            let category_row = app.bounds("Inputs").y0;
             for category in CATEGORIES {
-                assert_eq!(
-                    app.bounds(category).y0,
-                    category_row,
-                    "at {width}×{height} {dpi}"
+                let b = app.bounds(category);
+                assert!(
+                    b.width() + 1. >= 55. * scale && b.height() + 1. >= 16. * scale,
+                    "{category} at {width}×{height} {dpi}: {b:?}"
                 );
+                assert!(b.x0 >= 0. && b.x1 <= f64::from(width) * scale + 1.);
+                assert!(b.y0 >= 0. && b.y1 <= f64::from(height) * scale + 1.);
             }
             for (category, workspace) in WORKSPACES {
                 app.click(Role::Tab, category);
@@ -78,6 +114,13 @@ fn three_viewports_and_dpi_scales_keep_primary_work_reachable() {
                         dimensions("Password (no copy)", 120., 19.);
                         dimensions("Password", 130., 28.);
                         dimensions("Clear query", 130., 24.);
+                        if width >= 1120 {
+                            let heading = dimensions("UI TYPE / WORLD SCRIPTS", 260., 24.);
+                            let cjk =
+                                dimensions("简体中文 · 繁體中文 · 日本語 · 한국어", 260., 26.);
+                            let rtl = dimensions("العَرَبِيَّة · עִבְרִית · 123", 260., 30.);
+                            assert!(heading.y1 <= cjk.y0 && cjk.y1 <= rtl.y0);
+                        }
                     }
                     "Tables & Trees" => {
                         let table = dimensions("Table", 180., 125.);

@@ -17,3 +17,9 @@ python3 tools/generate_latin_strikes.py \
 
 Redistribute [OFL.txt](OFL.txt) and the [inherited license notices](LICENSES/)
 with binaries that include these tables.
+
+## Aseprite bitmap UI strikes
+
+PixelUI's default theme uses **Aseprite Font** and **Aseprite Mini**, © 2001–2023 David Capello, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Source: [Aseprite `data/fonts`](https://github.com/aseprite/aseprite/tree/main/data/fonts), as bundled with Aseprite 1.3.18. The PNG sprite sheets were converted to compact one-bit Latin UI subsets with their original glyph advances and pixel grids; a few supplemental symbols were drawn for the Studio menus. Retain the [original copyright and license notice](LICENSES/aseprite-font.txt) with redistribution.
+
+To regenerate, run `python3 tools/generate_aseprite_strikes.py <aseprite-data/fonts>` using Pillow. The Rust renderer does not need Pillow, PNG loading, the Aseprite application, or an installed system font for these glyphs.

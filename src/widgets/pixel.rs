@@ -40,96 +40,165 @@ pub(super) fn fill(canvas: &mut Canvas<'_>, area: RectPx, clip: RectPx, color: R
     }
 }
 
-/// Opaque stepped corners, bright top/left and dark bottom/right. The position of
-/// each step uses the unclipped widget, so partial damage reproduces a full frame.
+/// One in four dots, pinned to the track rather than to the damage rectangle.
+pub(super) fn stipple(
+    canvas: &mut Canvas<'_>,
+    bounds: RectPx,
+    clip: RectPx,
+    grid: i32,
+    colors: [Rgba; 2],
+) {
+    let Some(clip) = bounds.intersect(clip) else {
+        return;
+    };
+    canvas.fill(clip, colors[0]);
+    let period = 2 * i64::from(grid);
+    let first = |start: i32, low: i32| {
+        let (start, low) = (i64::from(start), i64::from(low));
+        low + (start - low).div_euclid(period) * period
+    };
+    for y in (first(clip.top, bounds.top)..i64::from(clip.bottom)).step_by(period as usize) {
+        for x in (first(clip.left, bounds.left)..i64::from(clip.right)).step_by(period as usize) {
+            fill(
+                canvas,
+                RectPx {
+                    left: edge(x),
+                    right: edge(x + i64::from(grid)),
+                    top: edge(y),
+                    bottom: edge(y + i64::from(grid)),
+                },
+                clip,
+                colors[1],
+            );
+        }
+    }
+}
+
+/// Crisp raised controls: a stepped black rim, highlight, bevel, and cast shadow.
 pub(super) fn plate(
     canvas: &mut Canvas<'_>,
     bounds: RectPx,
     clip: RectPx,
     face: Rgba,
     grid: i32,
-    sunk: bool,
+    pressed: bool,
 ) {
     let Some(clip) = bounds.intersect(clip) else {
         return;
     };
-    let width = i64::from(bounds.right) - i64::from(bounds.left);
-    let height = i64::from(bounds.bottom) - i64::from(bounds.top);
-    let step = grid.min(((width.min(height) - 1) / 4) as i32);
-    if step == 0 {
+    let [ink, light, shade, cast] = [
+        super::color(0, 0, 0),
+        super::color(255, 255, 255),
+        super::color(124, 124, 124),
+        super::color(105, 101, 97),
+    ];
+    let w = i64::from(bounds.right) - i64::from(bounds.left);
+    let h = i64::from(bounds.bottom) - i64::from(bounds.top);
+    let g = grid.min((w.min(h) / 7) as i32);
+    if g == 0 {
         canvas.fill(clip, face);
         return;
     }
-    let inner = inset(bounds, step);
-    let rim = tone(face, -40);
-    // Leave a literal square notch (not a rounded/AA corner) on the outer corners.
-    fill(
+    let band = |canvas: &mut Canvas<'_>, left_pad, right_pad, top, bottom, color| {
+        fill(
+            canvas,
+            RectPx {
+                left: bounds.left + left_pad,
+                right: bounds.right - right_pad,
+                top,
+                bottom,
+            },
+            clip,
+            color,
+        );
+    };
+    let top = bounds.top + if pressed { g } else { 0 };
+    let bottom = bounds.bottom - g;
+    // The cast shadow stays put when the front face moves down on press.
+    band(canvas, 2 * g, 2 * g, bottom - g, bounds.bottom, cast);
+    band(canvas, 2 * g, 2 * g, top, bottom, ink);
+    band(canvas, g, g, top + g, bottom - g, ink);
+    band(canvas, 0, 0, top + 2 * g, bottom - 2 * g, ink);
+    band(
         canvas,
-        RectPx {
-            left: inner.left,
-            right: inner.right,
-            ..bounds
-        },
-        clip,
-        rim,
+        2 * g,
+        2 * g,
+        top + g,
+        bottom - g,
+        if pressed { shade } else { light },
     );
-    fill(
+    band(
         canvas,
-        RectPx {
-            top: inner.top,
-            bottom: inner.bottom,
-            ..bounds
-        },
-        clip,
-        rim,
+        g,
+        g,
+        top + 2 * g,
+        bottom - 3 * g,
+        if pressed { shade } else { light },
     );
-    fill(canvas, inner, clip, face);
-    let bright = tone(face, if sunk { -22 } else { 32 });
-    let dark = tone(face, if sunk { 22 } else { -24 });
-    let core = inset(inner, step);
-    fill(
+    band(
         canvas,
-        RectPx {
-            bottom: core.top,
-            ..inner
-        },
-        clip,
-        bright,
+        2 * g,
+        2 * g,
+        bottom - 2 * g,
+        bottom - g,
+        if pressed { light } else { shade },
     );
-    fill(
-        canvas,
+    band(canvas, 2 * g, 2 * g, top + 2 * g, bottom - 2 * g, face);
+    if !pressed {
+        band(
+            canvas,
+            2 * g,
+            3 * g,
+            bottom - 3 * g,
+            bottom - 2 * g,
+            tone(face, -25),
+        );
+    }
+}
+
+pub(super) fn button_face(theme: super::Theme, pressed: bool, enabled: bool, hot: bool) -> Rgba {
+    match (enabled, pressed, hot) {
+        (false, _, _) => theme.disabled,
+        (true, true, _) => theme.pressed,
+        (true, false, true) => tone(theme.surface, -33),
+        _ => tone(theme.surface, -57),
+    }
+}
+
+pub(super) fn studio_focus(canvas: &mut Canvas<'_>, bounds: RectPx, clip: RectPx, scale: f64) {
+    let grid = unit(scale);
+    let b = inset(bounds, grid);
+    if b.right.saturating_sub(b.left) <= 2 * grid || b.bottom.saturating_sub(b.top) <= 2 * grid {
+        return;
+    }
+    let ink = super::Theme::FOCUS;
+    for edge in [
         RectPx {
-            right: core.left,
-            ..inner
+            bottom: b.top + grid,
+            ..b
         },
-        clip,
-        bright,
-    );
-    fill(
-        canvas,
         RectPx {
-            top: core.bottom,
-            ..inner
+            top: b.bottom - grid,
+            ..b
         },
-        clip,
-        dark,
-    );
-    fill(
-        canvas,
         RectPx {
-            left: core.right,
-            ..inner
+            right: b.left + grid,
+            ..b
         },
-        clip,
-        dark,
-    );
+        RectPx {
+            left: b.right - grid,
+            ..b
+        },
+    ] {
+        fill(canvas, edge, clip, ink);
+    }
 }
 
 pub(super) fn marker(
     canvas: &mut Canvas<'_>,
     bounds: RectPx,
     clip: RectPx,
-    grid: i32,
+    pitch: f64,
     colors: [Rgba; 3],
     radio: bool,
     marked: bool,
@@ -137,8 +206,12 @@ pub(super) fn marker(
     let [rim, face, ink] = colors;
     let origin = |x: i32, y: i32| {
         (
-            bounds.left.saturating_add(x * grid),
-            bounds.top.saturating_add(y * grid),
+            bounds
+                .left
+                .saturating_add((f64::from(x) * pitch).round() as i32),
+            bounds
+                .top
+                .saturating_add((f64::from(y) * pitch).round() as i32),
         )
     };
     let row = |canvas: &mut Canvas<'_>, y, first, end, color| {
@@ -169,7 +242,18 @@ pub(super) fn marker(
         }
     } else {
         fill(canvas, bounds, clip, rim);
-        fill(canvas, inset(bounds, grid), clip, face);
+        let ((left, top), (right, bottom)) = (origin(1, 1), origin(8, 8));
+        fill(
+            canvas,
+            RectPx {
+                left,
+                top,
+                right,
+                bottom,
+            },
+            clip,
+            face,
+        );
         if marked {
             for (y, first, end) in [(2, 6, 8), (3, 5, 7), (4, 2, 6), (5, 2, 5), (6, 3, 4)] {
                 row(canvas, y, first, end, ink);
@@ -385,49 +469,6 @@ pub(super) fn stepper_parts(bounds: RectPx, scale: f64) -> StepperParts {
             right: inner.right.saturating_sub(cap),
             ..inner
         },
-    }
-}
-
-pub(super) fn stepper_button(
-    canvas: &mut Canvas<'_>,
-    bounds: RectPx,
-    clip: RectPx,
-    grid: i32,
-    colors: [Rgba; 2],
-    direction: StepDirection,
-    pressed: bool,
-) {
-    let [face, ink] = colors;
-    let Some(clip) = bounds.intersect(clip) else {
-        return;
-    };
-    plate(canvas, bounds, clip, face, grid, pressed);
-    let cx = edge((i64::from(bounds.left) + i64::from(bounds.right)) / 2);
-    let cy = edge((i64::from(bounds.top) + i64::from(bounds.bottom)) / 2);
-    let d = 2 * grid;
-    fill(
-        canvas,
-        RectPx {
-            left: cx.saturating_sub(d),
-            right: cx.saturating_add(d + grid),
-            top: cy,
-            bottom: cy.saturating_add(grid),
-        },
-        clip,
-        ink,
-    );
-    if direction == StepDirection::Increase {
-        fill(
-            canvas,
-            RectPx {
-                left: cx,
-                right: cx.saturating_add(grid),
-                top: cy.saturating_sub(d),
-                bottom: cy.saturating_add(d + grid),
-            },
-            clip,
-            ink,
-        );
     }
 }
 

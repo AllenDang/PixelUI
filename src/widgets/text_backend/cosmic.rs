@@ -16,6 +16,8 @@ use crate::{
 mod labels;
 #[path = "cosmic/pixel.rs"]
 mod pixel;
+#[path = "cosmic/studio.rs"]
+mod studio;
 
 pub(in crate::widgets) struct FontEngine {
     pub(in crate::widgets) fonts: FontSystem,
@@ -23,6 +25,7 @@ pub(in crate::widgets) struct FontEngine {
     cache: SwashCache,
     pixel_cache: pixel::GlyphCache,
     label_cache: labels::LayoutCache,
+    studio_labels: studio::LayoutCache,
 }
 
 impl FontEngine {
@@ -36,6 +39,7 @@ impl FontEngine {
             cache: SwashCache::new(),
             pixel_cache: pixel::GlyphCache::default(),
             label_cache: labels::LayoutCache::default(),
+            studio_labels: studio::LayoutCache::default(),
         }
     }
 
@@ -62,11 +66,11 @@ impl FontEngine {
         layout: LabelLayout,
     ) {
         let (size, ink, pixel_text, scale) = style;
-        let dot = pixel_text.then(|| pixel::dot(scale));
+        // Never reduce an international or mixed-script line to a 1-bit mask.
+        // Keep the whole shaped run, including its marks and colored glyphs.
+        let dot = (pixel_text && text.is_ascii()).then(|| pixel::dot(scale));
         let spec = labels::Spec::new(size, area, layout);
-        if dot.is_some()
-            && let Some(buffer) = self.label_cache.get(&mut self.fonts, text, spec)
-        {
+        if pixel_text && let Some(buffer) = self.label_cache.get(&mut self.fonts, text, spec) {
             let paint = GlyphPaint {
                 canvas,
                 fonts: &mut self.fonts,
@@ -300,6 +304,16 @@ struct GlyphPaint<'a, 'p> {
 impl GlyphPaint<'_, '_> {
     // Share cache lookup and clipped compositing between labels and editable text.
     fn glyph(&mut self, physical: PhysicalGlyph, color: Color, opacity: u8) {
+        self.glyph_with_contrast(physical, color, opacity, false);
+    }
+
+    fn glyph_with_contrast(
+        &mut self,
+        physical: PhysicalGlyph,
+        color: Color,
+        opacity: u8,
+        studio: bool,
+    ) {
         if opacity == 0 {
             return;
         }
@@ -307,6 +321,10 @@ impl GlyphPaint<'_, '_> {
             return;
         };
         let pixels = match image.content {
+            SwashContent::Mask if studio => GlyphPixels::StudioCoverage {
+                samples: &image.data,
+                color: from_color(color),
+            },
             SwashContent::Mask => GlyphPixels::Coverage {
                 samples: &image.data,
                 color: from_color(color),

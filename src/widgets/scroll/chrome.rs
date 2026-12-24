@@ -178,13 +178,13 @@ impl ScrollTracks {
     ) {
         let grid = pixel::unit(scale);
         for bar in self.bars.iter().flatten() {
-            pixel::fill(canvas, bar.rect, clip, pixel::tone(theme.surface, -30));
+            pixel::stipple(canvas, bar.rect, clip, grid, [theme.surface, theme.track]);
             if let Some(thumb) = port.thumb(bar.axis, self.size, bar.length(), self.min_thumb) {
                 pixel::plate(
                     canvas,
                     bar.thumb_rect(thumb),
                     clip,
-                    theme.track,
+                    theme.pressed,
                     grid,
                     false,
                 );

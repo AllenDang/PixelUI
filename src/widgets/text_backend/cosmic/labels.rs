@@ -1,4 +1,4 @@
-//! Retain short, plain pixel-label layouts across damage paints.
+//! Retain short, plain system-font layouts across damage paints.
 
 use std::{
     collections::{HashMap, VecDeque},

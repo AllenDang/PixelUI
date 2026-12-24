@@ -131,21 +131,19 @@ CI currently checks that the canonical GBNF exists and compiles the Rust example
 
 The default `cargo run` opens the minimal window. To run a specific demo, use `cargo run --example <name>`.
 
-The editable Gallery is split into its panel catalog (`examples/gallery.rs`), workspace layout (`examples/gallery/workspace.rs`), node helpers and independent `examples/panels/` modules. It is not embedded in the grammar. In the library, `src/desktop/` separates the event loop, native input, and presentation; `src/widgets/` separates registry types, input, state, and painting; `src/layout/` separates measurement and arrangement.
+The Gallery entry point is `examples/gallery.rs`. Its panel catalog and layout live in `examples/gallery/`, including `bitmap_studio.rs`; the other demos live in `examples/panels/`. In the library, `src/desktop/` separates the event loop, native input, and presentation; `src/widgets/` separates registry types, input, state, and painting; `src/layout/` separates measurement and arrangement.
 
 ### Pixel lettering and system fonts
 
-The default pixel theme uses the native 12px [Fusion Pixel Latin subset](../src/widgets/fonts/README.md) for labels, hints, and titles. A native 10px strike is also available through a smaller theme size. Labels with other characters use installed system fonts for shaping, fallback, and bidirectional layout; monochrome glyphs are painted as single-bit masks. For mixed labels the entire string is shaped together rather than splitting clusters or bidirectional runs.
+The default theme keeps the bundled [Aseprite and Fusion Pixel strikes](../src/widgets/fonts/README.md) unchanged for labels they fully cover. For mixed labels, PixelUI shapes the full line, then applies the original Aseprite glyphs and advances to supported Latin and number clusters. The system font matches their apparent size and weight and uses a short coverage ramp at actual display resolution. This keeps labels visually consistent without collapsing dense strokes and marks into large dots or changing script joining and bidirectional order.
 
-At integer display scales each mask dot is a square block; at fractional scales fallback glyphs use device pixels. The painter caches the final monochrome spans without retaining a grayscale copy; the cache is limited to 4,096 entries and 1 MiB of span data per text painter. No CJK, Arabic or other large font is bundled. If the system lacks a font for a script, install one locally. Font previews, editable text, IME, and color emoji keep their usual rendering.
+Compare the [Canvas asset shelf](images/gallery-canvas-type.png) and [World Scripts](images/gallery-world-type.png) under **Inputs → Text & Forms**. Font coverage and regional glyph forms depend on the system fonts and locale. No large or script-specific fonts are bundled. On minimal Linux systems, install the Noto Sans families for the scripts you need (for example, `fonts-noto-core` and `fonts-noto-cjk` on Debian or Ubuntu). Editable text, IME, styled rich text and explicit font previews keep their own rendering paths.
 
-Short, unwrapped plain pixel labels also reuse their shaped layout (up to 192 labels, 96 UTF-8 bytes each per painter). Color, position, and damage do not invalidate this relative layout. Rich text, font previews, and editors keep separate layout paths.
-
-System glyphs enter the mask cache on demand, without guessing which scripts an application needs. The fixed-budget cache gives reused entries a second chance before eviction; one-off traffic is not promoted merely because it arrived recently. The eviction sweep is bounded per victim.
+Short system-font labels in the pixel theme reuse their shaped layout (up to 192 labels, 96 UTF-8 bytes each per painter). Color, position and damage do not invalidate this relative layout.
 
 ### Publish and redistribute
 
-Release distributions that include the Latin subsets should include their `OFL.txt` and inherited `LICENSES/` notices. Verify the crate before publishing:
+Release distributions should include the [bundled font notices](../src/widgets/fonts/README.md) for both Aseprite (CC BY 4.0) and Fusion Pixel (OFL). Verify the crate before publishing:
 
 ```sh
 cargo publish --dry-run --locked -p pixelui
@@ -158,10 +156,11 @@ cargo publish --locked -p pixelui
 cargo run --locked --release --example gallery
 ```
 
-The Gallery uses the standard winit/softbuffer runner. Choose a category, then a workspace when the category has more than one:
+The Gallery uses the standard winit/softbuffer runner and opens on **Studio**. Choose a category in the same window, then a workspace when the category has more than one:
 
 | Category | Workspaces and demos |
 |---|---|
+| **Studio** | Bitmap Studio, the default pixel editing workspace. |
 | **Inputs** | **Controls** has buttons, feedback and date/time pickers; **Text & Forms** has text editing, IME, search and form controls. |
 | **Data** | **Tables & Trees** puts the table beside the outline inspector; **Tiles & Scroll** gives the tile grid and two-axis viewport the full width. |
 | **Interface** | **Tabs & Pages** demos nested navigation and disclosure; **Menus** has the toolbar, menu bar and dialogs; **Layout** has live layout specimens; **Patterns** combines components in an asset workspace. |
@@ -173,6 +172,25 @@ The Gallery remembers each category's last workspace and keeps the demos' state 
 In **Interface → Layout**, shrink the window to compare `Flow` wrapping with fixed-column `Grid` or drag the split divider. In **Interface → Patterns**, try pagination, disclosure, the movable inspector, and the toast together.
 
 The shared implementations live in [`examples/panels/`](../examples/panels/).
+
+### Bitmap Studio
+
+This is the default Gallery screen. Return to it at any time with the **Studio** tab; switching tabs retains your current image and tools.
+
+![Bitmap Studio in the Gallery, with its pixel canvas, tool palette, and navigator](images/bitmap-studio.png)
+
+[Typography close-up](images/studio-type-detail.png) · [Focused Pencil button](images/studio-focus.png) · [Shared style in Inputs → Controls](images/gallery-controls.png)
+
+Bitmap Studio keeps the menus, two-column tool palette, striped document title, and dithered scrollbars of the [1990 Photoshop 1.0 monochrome workspace](https://www.versionmuseum.com/history-of-adobe-photoshop). The [1.0.7 reference](https://guidebookgallery.org/apps/photoshop/107-mac/) shows the original toolbox and menus. The document remains a 432 × 282 one-bit bitmap; the sample is PixelUI's own lantern artwork.
+
+- **Top:** create a blank image or undo/redo one edit with the toolbar (`⌘/Ctrl+N`, `⌘/Ctrl+Z`).
+- **Left / center:** pick a tool and edit the canvas. The Hand drags the view, the wheel or Zoom tool magnifies, and the Eyedropper samples black or white.
+- **Right:** click the live navigator to center on a region, change magnification, toggle the pixel grid (shown at 4× and above), or set black/white ink and 1–9 px brush/eraser size.
+- **Bottom:** see the active tool hint and whether the document has edits. New, Revert, and Close Document ask before discarding edits. It is an in-memory demo, not a replacement for Photoshop; file I/O is not implemented.
+
+Phosphor green `#A4FF34` is reserved for the outline of the focused control or canvas. It never fills a button or denotes tool selection. Warning yellow `#FFF430` marks unsaved edits and discard confirmation. Together they have a 5% pixel budget; tests check full frames in normal, modal, compact, and Retina layouts. The neutrals are cool Mist `#D7DCDE` for the command bar, warm Oat `#E0DED6` for the inspector, and soft Sage `#D6DED8` for tools and status.
+
+The whole library defaults to `Theme::bitmap_studio()`. Shared controls use the stepped black rim, bright bevel, and hard shadow. Studio's controls and hit targets remain at 150% of their original dimensions, independent of document zoom. The bitmap type rounds to whole device-pixel dots: at 1× density a 1.5× font request uses 2 × 2 dots; at Retina density it uses 3 × 3 dots.
 
 ## Performance diagnostics
 

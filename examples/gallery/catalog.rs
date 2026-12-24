@@ -21,6 +21,7 @@ pub(super) enum Content {
     // The canvas gets most of the width; the color tools stay beside it.
     Canvas(&'static [Pane; 2]),
     LayoutLab,
+    BitmapStudio,
 }
 
 #[derive(Clone, Copy)]
@@ -55,6 +56,13 @@ impl Pane {
 }
 
 pub(super) const CATEGORIES: &[Category] = &[
+    Category {
+        name: "Studio",
+        workspaces: &[Workspace {
+            name: "Bitmap Studio",
+            content: Content::BitmapStudio,
+        }],
+    },
     Category {
         name: "Inputs",
         workspaces: &[

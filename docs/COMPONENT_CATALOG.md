@@ -69,4 +69,4 @@ An application crate can bind its own non-text CPU primitive without adding a bu
 
 ## Gallery acceptance
 
-Validate C01 using the complete ordinary [Gallery](BUILD.md#run-the-complete-gallery), not the smaller component demos. Keep native Latin lettering and pixel-rendered system fallback for other scripts. Keep Q01 release inventory, Q02/Q03 performance, and native IME and desktop acceptance independent of C01.
+Validate C01 using the complete ordinary [Gallery](BUILD.md#run-the-complete-gallery), not the smaller component demos. Preserve native Latin bitmap lettering and use shaped, antialiased system glyphs for international fallback. Keep Q01 release inventory, Q02/Q03 performance, and native IME and desktop acceptance independent of C01.

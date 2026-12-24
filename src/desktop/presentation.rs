@@ -329,7 +329,8 @@ pub(super) fn paint_canvas(
     mut widgets: Option<(&mut WidgetPanel, f64)>,
 ) -> Result<(), SceneAppError> {
     let focused = scene.focus();
-    for item in scene.paint_commands() {
+    let (scene, items) = scene.paint_view();
+    for item in items {
         let Some(clip) = area.intersect(item.bounds) else {
             continue;
         };
@@ -344,7 +345,7 @@ pub(super) fn paint_canvas(
                     *scale,
                     canvas,
                     state.text.get_or_insert_with(TextPainter::new),
-                    is_focused,
+                    (is_focused, Some(scene)),
                 )
                 .map_err(SceneAppError::Widget)?;
             if is_focused {

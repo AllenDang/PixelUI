@@ -249,7 +249,7 @@ pub fn mount(
     ))
 }
 
-fn lantern() -> Result<Image, WidgetError> {
+pub(super) fn lantern() -> Result<Image, WidgetError> {
     // Original artwork. One character represents one texel, never a font glyph.
     let rows = [
         "...+...................",

@@ -34,8 +34,11 @@ impl Widgets {
                     }
                     let step = if matches!(kind, ControlKind::Stepper(_)) {
                         Some(
-                            pixel::stepper_parts(scene.widget_bounds(node)?, scale)
-                                .direction(position)?,
+                            pixel::stepper_parts(
+                                scene.widget_bounds(node)?,
+                                self.control_scale(scale),
+                            )
+                            .direction(position)?,
                         )
                     } else {
                         None
@@ -81,7 +84,8 @@ impl Widgets {
                     if let Some(direction) = press.step {
                         if let Some((id, ControlKind::Stepper(_))) = self.enabled(press.node)
                             && let Some(bounds) = scene.widget_bounds(press.node)
-                            && pixel::stepper_parts(bounds, scale).direction(position)
+                            && pixel::stepper_parts(bounds, self.control_scale(scale))
+                                .direction(position)
                                 == Some(direction)
                         {
                             return self.emit(scene, id, ControlAction::Step(direction));

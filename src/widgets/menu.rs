@@ -172,7 +172,7 @@ impl Widgets {
         Ok(())
     }
 
-    fn menu_bar(&self, heading: NodeId) -> Option<&[NodeId]> {
+    pub(super) fn menu_bar(&self, heading: NodeId) -> Option<&[NodeId]> {
         self.menu_bars
             .iter()
             .find(|bar| bar.contains(&heading))
@@ -321,6 +321,10 @@ impl Widgets {
             scene.redirect_modal_return(opener, heading);
         }
         self.refresh_modal_restore(scene);
+        if let Some(previous) = self.menu_bar_heading(current) {
+            scene.invalidate_content(previous);
+            scene.invalidate_content(heading);
+        }
         self.overlay = Some(menu);
         scene.set_visible(current, false)?;
         for parent in self.menu_parents.drain(..) {

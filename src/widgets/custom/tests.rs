@@ -112,7 +112,7 @@ fn cannot_paint_outside_damage_and_ancestor_clip() {
             1.,
             &mut canvas,
             &mut TextPainter::new(),
-            false,
+            (false, None),
         )
         .unwrap();
     for y in 0..12 {

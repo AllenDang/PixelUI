@@ -501,7 +501,7 @@ fn list_clips_paint_and_shares_scaled_hit_and_scroll() {
                 scale,
                 &mut canvas,
                 &mut TextPainter::new(),
-                false,
+                (false, None),
             )
             .unwrap();
         assert_eq!(

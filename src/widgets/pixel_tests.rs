@@ -68,7 +68,7 @@ fn render(widgets: &Widgets, scene: &mut Scene, clip: RectPx, scale: f64) -> Vec
             scale,
             &mut canvas,
             &mut TextPainter::new(),
-            false,
+            (false, None),
         )
         .unwrap();
     pixels
@@ -408,7 +408,7 @@ fn color_tracks_keep_gradient_endpoints_and_checkerboard_under_partial_damage() 
 
 #[test]
 fn pixel_bevel_preserves_grid_notches_and_partial_repaint() {
-    let (theme, widgets, mut scene, _) =
+    let (_, widgets, mut scene, _) =
         fixture(ControlKind::Button(crate::controls::ButtonStyle::Secondary));
     let damage = RectPx {
         left: 24,
@@ -421,16 +421,16 @@ fn pixel_bevel_preserves_grid_notches_and_partial_repaint() {
         let full = render(&widgets, &mut scene, AREA, scale);
         assert_eq!(pixel_at(&full, AREA.left, AREA.top), Pixel::TRANSPARENT);
         assert_eq!(
-            pixel_at(&full, AREA.left + grid, AREA.top),
-            Pixel::from_straight(pixel::tone(theme.surface, -40))
+            pixel_at(&full, AREA.left + 2 * grid, AREA.top),
+            Pixel::from_straight(color(0, 0, 0))
         );
         assert_eq!(
             pixel_at(&full, AREA.left + 2 * grid, AREA.top + grid),
-            Pixel::from_straight(pixel::tone(theme.surface, 32))
+            Pixel::from_straight(color(255, 255, 255))
         );
         assert_eq!(
-            pixel_at(&full, AREA.left + 2 * grid, AREA.bottom - grid - 1),
-            Pixel::from_straight(pixel::tone(theme.surface, -24))
+            pixel_at(&full, AREA.left + 2 * grid, AREA.bottom - 1),
+            Pixel::from_straight(color(105, 101, 97))
         );
         let partial = render(&widgets, &mut scene, damage, scale);
         for y in 0..VIEW.bottom {
@@ -664,7 +664,10 @@ fn keyboard_arms_visible_press_and_releases_one_activation() {
             .is_none()
     );
     let up = render(&widgets, &mut scene, AREA, 1.);
-    assert_eq!(pixel_at(&up, 120, 75), Pixel::from_straight(theme.surface));
+    assert_eq!(
+        pixel_at(&up, 120, 75),
+        Pixel::from_straight(pixel::button_face(theme, false, true, false))
+    );
 }
 
 #[test]

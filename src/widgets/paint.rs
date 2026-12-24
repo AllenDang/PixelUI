@@ -51,12 +51,35 @@ impl TextPainter {
             return;
         }
         let (size, ink, bitmap, scale) = style;
+        if bitmap
+            && super::bitmap::studio_formatted(
+                canvas,
+                text,
+                area,
+                clip,
+                (ink, f64::from(size) / 8., false),
+                layout,
+            )
+        {
+            return;
+        }
         if bitmap && super::bitmap::formatted(canvas, text, area, clip, (size, ink, scale), layout)
         {
             return;
         }
-        self.backend
-            .draw_label(canvas, text, area, clip, style, layout);
+        if bitmap && !text.is_ascii() {
+            self.backend.draw_studio_caption(
+                canvas,
+                text,
+                area,
+                clip,
+                (ink, bitmap::StudioType::new(f64::from(size) / 8., false)),
+                layout,
+            );
+        } else {
+            self.backend
+                .draw_label(canvas, text, area, clip, style, layout);
+        }
     }
 }
 
@@ -104,6 +127,83 @@ fn shaped_label_wraps_and_leaves_no_layout_state_in_a_following_label() {
     assert!(painter.backend.label_metrics().1 <= 66.);
     painter.line(&mut canvas, text, area, area, style);
     assert!(painter.backend.label_metrics().1 > 66.);
+}
+
+#[cfg(test)]
+#[test]
+fn mixed_asset_rows_keep_the_exact_english_prefix_at_each_dpi() {
+    let mut painter = TextPainter::new();
+    let ink = color(0, 0, 0);
+    let prefix = "06  ";
+    for scale in [1_f32, 1.25, 2.] {
+        let extent = ExtentPx {
+            width: (106. * scale).round() as u32,
+            height: (22. * scale).round() as u32,
+        };
+        let area = extent.bounds().unwrap();
+        let strike = bitmap::StudioType::new(f64::from(12. * scale) / 8., false);
+        let prefix_width = prefix
+            .chars()
+            .map(|c| strike.advance(c).unwrap() as usize)
+            .sum::<usize>();
+        let digits_width = prefix_width - 2 * strike.advance(' ').unwrap() as usize;
+        let stride = extent.width as usize;
+        let mut draw = |text: &str, clip| {
+            let mut frame = vec![Pixel::TRANSPARENT; stride * extent.height as usize];
+            painter.line(
+                &mut Canvas::new(&mut frame, extent, stride).unwrap(),
+                text,
+                area,
+                clip,
+                (12. * scale, ink, true, f64::from(scale)),
+            );
+            frame
+        };
+        let english = draw("06  GLASS", area);
+        for text in ["06  火光", "06  紋様", "06  빛", "06  Русский", "06  हिन्दी"]
+        {
+            let full = draw(text, area);
+            // Indic pre-base marks may overhang into the blank separating the
+            // columns, but the original number glyphs must still be identical.
+            let fixed_width = if text.ends_with("हिन्दी") {
+                digits_width
+            } else {
+                prefix_width
+            };
+            for (latin, mixed) in english.chunks_exact(stride).zip(full.chunks_exact(stride)) {
+                assert_eq!(
+                    &latin[..fixed_width],
+                    &mixed[..fixed_width],
+                    "{text} at {scale}×"
+                );
+            }
+            assert!(
+                full.chunks_exact(stride)
+                    .any(|row| row[prefix_width..].iter().any(|p| *p != Pixel::TRANSPARENT)),
+                "missing suffix: {text}"
+            );
+            let damage = RectPx {
+                left: 3,
+                top: 5,
+                right: area.right - 7,
+                bottom: area.bottom - 3,
+            };
+            for (i, painted) in draw(text, damage).into_iter().enumerate() {
+                let point = PointPx {
+                    x: (i % stride) as i32,
+                    y: (i / stride) as i32,
+                };
+                assert_eq!(
+                    painted,
+                    if damage.contains(point) {
+                        full[i]
+                    } else {
+                        Pixel::TRANSPARENT
+                    }
+                );
+            }
+        }
+    }
 }
 
 impl TextPainter {
@@ -178,7 +278,7 @@ impl Widgets {
         scale: f64,
         canvas: &mut Canvas<'_>,
         text: &mut TextPainter,
-        focused: bool,
+        (focused, scene): (bool, Option<&Scene>),
     ) -> Result<(), WidgetError> {
         let theme = self.text_theme(item.node);
         let bounds = item.layout_bounds;
@@ -207,6 +307,7 @@ impl Widgets {
             return Ok(());
         }
         let grid = unit(scale);
+        let control_scale = self.control_scale(scale);
         let font = f32::from(theme.font_size) * scale as f32;
         let pad = ((f64::from(theme.padding) * scale).round() as i32).max(3 * grid);
         let contents = RectPx {
@@ -309,7 +410,7 @@ impl Widgets {
                 fill(canvas, rule, clip, theme.track);
             }
             Widget::TextField(field) => {
-                plate(canvas, bounds, clip, theme.pressed, grid, true);
+                plate(canvas, bounds, clip, theme.surface, grid, true);
                 if let Some(icon) = field.icon()
                     && let Some((_, Some(rect))) = field.areas(bounds, theme, scale)
                 {
@@ -364,11 +465,25 @@ impl Widgets {
             Widget::Status { label, kind } => {
                 let (symbol, ink) = match kind {
                     StatusKind::Info => ("i", theme.text),
-                    StatusKind::Success => ("+", color(142, 202, 155)),
-                    StatusKind::Warning => ("!", theme.accent),
-                    StatusKind::Error => ("X", color(245, 149, 142)),
+                    StatusKind::Success => ("+", theme.text),
+                    StatusKind::Warning | StatusKind::Error => ("!", theme.text),
                     StatusKind::Empty => ("-", theme.muted_text),
                 };
+                if matches!(kind, StatusKind::Warning | StatusKind::Error) {
+                    let middle =
+                        pixel::edge((i64::from(bounds.top) + i64::from(bounds.bottom)) / 2);
+                    fill(
+                        canvas,
+                        RectPx {
+                            left: bounds.left.saturating_add(grid),
+                            right: bounds.left.saturating_add(3 * grid),
+                            top: middle.saturating_sub(3 * grid),
+                            bottom: middle.saturating_add(3 * grid),
+                        },
+                        clip,
+                        Theme::WARNING,
+                    );
+                }
                 let area = if node_icon.is_some() {
                     paint_icon(canvas, contents, clip, (ink, true), label.is_empty())
                 } else {
@@ -401,9 +516,13 @@ impl Widgets {
                 text.line(canvas, label, area, clip, typography(theme.text));
             }
             Widget::Image(image) => canvas.blit_nearest(&image.pixmap()?, bounds, clip),
+            Widget::Overlay(OverlayKind::Menu) => {
+                fill(canvas, bounds, clip, theme.text);
+                fill(canvas, inset(bounds, grid), clip, theme.surface);
+            }
             Widget::Overlay(_) => plate(canvas, bounds, clip, theme.surface, grid, false),
             Widget::Tooltip { text: label } => {
-                plate(canvas, bounds, clip, theme.track, grid, false);
+                plate(canvas, bounds, clip, Theme::OAT, grid, false);
                 let area = paint_icon(canvas, contents, clip, (theme.text, true), label.is_empty());
                 text.line(canvas, label, area, clip, typography(theme.text));
             }
@@ -544,37 +663,58 @@ impl Widgets {
                 let down = spec.enabled
                     && (pressed.is_some_and(|press| press.step.is_none())
                         || self.key_press.is_some_and(|press| press.node == item.node));
-                let face = if !spec.enabled {
-                    theme.disabled
+                let heading = self.menu_bar(item.node).is_some();
+                let menu_row = scene
+                    .and_then(|scene| self.placement_scope(scene, item.node))
+                    .is_some_and(|root| {
+                        matches!(
+                            self.by_node.get(&root),
+                            Some(Widget::Overlay(OverlayKind::Menu))
+                        )
+                    });
+                let flat_menu = heading || menu_row;
+                let active_menu = if heading {
+                    self.overlay.and_then(|root| self.menu_bar_heading(root)) == Some(item.node)
                 } else {
-                    use crate::controls::ButtonStyle;
-                    match spec.kind {
-                        ControlKind::Button(ButtonStyle::Primary) => {
-                            tone(theme.accent, if down { -120 } else { -85 })
+                    self.hovered_control == Some(item.node)
+                };
+                let reverse = flat_menu && spec.enabled && (active_menu || down);
+                let selected = matches!(
+                    spec.kind,
+                    ControlKind::Radio { selected: true, .. }
+                        | ControlKind::Segment { selected: true, .. }
+                        | ControlKind::Tab { selected: true, .. }
+                );
+                let engaged = spec.enabled && (down || selected);
+                let mut face = pixel::button_face(
+                    theme,
+                    engaged,
+                    spec.enabled,
+                    self.hovered_control == Some(item.node),
+                );
+                if flat_menu {
+                    face = if reverse { theme.text } else { theme.surface };
+                    let row = if heading {
+                        bounds
+                    } else {
+                        RectPx {
+                            left: bounds.left.saturating_add(grid),
+                            right: bounds.right.saturating_sub(grid),
+                            ..bounds
                         }
-                        ControlKind::Button(ButtonStyle::Destructive) => {
-                            tone(color(118, 51, 50), if down { -24 } else { 0 })
-                        }
-                        _ if down => theme.pressed,
-                        _ if self.picker_range_day(item.node) => tone(theme.accent, -83),
-                        ControlKind::Segment { selected: true, .. } => tone(theme.accent, -113),
-                        ControlKind::Tab { selected: true, .. } => tone(theme.surface, -6),
-                        ControlKind::Tab {
-                            selected: false, ..
-                        } => tone(theme.surface, -22),
-                        _ => theme.surface,
+                    };
+                    fill(canvas, row, clip, face);
+                } else {
+                    if spec.enabled && !engaged && skin.is_none() {
+                        use crate::controls::ButtonStyle;
+                        face = match spec.kind {
+                            ControlKind::Button(ButtonStyle::Primary) => tone(theme.surface, -36),
+                            ControlKind::Button(ButtonStyle::Destructive) => Theme::OAT,
+                            _ if self.picker_range_day(item.node) => Theme::SAGE,
+                            _ => face,
+                        };
                     }
-                };
-                let face = if spec.enabled && !down && self.hovered_control == Some(item.node) {
-                    tone(face, 12)
-                } else {
-                    face
-                };
-                if !spec.enabled || (matches!(spec.kind, ControlKind::Tab { .. }) && skin.is_none())
-                {
-                    fill(canvas, bounds, clip, face);
-                } else {
-                    plate(canvas, bounds, clip, face, grid, down);
+                    plate(canvas, bounds, clip, face, grid, engaged);
                 }
                 if let Some(skin) = skin
                     && spec.enabled
@@ -582,7 +722,9 @@ impl Widgets {
                 {
                     canvas.blit_nine_slice(&skin.image.pixmap()?, bounds, skin.insets, clip)?;
                 }
-                let ink = if spec.enabled {
+                let ink = if reverse {
+                    theme.surface
+                } else if spec.enabled {
                     if spec.kind == ControlKind::Link {
                         theme.accent
                     } else {
@@ -598,8 +740,10 @@ impl Widgets {
                         selected: checked, ..
                     } => {
                         let height = i64::from(bounds.bottom) - i64::from(bounds.top);
-                        let icon_grid = ((font / 9.).round() as i32).clamp(grid, 2 * grid);
-                        let side = 9 * icon_grid;
+                        let pitch = control_scale
+                            .clamp(1., 64.)
+                            .min((height as f64 / 9.).max(1.));
+                        let side = (9. * pitch).round() as i32;
                         let top = bounds
                             .top
                             .saturating_add(((height - i64::from(side)).max(0) / 2) as i32);
@@ -613,15 +757,11 @@ impl Widgets {
                             canvas,
                             icon,
                             clip,
-                            icon_grid,
+                            pitch,
                             [
-                                tone(face, -42),
-                                theme.pressed,
-                                if spec.enabled {
-                                    theme.accent
-                                } else {
-                                    theme.muted_text
-                                },
+                                if spec.enabled { ink } else { theme.track },
+                                if flat_menu { face } else { theme.surface },
+                                ink,
                             ],
                             matches!(spec.kind, ControlKind::Radio { .. }),
                             checked,
@@ -644,7 +784,7 @@ impl Widgets {
                         );
                     }
                     ControlKind::Stepper(value) => {
-                        let parts = pixel::stepper_parts(bounds, scale);
+                        let parts = pixel::stepper_parts(bounds, control_scale);
                         for (direction, button, at_limit) in [
                             (
                                 StepDirection::Decrease,
@@ -660,26 +800,36 @@ impl Widgets {
                             let active = spec.enabled && !at_limit;
                             let armed = active
                                 && pressed.is_some_and(|press| press.step == Some(direction));
-                            pixel::stepper_button(
+                            let step_face = pixel::button_face(theme, armed, active, false);
+                            plate(canvas, button, clip, step_face, grid, armed);
+                            text.label_text(
                                 canvas,
+                                if direction == StepDirection::Increase {
+                                    "+"
+                                } else {
+                                    "−"
+                                },
                                 button,
                                 clip,
-                                grid,
-                                [
-                                    if armed {
-                                        theme.pressed
-                                    } else if active {
-                                        face
-                                    } else {
-                                        theme.disabled
-                                    },
-                                    if active { ink } else { theme.muted_text },
-                                ],
-                                direction,
-                                armed,
+                                typography(if active { ink } else { theme.muted_text }),
+                                LabelLayout {
+                                    align: LabelAlign::Center,
+                                    overflow: LabelOverflow::Clip,
+                                },
                             );
                         }
                         let sep = if label.is_empty() { "" } else { " " };
+                        fill(canvas, inset(parts.number, grid), clip, theme.text);
+                        fill(
+                            canvas,
+                            inset(parts.number, 2 * grid),
+                            clip,
+                            if spec.enabled {
+                                theme.surface
+                            } else {
+                                theme.disabled
+                            },
+                        );
                         let number =
                             paint_icon(canvas, parts.number, clip, (ink, spec.enabled), false);
                         text.label_text(
@@ -752,7 +902,7 @@ impl Widgets {
                         area.left = left;
                     }
                     ControlKind::Button(_) | ControlKind::Link => {
-                        if down {
+                        if down && !flat_menu {
                             area.left = area.left.saturating_add(grid);
                             area.top = area.top.saturating_add(grid);
                             area.bottom = area.bottom.saturating_add(grid);
@@ -779,7 +929,10 @@ impl Widgets {
                         area = inset(bounds, 2 * grid);
                     }
                     area = paint_icon(canvas, area, clip, (ink, spec.enabled), label.is_empty());
-                    if is_segment {
+                    let centered_button = !flat_menu
+                        && matches!(spec.kind, ControlKind::Button(_) | ControlKind::Tab { .. })
+                        && node_icon.is_none();
+                    if is_segment || centered_button {
                         text.label_text(
                             canvas,
                             label,
@@ -791,6 +944,33 @@ impl Widgets {
                                 overflow: LabelOverflow::Clip,
                             },
                         );
+                    } else if theme.pixel_text
+                        && !flat_menu
+                        && matches!(spec.kind, ControlKind::Check { .. })
+                    {
+                        let size = f64::from(font) / 8.;
+                        let layout = LabelLayout::default();
+                        if !bitmap::studio_formatted(
+                            canvas,
+                            label,
+                            area,
+                            clip,
+                            (ink, size, true),
+                            layout,
+                        ) {
+                            if label.is_ascii() {
+                                text.line(canvas, label, area, clip, typography(ink));
+                            } else {
+                                text.backend.draw_studio_caption(
+                                    canvas,
+                                    label,
+                                    area,
+                                    clip,
+                                    (ink, bitmap::StudioType::new(size, true)),
+                                    layout,
+                                );
+                            }
+                        }
                     } else {
                         text.line(canvas, label, area, clip, typography(ink));
                     }
@@ -807,7 +987,6 @@ impl Widgets {
         clip: RectPx,
         scale: f64,
     ) {
-        // Cream corner brackets are keyboard focus; the amber bar is selection.
-        pixel::focus(canvas, bounds, clip, scale, self.theme.text);
+        pixel::studio_focus(canvas, bounds, clip, scale);
     }
 }

@@ -65,6 +65,13 @@ impl CustomPaint<'_, '_> {
         self.focused
     }
 
+    /// Draw a face with this window's button treatment. Content and input remain caller-owned.
+    pub fn button_face(&mut self, pressed: bool, enabled: bool) {
+        let grid = super::pixel::unit(self.scale);
+        let face = super::pixel::button_face(self.theme, pressed, enabled, false);
+        super::pixel::plate(self.canvas, self.bounds, self.clip, face, grid, pressed);
+    }
+
     pub fn fill(&mut self, area: RectPx, color: Rgba) {
         if let Some(area) = self.clip.intersect(area) {
             self.canvas.fill(area, color);

@@ -30,10 +30,10 @@ impl Tone {
         let base = theme.pressed;
         let tint = match self {
             Self::Neutral => return base,
-            Self::Info => color(128, 184, 240),
-            Self::Success => color(142, 202, 155),
-            Self::Warning => theme.accent,
-            Self::Error => color(245, 149, 142),
+            Self::Info => Theme::MIST,
+            Self::Success => Theme::SAGE,
+            Self::Warning => Theme::OAT,
+            Self::Error => color(225, 213, 210),
         };
         let mix = |a, b| ((u16::from(a) * 3 + u16::from(b)) / 4) as u8;
         Rgba {
