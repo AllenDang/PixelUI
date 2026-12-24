@@ -13,7 +13,7 @@ Use Rust 1.95 or later. Add [pixelui](https://crates.io/crates/pixelui) to your 
 
 ```toml
 [dependencies]
-pixelui = "0.4"
+pixelui = "0.5"
 ```
 
 Put this in `src/main.rs` and run `cargo run` on your desktop:

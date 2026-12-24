@@ -1,7 +1,7 @@
-# PixelUI 0.4.0. Produce one UTF-8 Rust src/main.rs, without fences or prose.
+# PixelUI 0.5.0. Produce one UTF-8 Rust src/main.rs, without fences or prose.
 # Use Rust 1.95, edition 2024. Use the grammar bundled with your exact dependency.
 # For this checkout, use pixelui = { path = "/path/to/pixelui" }.
-# From a published package's own grammar, use version = "=0.4.0" instead of path.
+# From a published package's own grammar, use version = "=0.5.0" instead of path.
 # None of the starters need Cargo features. Native services depend on the platform and session.
 # Pixel-themed labels use native Latin bitmaps or installed system fonts; editors keep system shaping.
 # Generate a lockfile once, then cargo check --locked; cargo run --locked --release.
