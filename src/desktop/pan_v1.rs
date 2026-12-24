@@ -24,7 +24,9 @@ const FPS: u64 = 60;
 const BILLION: u64 = 1_000_000_000;
 const WARMUP: u64 = 5 * FPS;
 const RUN_END: u64 = WARMUP + 30 * FPS;
-const CHECKER: [[u8; 3]; 2] = [[63, 46, 64], [76, 59, 77]];
+// The Bitmap Studio default uses a white surface with 40/27-level dimming.
+// Keep the expected colors literal so the oracle does not reuse paint code.
+const CHECKER: [[u8; 3]; 2] = [[215; 3], [228; 3]];
 const FIXTURE_HASH: u64 = 0x4a5a_47d3_d850_b47c;
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
